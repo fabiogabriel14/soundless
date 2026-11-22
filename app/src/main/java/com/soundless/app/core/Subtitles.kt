@@ -13,6 +13,8 @@ data class WordStyle(
     val italic: Boolean? = null,
     /** Caixa de destaque atrás desta palavra. */
     val highlight: Int? = null,
+    /** Efeito próprio desta palavra (null = efeito geral). */
+    val anim: SubAnimation? = null,
 ) {
     val isEmpty get() = this == WordStyle()
 }
@@ -32,24 +34,42 @@ data class SubWord(
      */
     val posX: Float? = null,
     val posY: Float? = null,
+    /** Pula para uma nova linha depois desta palavra (dentro do mesmo bloco). */
+    val lineBreak: Boolean = false,
+    /** Alinhamento do bloco que começa nesta palavra: 0 esquerda, 1 centro, 2 direita (null = geral). */
+    val align: Int? = null,
+    /** Inclinação do bloco que começa nesta palavra, em graus (null = 0). */
+    val rotation: Float? = null,
+    /** Ênfase medida na fala (volume e duração em relação às vizinhas), 0..1. */
+    val prominence: Float = 0f,
 )
 
-enum class SubAnimation(val label: String, val detail: String) {
-    None("Nenhuma", "Bloco inteiro aparece de uma vez"),
-    Karaoke("Karaokê", "Palavra falada muda de cor"),
-    Pop("Pop", "Palavra falada cresce e muda de cor"),
-    Fade("Fade", "Cada palavra surge suavemente quando é dita"),
-    Rise("Subir", "Palavras surgem em fade subindo"),
-    Zoom("Zoom", "Palavras surgem em fade crescendo"),
-    Typewriter("Digitando", "Letra por letra, como digitação"),
-    Reveal("Palavra a palavra", "Palavras aparecem sem efeito"),
+enum class SubAnimation(val label: String, val detail: String, val group: String) {
+    None("Nenhuma", "Bloco inteiro aparece de uma vez", "Básico"),
+    Karaoke("Karaokê", "Palavra falada muda de cor", "Destaque"),
+    Pop("Pop", "Palavra falada cresce e muda de cor", "Destaque"),
+    Flash("Flash", "Palavra falada pisca com a cor de destaque", "Destaque"),
+    Highlighter("Marca-texto", "Uma faixa colorida passa atrás das palavras ditas", "Destaque"),
+    Underline("Sublinhado", "Linha cresce embaixo da palavra falada", "Destaque"),
+    Wave("Onda", "Palavras balançam suavemente", "Destaque"),
+    Fade("Fade", "Cada palavra surge suavemente quando é dita", "Entrada"),
+    Rise("Subir", "Palavras surgem em fade subindo", "Entrada"),
+    Drop("Cair", "Palavras caem de cima para o lugar", "Entrada"),
+    Slide("Deslizar", "Palavras entram deslizando da esquerda", "Entrada"),
+    Zoom("Zoom", "Palavras surgem crescendo, com mola", "Entrada"),
+    Slam("Impacto", "Palavra entra enorme e bate no lugar", "Entrada"),
+    Bounce("Quicar", "Palavra cai e quica", "Entrada"),
+    Spin("Girar", "Palavra entra girando", "Entrada"),
+    Glitch("Glitch", "Palavra entra com tremor digital colorido", "Entrada"),
+    Typewriter("Digitando", "Letra por letra, como digitação", "Entrada"),
+    Reveal("Palavra a palavra", "Palavras aparecem sem efeito", "Entrada"),
     ;
 
     /** Estes efeitos escondem as palavras que ainda não foram ditas. */
-    val revealsWords get() = this == Fade || this == Rise || this == Zoom || this == Typewriter || this == Reveal
+    val revealsWords get() = group == "Entrada"
 
     /** Estes efeitos pintam a palavra falada com a cor de destaque. */
-    val highlightsActive get() = this == Karaoke || this == Pop || this == Fade || this == Rise || this == Zoom
+    val highlightsActive get() = this in setOf(Karaoke, Pop, Flash, Wave, Fade, Rise, Drop, Slide, Zoom, Slam, Bounce, Spin)
 }
 
 enum class SubBox(val label: String, val detail: String) {
@@ -93,6 +113,8 @@ data class SubtitleStyle(
     val glow: Boolean = false,
     /** Alterna a cor das palavras entre a cor do texto e a cor de destaque. */
     val alternateColors: Boolean = false,
+    /** Alinhamento geral das linhas: 0 esquerda, 1 centro, 2 direita. */
+    val align: Int = 1,
 ) {
     val textCase get() = when { lowercase -> TextCase.Lower; uppercase -> TextCase.Upper; else -> TextCase.Normal }
     fun withCase(c: TextCase) = copy(uppercase = c == TextCase.Upper, lowercase = c == TextCase.Lower)
@@ -156,6 +178,9 @@ data class SubtitleDoc(
         val w = words[cue.wordIdx.first()]
         return (w.posX ?: style.positionX) to (w.posY ?: style.positionY)
     }
+
+    fun cueAlign(cue: Cue): Int = words[cue.wordIdx.first()].align ?: style.align
+    fun cueRotation(cue: Cue): Float = words[cue.wordIdx.first()].rotation ?: 0f
 }
 
 /**
@@ -177,6 +202,11 @@ object Keywords {
         "be", "it", "this", "that", "you", "your", "we", "they", "i", "my", "so", "just", "like", "really", "very",
         "have", "has", "had", "do", "does", "did", "what", "when", "where", "which", "who", "about", "there", "their",
     )
+
+    fun isStop(raw: String): Boolean {
+        val w = raw.lowercase().trim().trim { !it.isLetterOrDigit() }
+        return w.isEmpty() || w in stop
+    }
 
     fun score(raw: String): Int {
         val w = raw.lowercase().trim().trim { !it.isLetterOrDigit() && it != '%' && it != '$' }
@@ -289,6 +319,83 @@ object SubtitlePresets {
         SubPreset("Explosão", "Divertido", "Palavras surgem com zoom e mola.",
             SubtitleStyle(fontId = "montserrat_black", sizePct = 6.8f, animation = SubAnimation.Zoom, maxWordsPerLine = 3,
                 activeColor = 0xFFFF8A3D.toInt(), strokePct = 16f, positionY = 0.6f)),
+
+        // ---- Efeitos
+        SubPreset("Marca-texto", "Efeitos", "Faixa amarela passa atrás de cada palavra dita.",
+            SubtitleStyle(fontId = "figtree", sizePct = 5f, uppercase = false, color = 0xFF111111.toInt(), activeColor = yellow,
+                strokePct = 0f, shadow = false, animation = SubAnimation.Highlighter, maxWordsPerLine = 4, positionY = 0.66f)),
+        SubPreset("Sublinhado", "Efeitos", "Linha cresce embaixo da palavra falada.",
+            SubtitleStyle(fontId = "hanken", sizePct = 5f, uppercase = false, strokePct = 10f, activeColor = 0xFFFF8A3D.toInt(),
+                animation = SubAnimation.Underline, maxWordsPerLine = 4)),
+        SubPreset("Onda", "Efeitos", "Palavras balançam em onda. Música e clima leve.",
+            SubtitleStyle(fontId = "fredoka", sizePct = 6f, strokePct = 14f, activeColor = 0xFF5CE1E6.toInt(),
+                animation = SubAnimation.Wave, maxWordsPerLine = 3)),
+        SubPreset("Glitch", "Efeitos", "Entrada com tremor digital ciano e magenta.",
+            SubtitleStyle(fontId = "space_grotesk", sizePct = 5.6f, strokePct = 0f, shadow = true, activeColor = 0xFF00E5FF.toInt(),
+                animation = SubAnimation.Glitch, maxWordsPerLine = 3)),
+        SubPreset("Quicar", "Efeitos", "Cada palavra cai e quica no lugar.",
+            SubtitleStyle(fontId = "luckiest", sizePct = 6.4f, strokePct = 16f, activeColor = yellow,
+                animation = SubAnimation.Bounce, maxWordsPerLine = 3)),
+        SubPreset("Girar", "Efeitos", "Palavras entram girando.",
+            SubtitleStyle(fontId = "rubik_black", sizePct = 6f, strokePct = 12f, activeColor = 0xFFF472B6.toInt(),
+                animation = SubAnimation.Spin, maxWordsPerLine = 3)),
+        SubPreset("Cair", "Efeitos", "Palavras caem de cima.",
+            SubtitleStyle(fontId = "league_spartan", sizePct = 6f, strokePct = 12f, activeColor = 0xFFA3E635.toInt(),
+                animation = SubAnimation.Drop, maxWordsPerLine = 3)),
+        SubPreset("Deslizar", "Efeitos", "Palavras entram deslizando da esquerda.",
+            SubtitleStyle(fontId = "sora", sizePct = 5.4f, strokePct = 10f, activeColor = yellow, align = 0,
+                animation = SubAnimation.Slide, maxWordsPerLine = 4, positionX = 0.45f)),
+        SubPreset("Impacto total", "Efeitos", "Cada palavra entra enorme e bate no lugar.",
+            SubtitleStyle(fontId = "anybody", sizePct = 6.6f, strokePct = 14f, activeColor = 0xFFEF4444.toInt(),
+                animation = SubAnimation.Slam, maxWordsPerLine = 2, maxLines = 1, positionY = 0.55f)),
+        SubPreset("Flash", "Efeitos", "Palavra falada pisca em cor viva.",
+            SubtitleStyle(fontId = "onest", sizePct = 5.6f, strokePct = 12f, activeColor = 0xFF22C55E.toInt(),
+                animation = SubAnimation.Flash, maxWordsPerLine = 3)),
+
+        // ---- Temático
+        SubPreset("Luxo", "Temático", "Cinzel dourada, elegante e espaçada.",
+            SubtitleStyle(fontId = "cinzel", sizePct = 4.8f, color = 0xFFE8C66A.toInt(), activeColor = white, strokePct = 0f,
+                shadow = true, animation = SubAnimation.Fade, letterSpacing = 0.08f, maxWordsPerLine = 4)),
+        SubPreset("Revista", "Temático", "Serifa editorial em itálico.",
+            SubtitleStyle(fontId = "playfair_italic", sizePct = 6f, uppercase = false, strokePct = 0f, shadow = true,
+                activeColor = butter, animation = SubAnimation.Rise, maxWordsPerLine = 3)),
+        SubPreset("Romântico", "Temático", "Caligrafia fina e delicada.",
+            SubtitleStyle(fontId = "great_vibes", sizePct = 7f, uppercase = false, strokePct = 0f, shadow = true,
+                activeColor = 0xFFF9A8D4.toInt(), animation = SubAnimation.Fade, maxWordsPerLine = 4)),
+        SubPreset("Caderno", "Temático", "Letra de mão simpática, para tutoriais e vlogs.",
+            SubtitleStyle(fontId = "patrick", sizePct = 6f, uppercase = false, strokePct = 10f, strokeColor = 0xFF1E3A8A.toInt(),
+                activeColor = yellow, animation = SubAnimation.Karaoke, maxWordsPerLine = 4)),
+        SubPreset("Pôster", "Temático", "Altíssima e fina, estilo cartaz.",
+            SubtitleStyle(fontId = "six_caps", sizePct = 10f, strokePct = 6f, activeColor = yellow,
+                animation = SubAnimation.Pop, maxWordsPerLine = 3, letterSpacing = 0.04f)),
+        SubPreset("Arcade", "Temático", "Pixel de videogame antigo.",
+            SubtitleStyle(fontId = "press_start", sizePct = 3.6f, strokePct = 18f, activeColor = 0xFF22C55E.toInt(),
+                animation = SubAnimation.Typewriter, maxWordsPerLine = 3)),
+        SubPreset("Terminal", "Temático", "Texto verde de terminal, letra a letra.",
+            SubtitleStyle(fontId = "vt323", sizePct = 6.2f, uppercase = false, color = 0xFF22C55E.toInt(), activeColor = 0xFF86EFAC.toInt(),
+                strokePct = 0f, shadow = false, glow = true, box = SubBox.Line, boxColor = 0xE6000000.toInt(),
+                animation = SubAnimation.Typewriter, maxWordsPerLine = 5)),
+        SubPreset("Faroeste", "Temático", "Rye com contorno marrom.",
+            SubtitleStyle(fontId = "rye", sizePct = 5.4f, color = 0xFFFDE68A.toInt(), activeColor = white, strokeColor = 0xFF451A03.toInt(),
+                strokePct = 16f, animation = SubAnimation.Drop, maxWordsPerLine = 3)),
+        SubPreset("Anos 70", "Temático", "Display retrô arredondada em laranja.",
+            SubtitleStyle(fontId = "shrikhand", sizePct = 6f, uppercase = false, color = 0xFFFF8A3D.toInt(), activeColor = yellow,
+                strokePct = 14f, strokeColor = 0xFF451A03.toInt(), animation = SubAnimation.Bounce, maxWordsPerLine = 3)),
+        SubPreset("Bolhas", "Temático", "Letras infladas, divertidas.",
+            SubtitleStyle(fontId = "rubik_bubbles", sizePct = 6.4f, color = 0xFFF472B6.toInt(), activeColor = white,
+                strokePct = 0f, shadow = true, animation = SubAnimation.Zoom, maxWordsPerLine = 3)),
+        SubPreset("Terror", "Temático", "Creepster vermelha escorrendo.",
+            SubtitleStyle(fontId = "creepster", sizePct = 6.8f, color = 0xFFDC2626.toInt(), activeColor = white,
+                strokePct = 10f, animation = SubAnimation.Glitch, maxWordsPerLine = 3)),
+        SubPreset("Grotesk", "Temático", "Bricolage Grotesque, moderna e com personalidade.",
+            SubtitleStyle(fontId = "bricolage", sizePct = 5.6f, uppercase = false, strokePct = 10f, activeColor = 0xFFA78BFA.toInt(),
+                animation = SubAnimation.Rise, maxWordsPerLine = 3)),
+        SubPreset("Fraunces", "Temático", "Serifa macia e calorosa, ótima para receitas e lifestyle.",
+            SubtitleStyle(fontId = "fraunces", sizePct = 5.6f, uppercase = false, color = butter, activeColor = white,
+                strokePct = 0f, shadow = true, animation = SubAnimation.Fade, maxWordsPerLine = 4)),
+        SubPreset("Pincel", "Temático", "Pincelada à mão, energia de esporte e motivação.",
+            SubtitleStyle(fontId = "kaushan", sizePct = 6.4f, uppercase = false, strokePct = 12f, activeColor = 0xFFFF8A3D.toInt(),
+                animation = SubAnimation.Slam, maxWordsPerLine = 3)),
     )
 
     val categories get() = all.map { it.category }.distinct()

@@ -43,6 +43,10 @@ class SubtitleStore(context: Context) {
                         if (w.breakAfter) put("br", true)
                         w.posX?.let { put("px", it.toDouble()) }
                         w.posY?.let { put("py", it.toDouble()) }
+                        if (w.lineBreak) put("lb", true)
+                        w.align?.let { put("al", it) }
+                        w.rotation?.let { put("rot", it.toDouble()) }
+                        if (w.prominence > 0f) put("pr", w.prominence.toDouble())
                         if (!w.style.isEmpty) put("st", wordStyleJson(w.style))
                     })
                 }
@@ -60,6 +64,10 @@ class SubtitleStore(context: Context) {
                     confidence = w.optDouble("c", 1.0).toFloat(),
                     posX = if (w.has("px")) w.getDouble("px").toFloat() else null,
                     posY = if (w.has("py")) w.getDouble("py").toFloat() else null,
+                    lineBreak = w.optBoolean("lb", false),
+                    align = if (w.has("al")) w.getInt("al") else null,
+                    rotation = if (w.has("rot")) w.getDouble("rot").toFloat() else null,
+                    prominence = w.optDouble("pr", 0.0).toFloat(),
                 )
             }
             return SubtitleDoc(words, styleFrom(o.optJSONObject("style") ?: JSONObject()), o.optString("lang", "auto"))
@@ -68,6 +76,7 @@ class SubtitleStore(context: Context) {
         private fun wordStyleJson(s: WordStyle) = JSONObject().apply {
             s.fontId?.let { put("f", it) }; s.scale?.let { put("sc", it.toDouble()) }; s.color?.let { put("col", it) }
             s.bold?.let { put("b", it) }; s.italic?.let { put("i", it) }; s.highlight?.let { put("hl", it) }
+            s.anim?.let { put("an", it.name) }
         }
 
         private fun wordStyleFrom(o: JSONObject) = WordStyle(
@@ -77,6 +86,7 @@ class SubtitleStore(context: Context) {
             bold = if (o.has("b")) o.getBoolean("b") else null,
             italic = if (o.has("i")) o.getBoolean("i") else null,
             highlight = if (o.has("hl")) o.getInt("hl") else null,
+            anim = if (o.has("an")) runCatching { SubAnimation.valueOf(o.getString("an")) }.getOrNull() else null,
         )
 
         fun styleJson(s: SubtitleStyle) = JSONObject().apply {
@@ -86,7 +96,7 @@ class SubtitleStore(context: Context) {
             put("wpl", s.maxWordsPerLine); put("lines", s.maxLines); put("caps", s.uppercase)
             put("anim", s.animation.name); put("ls", s.letterSpacing.toDouble())
             put("lower", s.lowercase); put("emph", s.emphasis); put("emphColor", s.emphasisColor)
-            put("emphScale", s.emphasisScale.toDouble()); put("glow", s.glow); put("alt", s.alternateColors)
+            put("emphScale", s.emphasisScale.toDouble()); put("glow", s.glow); put("alt", s.alternateColors); put("align", s.align)
         }
 
         fun styleFrom(o: JSONObject): SubtitleStyle {
@@ -114,6 +124,7 @@ class SubtitleStore(context: Context) {
                 emphasisScale = o.optDouble("emphScale", d.emphasisScale.toDouble()).toFloat(),
                 glow = o.optBoolean("glow", d.glow),
                 alternateColors = o.optBoolean("alt", d.alternateColors),
+                align = o.optInt("align", d.align),
             )
         }
 

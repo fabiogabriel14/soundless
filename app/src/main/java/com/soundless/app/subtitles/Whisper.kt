@@ -300,7 +300,39 @@ class SpeechAligner(audio16k: FloatArray, private val offsetMs: Long) {
             if (start >= end) { start = w.startMs.coerceAtLeast(prevEnd); end = maxOf(w.endMs, start + 80) }
             out += w.copy(startMs = start, endMs = end)
         }
-        return out
+        return withProminence(out)
+    }
+
+    /**
+     * Ênfase de cada palavra na FALA (0..1): quanto mais alta que as vizinhas (±2 s)
+     * e quanto mais "esticada" (tempo por letra acima da média), maior.
+     * É o sinal que o modo dinâmico usa para escolher as palavras de destaque.
+     */
+    private fun withProminence(words: List<SubWord>): List<SubWord> {
+        if (words.isEmpty()) return words
+        val level = FloatArray(words.size) { i ->
+            val a = frame(words[i].startMs).coerceIn(0, db.lastIndex)
+            val b = frame(words[i].endMs).coerceIn(a, db.lastIndex)
+            var m = -120f
+            for (f in a..b) m = maxOf(m, db[f]) // pico da palavra
+            m
+        }
+        val perChar = FloatArray(words.size) { i ->
+            val letters = words[i].text.count { it.isLetterOrDigit() }.coerceAtLeast(1)
+            (words[i].endMs - words[i].startMs).toFloat() / letters
+        }
+        val medianPerChar = perChar.sortedArray()[perChar.size / 2].coerceAtLeast(1f)
+        return words.mapIndexed { i, w ->
+            var sum = 0f
+            var n = 0
+            for (j in words.indices) {
+                if (j != i && kotlin.math.abs(words[j].startMs - w.startMs) <= 2000) { sum += level[j]; n++ }
+            }
+            val neighbours = if (n > 0) sum / n else level[i]
+            val loud = ((level[i] - neighbours) / 6f).coerceIn(0f, 1f)          // +6 dB acima = ênfase máxima
+            val slow = ((perChar[i] / medianPerChar - 1f) / 1.2f).coerceIn(0f, 1f) // 2,2× mais lenta = máxima
+            w.copy(prominence = (0.65f * loud + 0.35f * slow).coerceIn(0f, 1f))
+        }
     }
 }
 

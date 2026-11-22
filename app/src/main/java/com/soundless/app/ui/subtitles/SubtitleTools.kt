@@ -41,6 +41,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusEvent
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +86,7 @@ class SubtitleHost(
 )
 
 private enum class SubTool(val label: String, val icon: ImageVector) {
+    Dynamic("Dinâmico", Ph.Lightning),
     Templates("Modelos", Ph.Stack),
     Text("Texto", Ph.PencilSimple),
     Font("Fonte", Ph.TextAa),
@@ -99,7 +103,15 @@ private enum class SubTool(val label: String, val icon: ImageVector) {
  */
 @UnstableApi
 @Composable
-fun SubtitleTools(vm: SubtitlesViewModel, media: MediaInfo, host: SubtitleHost, positionMs: Long, modifier: Modifier = Modifier) {
+fun SubtitleTools(
+    vm: SubtitlesViewModel,
+    media: MediaInfo,
+    host: SubtitleHost,
+    positionMs: Long,
+    modifier: Modifier = Modifier,
+    /** Teclado aberto: esconde barras para o campo de texto ficar à vista. */
+    compact: Boolean = false,
+) {
     val u by vm.ui.collectAsState()
     val doc = u.doc
     Column(modifier) {
@@ -113,20 +125,23 @@ fun SubtitleTools(vm: SubtitlesViewModel, media: MediaInfo, host: SubtitleHost, 
             }
             return@Column
         }
-        var tool by rememberSaveable { mutableStateOf(SubTool.Text) }
+        var tool by rememberSaveable { mutableStateOf(if (u.dynamicApplied) SubTool.Dynamic else SubTool.Text) }
         val selected = u.selected?.takeIf { it in doc.words.indices }
 
-        TargetBar(vm, doc, selected, u.canUndo, u.canRedo, host)
-        ToolBar(
-            SubTool.entries.map { ToolItem(it.label, it.icon) }, tool.ordinal,
-            onSelect = { tool = SubTool.entries[it] },
-        )
+        if (!compact) {
+            TargetBar(vm, doc, selected, u.canUndo, u.canRedo, host)
+            ToolBar(
+                SubTool.entries.map { ToolItem(it.label, it.icon) }, tool.ordinal,
+                onSelect = { tool = SubTool.entries[it] },
+            )
+        }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             (u.phase as? SubPhase.Working)?.let { WorkingCard(it, vm::cancel) }
             when (tool) {
+                SubTool.Dynamic -> DynamicTool(vm, doc, u.dynamicTheme, u.energy, u.dynamicApplied)
                 SubTool.Templates -> TemplatesTool(vm, doc)
                 SubTool.Text -> TextTool(vm, doc, selected, positionMs, host)
                 SubTool.Font -> FontTool(vm, doc, selected, host)
@@ -212,6 +227,74 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
 
 @UnstableApi
 @Composable
+private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: String, energy: com.soundless.app.core.Energy, applied: Boolean) {
+    Hint(
+        "Monta a legenda no estilo dos vídeos virais: as palavras que você enfatizou ao falar (volume e duração) e as de mais " +
+            "peso no texto ganham outra fonte, tamanho e posição. Tudo continua editável palavra a palavra.",
+    )
+    LabeledRow("Energia") {
+        Segmented(com.soundless.app.core.Energy.entries.toList(), energy, { it.label }, { e -> vm.applyDynamic(themeId, e) }, Modifier.fillMaxWidth())
+        Text(
+            when (energy) {
+                com.soundless.app.core.Energy.Low -> "Poucas palavras em destaque, tudo centralizado."
+                com.soundless.app.core.Energy.Mid -> "Destaques frequentes e alinhamento variando."
+                com.soundless.app.core.Energy.High -> "Blocos curtos, mais destaques, posições e inclinações variadas."
+            },
+            style = Type.Small, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+    Overline("Temas", Modifier.padding(top = 10.dp, bottom = 4.dp))
+    com.soundless.app.core.DynamicThemes.all.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { th ->
+                val on = applied && th.id == themeId
+                val sample = remember(th.id) { com.soundless.app.core.DynamicLayout.sample(th) }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Palette.Panel)
+                        .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
+                        .clickable { vm.applyDynamic(th.id, energy) },
+                ) {
+                    Box(Modifier.fillMaxWidth().height(110.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                            drawIntoCanvas { c ->
+                                val scale = 0.5f
+                                val vw = size.width / scale
+                                val vh = size.height / scale * 1.9f
+                                val nc = c.nativeCanvas
+                                nc.save()
+                                nc.scale(scale, scale)
+                                nc.translate(0f, (size.height / scale - vh) / 2f)
+                                vm.renderer.draw(nc, vw.toInt(), vh.toInt(), sample, sample.cues(), 1700)
+                                nc.restore()
+                            }
+                        }
+                    }
+                    Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(th.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f))
+                            if (on) Icon(Ph.Check, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
+                        }
+                        Text(th.note, style = Type.Small, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    if (applied) {
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Refazer escolhas", false, { vm.applyDynamic() }, icon = Ph.ArrowsClockwise)
+            Chip("Voltar ao simples", false, { vm.clearDynamic() }, icon = Ph.ArrowCounterClockwise)
+        }
+        Hint("Dica: toque numa palavra no vídeo para trocar a fonte, o tamanho ou o efeito só dela.")
+    }
+}
+
+@UnstableApi
+@Composable
 private fun TemplatesTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
     Hint("Aplica fonte, cores, contorno, posição e animação de uma vez. Palavras que você personalizou mantêm o próprio estilo.")
     // miniaturas em duas colunas por categoria, desenhadas pelo mesmo renderizador da exportação
@@ -266,7 +349,7 @@ private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundl
     }
 }
 
-@kotlin.OptIn(ExperimentalLayoutApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @UnstableApi
 @Composable
 private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, host: SubtitleHost) {
@@ -276,6 +359,8 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
         // o texto é salvo enquanto você digita
         var text by remember(selected) { mutableStateOf(w.text) }
         LaunchedEffect(text) { if (text != w.text) vm.wordText(selected, text) }
+        val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
         Overline("Texto da palavra")
         BasicTextField(
             value = text,
@@ -287,6 +372,8 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             modifier = Modifier
                 .fillMaxWidth()
+                .bringIntoViewRequester(bring)
+                .onFocusEvent { if (it.isFocused) scope.launch { kotlinx.coroutines.delay(350); bring.bringIntoView() } }
                 .padding(top = 6.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Palette.Bg)
@@ -294,7 +381,8 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
                 .padding(horizontal = 12.dp, vertical = 12.dp),
         )
         FlowRow(Modifier.padding(top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Quebrar linha depois", w.breakAfter, { vm.toggleBreak(selected) })
+            Chip("Nova linha depois", w.lineBreak, { vm.toggleLineBreak(selected) })
+            Chip("Novo bloco depois", w.breakAfter, { vm.toggleBreak(selected) })
             Chip("Excluir palavra", false, { vm.deleteWord(selected) }, icon = Ph.Trash)
         }
         Divider()
@@ -393,13 +481,19 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
 @UnstableApi
 @Composable
 private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
-    if (selected != null) AppliesToAll(vm)
     val st = doc.style
-    LabeledRow("Animação") {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SubAnimation.entries.forEach { an -> Chip(an.label, st.animation == an, { vm.style { it.copy(animation = an) } }) }
-        }
-        Text(st.animation.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+    if (selected != null) {
+        val ws = doc.words[selected].style
+        Overline("Efeito desta palavra")
+        AnimationChips(ws.anim, allowInherit = true) { a -> vm.wordStyle(selected) { it.copy(anim = a) } }
+        Text((ws.anim ?: st.animation).detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+        Divider()
+        AppliesToAll(vm)
+    } else {
+        Overline("Efeito")
+        AnimationChips(st.animation, allowInherit = false) { a -> if (a != null) vm.style { it.copy(animation = a) } }
+        Text(st.animation.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+        Divider()
     }
     ParamFader("Contorno", st.strokePct, 0f..30f, 14f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(strokePct = v) } }, step = 1f)
     if (st.strokePct >= 0.5f) LabeledRow("Cor do contorno") { ColorRow(st.strokeColor, { c -> c?.let { col -> vm.style { it.copy(strokeColor = col) } } }) }
@@ -438,13 +532,20 @@ private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int
             val y = w.posY ?: st.positionY
             ParamFader("Horizontal (este bloco)", x, 0.05f..0.95f, st.positionX, { "${(it * 100).toInt()}%" }, { v -> vm.moveTo(first, v, y) }, step = 0.01f)
             ParamFader("Vertical (este bloco)", y, 0.05f..0.95f, st.positionY, { "${(it * 100).toInt()}%" }, { v -> vm.moveTo(first, x, v) }, step = 0.01f)
-            if (w.posX != null || w.posY != null) {
+            LabeledRow("Alinhamento (este bloco)") {
+                Segmented(listOf(0, 1, 2), w.align ?: st.align, { listOf("Esquerda", "Centro", "Direita")[it] }, { a -> vm.setBlockAlign(first, a) }, Modifier.fillMaxWidth())
+            }
+            ParamFader("Inclinação (este bloco)", w.rotation ?: 0f, -15f..15f, 0f, { String.format(Locale.US, "%+.0f°", it) }, { v -> vm.setBlockRotation(first, v) }, bipolar = true, step = 1f)
+            if (w.posX != null || w.posY != null || w.rotation != null || w.align != null) {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("Voltar à posição geral", false, { vm.resetBlockPosition(first) }, icon = Ph.ArrowCounterClockwise)
+                    Chip("Voltar ao geral", false, { vm.resetBlockPosition(first) }, icon = Ph.ArrowCounterClockwise)
                 }
             }
         }
     } else {
+        LabeledRow("Alinhamento das linhas") {
+            Segmented(listOf(0, 1, 2), st.align, { listOf("Esquerda", "Centro", "Direita")[it] }, { a -> vm.style { it.copy(align = a) } }, Modifier.fillMaxWidth())
+        }
         ParamFader("Horizontal", st.positionX, 0.05f..0.95f, 0.5f, { "${(it * 100).toInt()}%" }, { v -> vm.style { it.copy(positionX = v) } }, step = 0.01f)
         ParamFader("Vertical", st.positionY, 0.05f..0.95f, 0.78f, { "${(it * 100).toInt()}%" }, { v -> vm.style { it.copy(positionY = v) } }, step = 0.01f,
             hint = "Em Reels/TikTok, fique entre 65% e 80% para não cobrir botões.")
@@ -505,6 +606,20 @@ private fun AppliesToAll(vm: SubtitlesViewModel) {
         Icon(Ph.Info, null, tint = Palette.TextDim, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(8.dp))
         Text("Estes ajustes valem para todas as legendas.", style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.weight(1f))
+    }
+}
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AnimationChips(selected: SubAnimation?, allowInherit: Boolean, onPick: (SubAnimation?) -> Unit) {
+    if (allowInherit) {
+        Row(Modifier.padding(top = 6.dp)) { Chip("Igual ao geral", selected == null, { onPick(null) }) }
+    }
+    SubAnimation.entries.groupBy { it.group }.forEach { (group, list) ->
+        Text(group, style = Type.Small, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            list.forEach { an -> Chip(an.label, selected == an, { onPick(an) }) }
+        }
     }
 }
 
@@ -584,7 +699,11 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Languages.forEach { (code, name) -> Chip(name, language == code, { vm.setLanguage(code) }) }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
+        val auto by vm.ui.collectAsState()
+        Toggle("Gerar já no modo dinâmico", auto.autoDynamic, vm::setAutoDynamic,
+            hint = "Palavras de ênfase com outra fonte, tamanho e posição, como nos vídeos virais. Dá para trocar depois.")
+        Spacer(Modifier.height(8.dp))
         PrimaryButton(Ph.Subtitles, if (vm.models.isReady(model)) "Gerar legendas" else "Baixar modelo e gerar", onClick = onGenerate)
         Text("O modelo é baixado uma vez (precisa de internet só nessa hora).", style = Type.Small, modifier = Modifier.padding(top = 8.dp))
     }

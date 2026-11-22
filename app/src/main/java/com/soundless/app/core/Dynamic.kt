@@ -1,0 +1,202 @@
+package com.soundless.app.core
+
+/**
+ * Tema do modo dinâmico: estilo base das palavras comuns + par de fonte/cores/efeito
+ * para as palavras de ênfase. Os pares seguem combinações clássicas de tipografia
+ * cinética: sem serifa + serifa itálica, condensada + display, etc.
+ */
+data class DynamicTheme(
+    val id: String,
+    val name: String,
+    val note: String,
+    val base: SubtitleStyle,
+    val accentFont: String,
+    val accentColors: List<Int>,
+    val accentScale: Float,
+    val accentAnim: SubAnimation,
+    val accentUpper: Boolean? = null,
+)
+
+enum class Energy(val label: String) { Low("Sutil"), Mid("Média"), High("Alta") }
+
+object DynamicThemes {
+    private const val W = 0xFFFFFFFF.toInt()
+    private const val BUTTER = 0xFFFFF1B5.toInt()
+    private const val YELLOW = 0xFFFFD43B.toInt()
+
+    val all = listOf(
+        DynamicTheme(
+            "editorial", "Editorial", "Sem serifa limpa + serifa itálica nas palavras de peso.",
+            SubtitleStyle(fontId = "inter", sizePct = 4.6f, uppercase = false, strokePct = 0f, shadow = true,
+                color = W, activeColor = W, animation = SubAnimation.Fade, positionY = 0.58f),
+            "playfair_italic", listOf(BUTTER, W), 2.1f, SubAnimation.Rise, accentUpper = false,
+        ),
+        DynamicTheme(
+            "impacto", "Impacto", "Negrito em caixa-alta + condensada gigante que bate na tela.",
+            SubtitleStyle(fontId = "montserrat_bold", sizePct = 4.8f, strokePct = 10f, color = W, activeColor = W,
+                animation = SubAnimation.Fade, positionY = 0.58f),
+            "anton", listOf(YELLOW, 0xFFA3E635.toInt()), 2.3f, SubAnimation.Slam, accentUpper = true,
+        ),
+        DynamicTheme(
+            "elegante", "Elegante", "Minúsculas discretas + serifa itálica grande. Lifestyle.",
+            SubtitleStyle(fontId = "tiktok_sans_medium", sizePct = 4.2f, uppercase = false, lowercase = true, strokePct = 0f,
+                shadow = true, color = W, activeColor = W, animation = SubAnimation.Fade, positionY = 0.56f),
+            "instrument_italic", listOf(W, BUTTER), 2.4f, SubAnimation.Zoom, accentUpper = false,
+        ),
+        DynamicTheme(
+            "hype", "Hype", "Poppins pesada + display arredondada colorida que quica.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 4.8f, strokePct = 12f, color = W, activeColor = W,
+                animation = SubAnimation.Pop, positionY = 0.6f),
+            "bagel", listOf(0xFFF472B6.toInt(), 0xFF5CE1E6.toInt(), YELLOW), 2.0f, SubAnimation.Bounce, accentUpper = true,
+        ),
+        DynamicTheme(
+            "neon", "Neon", "Limpa + display larga com brilho e glitch. Tech e games.",
+            SubtitleStyle(fontId = "outfit", sizePct = 4.6f, strokePct = 0f, shadow = false, glow = true,
+                color = W, activeColor = W, animation = SubAnimation.Fade, positionY = 0.58f),
+            "unbounded", listOf(0xFF5CE1E6.toInt(), 0xFFF472B6.toInt()), 1.9f, SubAnimation.Glitch, accentUpper = true,
+        ),
+        DynamicTheme(
+            "manuscrito", "Manuscrito", "Texto limpo + palavra de peso escrita à mão.",
+            SubtitleStyle(fontId = "dm_sans", sizePct = 4.6f, uppercase = false, strokePct = 8f, color = W, activeColor = W,
+                animation = SubAnimation.Fade, positionY = 0.58f),
+            "kaushan", listOf(0xFFFF8A3D.toInt(), YELLOW), 2.2f, SubAnimation.Spin, accentUpper = false,
+        ),
+        DynamicTheme(
+            "esporte", "Esporte", "Condensada + display altíssima laranja.",
+            SubtitleStyle(fontId = "barlow_cond", sizePct = 5.4f, strokePct = 10f, color = W, activeColor = W,
+                animation = SubAnimation.Slide, positionY = 0.6f),
+            "big_shoulders", listOf(0xFFFF8A3D.toInt(), W), 2.5f, SubAnimation.Slam, accentUpper = true,
+        ),
+        DynamicTheme(
+            "cinema", "Cinema", "Serifa clássica + itálico dourado. Narração e storytelling.",
+            SubtitleStyle(fontId = "garamond", sizePct = 4.8f, uppercase = false, strokePct = 0f, shadow = true,
+                color = W, activeColor = W, animation = SubAnimation.Fade, positionY = 0.6f),
+            "dm_serif_italic", listOf(0xFFE8C66A.toInt()), 2.0f, SubAnimation.Rise, accentUpper = false,
+        ),
+        DynamicTheme(
+            "marca_texto", "Marca-texto", "Palavras ditas ganham faixa colorida; ênfase em negrito gigante.",
+            SubtitleStyle(fontId = "figtree", sizePct = 4.6f, uppercase = false, strokePct = 0f, shadow = false,
+                color = 0xFF111111.toInt(), activeColor = YELLOW, animation = SubAnimation.Highlighter,
+                box = SubBox.None, positionY = 0.6f),
+            "red_hat", listOf(0xFF111111.toInt()), 1.8f, SubAnimation.Slam, accentUpper = true,
+        ),
+        DynamicTheme(
+            "retro", "Retrô", "Arredondada + display com sombra listrada.",
+            SubtitleStyle(fontId = "fredoka", sizePct = 4.8f, uppercase = false, strokePct = 12f, strokeColor = 0xFF3B0764.toInt(),
+                color = W, activeColor = W, animation = SubAnimation.Drop, positionY = 0.6f),
+            "bungee_shade", listOf(YELLOW, 0xFFFF8A3D.toInt()), 1.7f, SubAnimation.Bounce, accentUpper = true,
+        ),
+    )
+
+    fun byId(id: String) = all.firstOrNull { it.id == id } ?: all.first()
+}
+
+/**
+ * Monta a legenda dinâmica: escolhe as palavras de ênfase (fala + texto), dá a elas
+ * a fonte/tamanho/cor/efeito do tema, isola cada uma em sua própria linha, divide
+ * o texto em blocos curtos e varia alinhamento, posição e inclinação entre blocos.
+ * O resultado é uma legenda comum, 100% editável palavra a palavra.
+ */
+object DynamicLayout {
+
+    fun generate(doc: SubtitleDoc, theme: DynamicTheme, energy: Energy): SubtitleDoc {
+        if (doc.words.isEmpty()) return doc
+        val blockSize = when (energy) { Energy.Low -> 5; Energy.Mid -> 4; Energy.High -> 3 }
+        val threshold = when (energy) { Energy.Low -> 0.42f; Energy.Mid -> 0.32f; Energy.High -> 0.24f }
+
+        // 1) limpa o que o modo dinâmico controla (mantém o texto corrigido)
+        val words = doc.words.map {
+            it.copy(style = WordStyle(), breakAfter = false, lineBreak = false, posX = null, posY = null, align = null, rotation = null)
+        }.toMutableList()
+
+        // 2) blocos curtos: fecha em pontuação, pausa ou tamanho máximo
+        val blocks = mutableListOf<MutableList<Int>>()
+        var cur = mutableListOf<Int>()
+        for (i in words.indices) {
+            cur += i
+            val w = words[i]
+            val next = words.getOrNull(i + 1)
+            val gap = if (next != null) next.startMs - w.endMs else Long.MAX_VALUE
+            val punct = w.text.trimEnd().lastOrNull()?.let { it in ".!?…,;:" } == true
+            if (cur.size >= blockSize || gap > 450 || (punct && cur.size >= 2) || next == null) {
+                blocks += cur; cur = mutableListOf()
+            }
+        }
+        if (cur.isNotEmpty()) blocks += cur
+
+        // 3) ênfase por bloco
+        var accentCount = 0
+        blocks.forEachIndexed { bi, block ->
+            for (i in block.dropLast(1)) words[i] = words[i].copy(breakAfter = false)
+            words[block.last()] = words[block.last()].copy(breakAfter = true)
+
+            val scored = block.map { it to score(words[it]) }.filter { it.second.first > 0f }
+            val ranked = scored.sortedByDescending { it.second.second }
+            val picks = ranked.filter { it.second.second >= threshold }.take(if (energy == Energy.High && block.size >= 4) 2 else 1).map { it.first }
+            if (picks.isEmpty()) return@forEachIndexed
+
+            for (p in picks.sorted()) {
+                val color = theme.accentColors[accentCount % theme.accentColors.size]
+                accentCount++
+                val scale = theme.accentScale * when (energy) { Energy.Low -> 0.85f; Energy.Mid -> 1f; Energy.High -> 1.1f }
+                val w = words[p]
+                val text = when (theme.accentUpper) { true -> w.text.uppercase(); false -> w.text.lowercase(); null -> w.text }
+                words[p] = w.copy(
+                    text = text,
+                    style = WordStyle(fontId = theme.accentFont, scale = scale, color = color, anim = theme.accentAnim),
+                )
+                // a palavra de ênfase fica sozinha na linha
+                val prev = p - 1
+                if (prev >= block.first()) words[prev] = words[prev].copy(lineBreak = true)
+                if (p < block.last()) words[p] = words[p].copy(lineBreak = true)
+            }
+
+            // 4) variação entre blocos (o que dá a cara de edição feita à mão)
+            val first = block.first()
+            val k = bi % 4
+            val align = when (energy) {
+                Energy.Low -> 1
+                Energy.Mid -> intArrayOf(1, 0, 1, 2)[k]
+                Energy.High -> intArrayOf(0, 1, 2, 1)[k]
+            }
+            val rot = if (energy == Energy.High) floatArrayOf(-4f, 0f, 3f, 0f)[k] else 0f
+            val px = when (energy) {
+                Energy.Low -> null
+                Energy.Mid -> floatArrayOf(0.5f, 0.42f, 0.5f, 0.58f)[k]
+                Energy.High -> floatArrayOf(0.4f, 0.5f, 0.6f, 0.5f)[k]
+            }
+            val py = if (energy == Energy.High) floatArrayOf(0.52f, 0.6f, 0.55f, 0.64f)[k] else null
+            words[first] = words[first].copy(align = align, rotation = if (rot != 0f) rot else null, posX = px, posY = py)
+        }
+
+        val style = theme.base.copy(maxWordsPerLine = 6, maxLines = 3, emphasis = false)
+        return doc.copy(words = words, style = style)
+    }
+
+    /** (peso no texto, nota final) — a nota mistura ênfase da fala com o peso do texto. */
+    private fun score(w: SubWord): Pair<Float, Float> {
+        if (Keywords.isStop(w.text)) return 0f to 0f
+        // palavras curtas de conteúdo ("tudo", "zero", "nunca") ainda podem ser ênfase pela fala
+        val lex = Keywords.score(w.text).let { if (it >= 100) 1f else if (it == 0) 0.25f else (it / 11f).coerceAtMost(1f) }
+        val total = 0.55f * w.prominence + 0.45f * lex
+        return lex to total
+    }
+
+    /** Desfaz o layout dinâmico (mantém o texto e o estilo geral). */
+    fun clear(doc: SubtitleDoc): SubtitleDoc = doc.copy(
+        words = doc.words.map {
+            it.copy(style = WordStyle(), breakAfter = false, lineBreak = false, posX = null, posY = null, align = null, rotation = null)
+        },
+    )
+
+    /** Frase de exemplo com ênfases, para as miniaturas dos temas. */
+    fun sample(theme: DynamicTheme): SubtitleDoc {
+        val texts = listOf("isso", "muda", "tudo", "no", "seu", "vídeo")
+        val prom = listOf(0.1f, 0.3f, 0.95f, 0f, 0.1f, 0.4f)
+        val words = texts.mapIndexed { i, t -> SubWord(t, i * 300L, i * 300L + 280, prominence = prom[i]) }
+        val d = generate(SubtitleDoc(words), theme, Energy.Mid)
+        return d.copy(
+            words = d.words.mapIndexed { i, w -> if (i == 0) w.copy(posX = 0.5f, posY = 0.5f, rotation = null, align = 1) else w.copy(breakAfter = false) },
+        )
+    }
+}

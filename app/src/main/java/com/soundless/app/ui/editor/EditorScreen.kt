@@ -72,6 +72,7 @@ import java.util.Locale
  * Editor: a prévia (vídeo, linha do tempo e transporte) fica FIXA no topo; só as
  * ferramentas embaixo rolam. Assim qualquer ajuste é visto na hora.
  */
+@kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @OptIn(UnstableApi::class)
 @Composable
 fun EditorScreen(
@@ -132,8 +133,11 @@ fun EditorScreen(
         }
     }
 
-    // a prévia ocupa no máximo ~40% da altura da tela
-    val maxStage = (LocalConfiguration.current.screenHeightDp * 0.40f).dp
+    // Com o teclado aberto, o editor fica compacto: prévia menor e só o campo de texto,
+    // para o que está sendo digitado ficar visível acima do teclado.
+    val keyboard = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    // a prévia ocupa no máximo ~40% da altura da tela (22% com o teclado aberto)
+    val maxStage = (LocalConfiguration.current.screenHeightDp * if (keyboard) 0.22f else 0.40f).dp
 
     Column(Modifier.fillMaxSize()) {
         EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport)
@@ -149,22 +153,24 @@ fun EditorScreen(
                     Box(Modifier.padding(8.dp)) { ModeBadge(u.monitor, modeColor) }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Timeline(
-                u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
-                vm::seekTo, vm::setTrim,
-                Modifier.fillMaxWidth().height(if (media.hasVideo || editingSubs) 40.dp else 96.dp), removed,
-            )
-            Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor)
-            if (!editingSubs) MeterStrip(vm, u.monitor, playing)
+            if (!keyboard) {
+                Spacer(Modifier.height(8.dp))
+                Timeline(
+                    u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
+                    vm::seekTo, vm::setTrim,
+                    Modifier.fillMaxWidth().height(if (media.hasVideo || editingSubs) 40.dp else 96.dp), removed,
+                )
+                Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor)
+                if (!editingSubs) MeterStrip(vm, u.monitor, playing)
+            }
         }
-        TabBar(tab, doc?.isEmpty == false) { tab = it }
+        if (!keyboard) TabBar(tab, doc?.isEmpty == false) { tab = it }
 
         // ---------- ferramentas (rolam) ----------
         if (tab == 0) {
             AudioTools(vm, u, playing, Modifier.weight(1f))
         } else {
-            SubtitleTools(subs, media, subHost, position, Modifier.weight(1f))
+            SubtitleTools(subs, media, subHost, position, Modifier.weight(1f), compact = keyboard)
         }
     }
 }

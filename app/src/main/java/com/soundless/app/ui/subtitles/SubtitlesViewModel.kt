@@ -48,6 +48,12 @@ data class SubtitlesUi(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val moveScope: MoveScope = MoveScope.All,
+    /** Tema e energia do modo dinâmico; [dynamicApplied] = layout dinâmico em uso. */
+    val dynamicTheme: String = "editorial",
+    val energy: com.soundless.app.core.Energy = com.soundless.app.core.Energy.Mid,
+    val dynamicApplied: Boolean = false,
+    /** Ao gerar legendas, já aplicar o modo dinâmico. */
+    val autoDynamic: Boolean = true,
 )
 
 @UnstableApi
@@ -77,7 +83,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         uri = media.uri
         undo.clear(); redo.clear()
         val doc = c.subtitles.load(media.uri)
-        _ui.update { it.copy(doc = doc, selected = null, phase = SubPhase.Idle, canUndo = false, canRedo = false) }
+        val dyn = doc?.words?.any { it.style.anim != null || it.lineBreak } == true
+        _ui.update { it.copy(doc = doc, selected = null, phase = SubPhase.Idle, canUndo = false, canRedo = false, dynamicApplied = dyn) }
     }
 
     fun setModel(m: WhisperModel) = _ui.update { it.copy(model = m) }
@@ -104,8 +111,13 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val style = _ui.value.doc?.style ?: c.subtitles.lastStyle()
-                setDoc(SubtitleDoc(res.words, style, res.language), push = true)
-                _ui.update { it.copy(phase = SubPhase.Idle) }
+                var doc = SubtitleDoc(res.words, style, res.language)
+                val cur = _ui.value
+                if (cur.autoDynamic) {
+                    doc = com.soundless.app.core.DynamicLayout.generate(doc, com.soundless.app.core.DynamicThemes.byId(cur.dynamicTheme), cur.energy)
+                }
+                setDoc(doc, push = true)
+                _ui.update { it.copy(phase = SubPhase.Idle, dynamicApplied = cur.autoDynamic) }
             } catch (e: CancellationException) {
                 _ui.update { it.copy(phase = SubPhase.Idle) }
             } catch (e: Throwable) {
@@ -187,6 +199,29 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMoveScope(m: MoveScope) = _ui.update { it.copy(moveScope = m) }
 
+    fun setAutoDynamic(on: Boolean) = _ui.update { it.copy(autoDynamic = on) }
+
+    /** Aplica (ou reaplica) o layout dinâmico com o tema e a energia escolhidos. */
+    fun applyDynamic(themeId: String = _ui.value.dynamicTheme, energy: com.soundless.app.core.Energy = _ui.value.energy) {
+        val d = _ui.value.doc ?: return
+        val theme = com.soundless.app.core.DynamicThemes.byId(themeId)
+        setDoc(com.soundless.app.core.DynamicLayout.generate(d, theme, energy))
+        _ui.update { it.copy(dynamicTheme = themeId, energy = energy, dynamicApplied = true, selected = null) }
+    }
+
+    /** Volta para legenda simples (mantém o texto corrigido e o estilo geral). */
+    fun clearDynamic() {
+        val d = _ui.value.doc ?: return
+        setDoc(com.soundless.app.core.DynamicLayout.clear(d))
+        _ui.update { it.copy(dynamicApplied = false, selected = null) }
+    }
+
+    fun toggleLineBreak(i: Int) = word(i, coalesce = false) { it.copy(lineBreak = !it.lineBreak) }
+
+    /** Alinhamento e inclinação do bloco que começa em [firstWord]. */
+    fun setBlockAlign(firstWord: Int, align: Int) = word(firstWord, coalesce = false) { it.copy(align = align) }
+    fun setBlockRotation(firstWord: Int, deg: Float) = word(firstWord) { it.copy(rotation = if (kotlin.math.abs(deg) < 0.3f) null else deg) }
+
     /**
      * Move a legenda para o centro (x, y) em frações da tela. Com escopo "Todas",
      * muda a posição geral; com "Só este bloco", só o bloco que começa em [firstWord].
@@ -202,11 +237,11 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun resetBlockPosition(firstWord: Int) = word(firstWord, coalesce = false) { it.copy(posX = null, posY = null) }
+    fun resetBlockPosition(firstWord: Int) = word(firstWord, coalesce = false) { it.copy(posX = null, posY = null, align = null, rotation = null) }
 
     fun resetAllBlockPositions() {
         val d = _ui.value.doc ?: return
-        setDoc(d.copy(words = d.words.map { it.copy(posX = null, posY = null) }))
+        setDoc(d.copy(words = d.words.map { it.copy(posX = null, posY = null, align = null, rotation = null) }))
     }
 
     /** Primeira palavra do bloco em que a palavra [i] está (ou do bloco no instante [ms]). */
