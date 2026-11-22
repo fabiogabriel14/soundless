@@ -135,7 +135,8 @@ fun EditorScreen(
 
     // Com o teclado aberto, o editor fica compacto: prévia menor e só o campo de texto,
     // para o que está sendo digitado ficar visível acima do teclado.
-    val keyboard = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val keyboard = androidx.compose.foundation.layout.WindowInsets.ime
+        .getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     // a prévia ocupa no máximo ~40% da altura da tela (22% com o teclado aberto)
     val maxStage = (LocalConfiguration.current.screenHeightDp * if (keyboard) 0.22f else 0.40f).dp
 
