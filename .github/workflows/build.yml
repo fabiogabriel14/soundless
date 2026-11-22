@@ -19,6 +19,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Conferir ligações JNI (Kotlin ↔ nativo)
+        run: python3 scripts/check_jni.py
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

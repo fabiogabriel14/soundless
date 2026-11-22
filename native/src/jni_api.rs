@@ -1,4 +1,4 @@
-//! Ponte JNI para com.soundless.app.audio.NativeDenoiser
+//! Ponte JNI para com.soundless.app.engine.NativeDenoiser
 
 use jni::objects::{JClass, JFloatArray};
 use jni::sys::{jfloat, jint, jlong};
@@ -22,7 +22,7 @@ fn handle<'a>(h: jlong) -> Option<&'a mut Handle> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeCreate(
+pub extern "system" fn Java_com_soundless_app_engine_NativeDenoiser_nativeCreate(
     _env: JNIEnv,
     _class: JClass,
     channels: jint,
@@ -35,7 +35,7 @@ pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeCreate(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeDestroy(
+pub extern "system" fn Java_com_soundless_app_engine_NativeDenoiser_nativeDestroy(
     _env: JNIEnv,
     _class: JClass,
     h: jlong,
@@ -46,7 +46,7 @@ pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeDestroy
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeLatency(
+pub extern "system" fn Java_com_soundless_app_engine_NativeDenoiser_nativeLatency(
     _env: JNIEnv,
     _class: JClass,
     h: jlong,
@@ -56,7 +56,7 @@ pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeLatency
 
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeSetParams(
+pub extern "system" fn Java_com_soundless_app_engine_NativeDenoiser_nativeSetParams(
     _env: JNIEnv,
     _class: JClass,
     h: jlong,
@@ -92,7 +92,7 @@ pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeSetPara
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeReset(
+pub extern "system" fn Java_com_soundless_app_engine_NativeDenoiser_nativeReset(
     _env: JNIEnv,
     _class: JClass,
     h: jlong,
@@ -103,7 +103,7 @@ pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeReset(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeLastSnr(
+pub extern "system" fn Java_com_soundless_app_engine_NativeDenoiser_nativeLastSnr(
     _env: JNIEnv,
     _class: JClass,
     h: jlong,
@@ -115,7 +115,7 @@ pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeLastSnr
 /// (capacidade >= (frames + 4096) * canais). Retorna nº de QUADROS escritos.
 /// Se `endOfStream`, também esvazia o pipeline.
 #[no_mangle]
-pub extern "system" fn Java_com_soundless_app_audio_NativeDenoiser_nativeProcess<'l>(
+pub extern "system" fn Java_com_soundless_app_engine_NativeDenoiser_nativeProcess<'l>(
     env: JNIEnv<'l>,
     _class: JClass<'l>,
     h: jlong,

@@ -397,10 +397,12 @@ private fun MeterPanel(vm: EditorViewModel, monitor: Monitor, playing: Boolean, 
     var red by remember { mutableFloatStateOf(0f) }
     var gr by remember { mutableFloatStateOf(0f) }
     var lufs by remember { mutableFloatStateOf(-70f) }
+    var engineError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
             withFrameNanos { }
             inDb = m.inputDb; outDb = m.outputDb; red = m.reductionDb; gr = m.gainReductionDb; lufs = m.shortTermLufs
+            engineError = vm.live.engineError
         }
     }
     fun lvl(db: Float) = ((db + 60f) / 60f).coerceIn(0f, 1f)
@@ -412,6 +414,13 @@ private fun MeterPanel(vm: EditorViewModel, monitor: Monitor, playing: Boolean, 
             .border(1.dp, Palette.Line, RoundedCornerShape(14.dp))
             .padding(14.dp),
     ) {
+        engineError?.let {
+            Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ph.WarningCircleFill, null, tint = Palette.Danger, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(it, style = Type.Small.copy(color = Palette.Text))
+            }
+        }
         Row(verticalAlignment = Alignment.Bottom) {
             Stat("Ruído removido", if (monitor != Monitor.Processed) "—" else String.format(Locale.US, "%.1f", red), "dB", Palette.Signal, Modifier.weight(1f))
             Stat("Loudness (3 s)", if (lufs <= -69f || !playing) "—" else String.format(Locale.US, "%.1f", lufs), "LUFS", Palette.Text, Modifier.weight(1f))

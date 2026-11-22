@@ -10,6 +10,7 @@ import androidx.media3.common.audio.ToInt16PcmAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.soundless.app.core.CleanSettings
 import com.soundless.app.core.Monitor
+import android.util.Log
 import java.nio.ByteBuffer
 import kotlin.math.log10
 
@@ -39,6 +40,8 @@ class LiveState(initial: CleanSettings, val live: Boolean) {
     /** Ganho de normalização de loudness (dB), aplicado antes do limitador. */
     @Volatile var extraGainDb: Float = 0f
     @Volatile var spectrumEnabled: Boolean = false
+    /** Preenchido se o motor de IA não pôde ser carregado (o áudio segue sem IA). */
+    @Volatile var engineError: String? = null
 
     val meters = Meters()
     val specIn = SpectrogramTap()
@@ -78,9 +81,14 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
         inChannels = inputAudioFormat.channelCount
         ch = inChannels.coerceIn(1, 2)
         if (handle == 0L || handleChannels != ch) {
-            if (handle != 0L) NativeDenoiser.nativeDestroy(handle)
-            handle = NativeDenoiser.nativeCreate(ch)
-            if (handle == 0L) throw UnhandledAudioFormatException(inputAudioFormat)
+            if (handle != 0L) runCatching { NativeDenoiser.nativeDestroy(handle) }
+            handle = try {
+                NativeDenoiser.nativeCreate(ch)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Motor de IA indisponível", t)
+                0L
+            }
+            state.engineError = if (handle == 0L) "O motor de IA não carregou neste aparelho. O áudio está passando sem redução de ruído." else null
             handleChannels = ch
             hpf = Biquad(ch)
             post = PostChain(ch)
@@ -95,7 +103,7 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
         val m = state.monitor
         val extra = state.extraGainDb
         if (s === applied && m == appliedMonitor && extra == appliedExtra) return
-        NativeDenoiser.apply(handle, s, m)
+        if (handle != 0L) NativeDenoiser.apply(handle, s, m)
         if (s.highPassHz > CleanSettings.HPF_OFF + 1) hpf.c.highPass(s.highPassHz.toDouble()) else hpf.c.off()
         post.configure(s)
         post.extraGain = dbToLin(extra)
@@ -150,7 +158,12 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
         }
         inputBuffer.position(inputBuffer.limit())
 
-        val n = NativeDenoiser.nativeProcess(handle, inBuf, frames, outBuf, false)
+        val n = if (handle != 0L) {
+            NativeDenoiser.nativeProcess(handle, inBuf, frames, outBuf, false)
+        } else {
+            System.arraycopy(inBuf, 0, outBuf, 0, frames * ch) // sem IA: segue o resto da cadeia
+            frames
+        }
         emit(n, monitor, inE / (frames * ch).coerceAtLeast(1))
     }
 
@@ -173,7 +186,7 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
             meters.inputDb = 0.7f * meters.inputDb + 0.3f * inDb
             val red = if (monitor == Monitor.Processed) (inDb - denoisedDb).coerceIn(0f, 60f) else 0f
             meters.reductionDb = 0.85f * meters.reductionDb + 0.15f * red
-            meters.speechSnr = NativeDenoiser.nativeLastSnr(handle)
+            if (handle != 0L) meters.speechSnr = NativeDenoiser.nativeLastSnr(handle)
         }
         // "Removido" é ouvido cru, sem EQ/dinâmica, para julgar o que a IA tirou.
         if (monitor == Monitor.Processed) post.process(outBuf, frames)
@@ -218,6 +231,8 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
     }
 
     companion object {
+        private const val TAG = "Soundless"
+
         /** Cadeia completa: garante PCM 16-bit, reamostra para 48 kHz e limpa. */
         fun chain(state: LiveState): List<AudioProcessor> = listOf(
             ToInt16PcmAudioProcessor(),
