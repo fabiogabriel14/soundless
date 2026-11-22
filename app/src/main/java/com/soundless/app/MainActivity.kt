@@ -70,6 +70,8 @@ import com.soundless.app.ui.settings.SettingsScreen
 import com.soundless.app.ui.theme.Palette
 import com.soundless.app.ui.theme.SoundlessTheme
 import com.soundless.app.ui.theme.Type
+import com.soundless.app.ui.subtitles.SubtitleHost
+import com.soundless.app.ui.subtitles.SubtitlesViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -79,6 +81,7 @@ enum class Route { Home, Editor, Queue, Recorder, Settings }
 @UnstableApi
 class MainActivity : ComponentActivity() {
     private val vm: EditorViewModel by viewModels()
+    private val subs: SubtitlesViewModel by viewModels()
     private val container get() = (application as SoundlessApp).container
     private val recorder by lazy { Recorder(applicationContext) }
 
@@ -150,6 +153,20 @@ class MainActivity : ComponentActivity() {
         val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let { persist(it); open(it) }
         }
+        val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            uri?.let { subs.importFont(it) { f, err -> toast = if (f != null) "Fonte \"${f.name}\" adicionada" else err } }
+        }
+        val subHost = remember {
+            SubtitleHost(
+                pickFont = { pickFont.launch(arrayOf("font/ttf", "font/otf", "font/sfnt", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream", "*/*")) },
+                seek = { vm.seekTo(it) },
+                pause = { vm.player.pause() },
+                generate = {
+                    val m = vm.ui.value.media
+                    if (m != null) subs.generate(m, vm.ui.value.settings, vm.ui.value.trim)
+                },
+            )
+        }
         val pickBatch = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             uris.forEach(::persist)
             if (uris.isNotEmpty()) batch = uris
@@ -182,6 +199,8 @@ class MainActivity : ComponentActivity() {
                             onBack = { vm.close(); route = Route.Home },
                             onExport = { askNotifications(); showExport = true },
                             onOpenQueue = { route = Route.Queue },
+                            subs = subs,
+                            subHost = subHost,
                         )
                     }
                     Route.Queue -> QueueScreen(jobs, container.exportQueue) { route = if (ui.media != null) Route.Editor else Route.Home }
@@ -220,7 +239,7 @@ class MainActivity : ComponentActivity() {
         }
 
         if (showExport && ui.media != null) {
-            ExportSheet(vm, container.exportQueue.jobs, onOpenQueue = { showExport = false; route = Route.Queue }, onDismiss = { showExport = false })
+            ExportSheet(vm, container.exportQueue.jobs, onOpenQueue = { showExport = false; route = Route.Queue }, onDismiss = { showExport = false }, subs = subs)
         }
         if (batch.isNotEmpty()) {
             BatchDialog(container, batch.size, onConfirm = { preset, opts ->

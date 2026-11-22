@@ -36,6 +36,7 @@ object MediaProbe {
             var ch = 0
             var w = 0
             var h = 0
+            var rot = 0
             var hasAudio = false
             for (i in 0 until ex.trackCount) {
                 val f = ex.getTrackFormat(i)
@@ -45,6 +46,7 @@ object MediaProbe {
                     hasVideo = true
                     if (f.containsKey(MediaFormat.KEY_WIDTH)) w = f.getInteger(MediaFormat.KEY_WIDTH)
                     if (f.containsKey(MediaFormat.KEY_HEIGHT)) h = f.getInteger(MediaFormat.KEY_HEIGHT)
+                    if (f.containsKey(MediaFormat.KEY_ROTATION)) rot = f.getInteger(MediaFormat.KEY_ROTATION)
                 }
                 if (mime.startsWith("audio/") && !hasAudio) {
                     hasAudio = true
@@ -53,7 +55,14 @@ object MediaProbe {
                 }
             }
             if (!hasAudio) throw IllegalArgumentException("Este arquivo não tem faixa de áudio.")
-            return MediaInfo(uri, name, hasVideo, dur, sr, ch, w, h, size)
+            if (rot == 0 && hasVideo) rot = runCatching {
+                val r = MediaMetadataRetriever()
+                try {
+                    r.setDataSource(context, uri)
+                    r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                } finally { r.release() }
+            }.getOrDefault(0)
+            return MediaInfo(uri, name, hasVideo, dur, sr, ch, w, h, size, rot)
         } finally {
             ex.release()
         }

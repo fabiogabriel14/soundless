@@ -63,8 +63,9 @@ fun ExportSheet(
     jobsFlow: StateFlow<List<ExportJob>>,
     onOpenQueue: () -> Unit,
     onDismiss: () -> Unit,
-    extraOptions: @Composable () -> Unit = {},
+    subs: com.soundless.app.ui.subtitles.SubtitlesViewModel,
 ) {
+    val su by subs.ui.collectAsState()
     val u by vm.ui.collectAsState()
     val jobs by jobsFlow.collectAsState()
     val media = u.media ?: return
@@ -140,13 +141,21 @@ fun ExportSheet(
             }
             if (o.loudness != LoudnessTarget.Off && !o.silenceCut.enabled) AnalysisCard(vm, u)
 
-            extraOptions()
+            val doc = su.doc
+            if (doc != null && !doc.isEmpty) {
+                Spacer(Modifier.height(10.dp))
+                Overline("Legendas")
+                if (media.hasVideo && o.format == ExportFormat.Mp4) {
+                    Toggle("Queimar legendas no vídeo", su.burn, subs::setBurn, hint = "Com o estilo e as palavras personalizadas. O vídeo é recodificado.")
+                }
+                Toggle("Salvar arquivo .srt", su.saveSrt, subs::setSaveSrt, hint = "Para YouTube, Premiere, CapCut etc. Vai para Downloads/Soundless.")
+            }
 
             Spacer(Modifier.height(16.dp))
             Info(Ph.Lightning, "Roda em segundo plano. Dá para sair do app e acompanhar pela notificação.")
             Info(Ph.FolderOpen, if (o.format == ExportFormat.Mp4 && media.hasVideo) "Salvo em Filmes/Soundless" else "Salvo em Música/Soundless")
             Spacer(Modifier.height(16.dp))
-            PrimaryButton(Ph.DownloadSimple, "Exportar") { jobId = vm.export() }
+            PrimaryButton(Ph.DownloadSimple, "Exportar") { jobId = vm.export(su.doc, su.burn, su.saveSrt) }
         }
     }
 }

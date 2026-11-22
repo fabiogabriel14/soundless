@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
@@ -100,6 +101,27 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit, extra: @Composable () ->
             }
 
             extra()
+
+            Card("Legendas") {
+                var tick by remember { mutableStateOf(0) }
+                com.soundless.app.subtitles.WhisperModel.entries.forEach { m ->
+                    val ready = remember(tick) { c.models.isReady(m) }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Modelo ${m.label}", style = Type.Label)
+                            Text(if (ready) "Baixado · ${m.sizeMb} MB" else "Não baixado", style = Type.Small)
+                        }
+                        if (ready) {
+                            Text(
+                                "Apagar", style = Type.Label.copy(color = Palette.Danger),
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { c.models.delete(m); tick++ }.padding(8.dp),
+                            )
+                        }
+                    }
+                }
+                val fonts by c.fonts.user.collectAsState()
+                Text("${fonts.size} fonte(s) enviada(s) por você", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+            }
 
             Card("Armazenamento") {
                 MenuItem(Ph.ClockCounterClockwise, "Limpar lista de recentes") { confirmClear = true }

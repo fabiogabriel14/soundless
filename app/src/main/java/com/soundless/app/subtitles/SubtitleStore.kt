@@ -1,0 +1,144 @@
+package com.soundless.app.subtitles
+
+import android.content.Context
+import android.net.Uri
+import com.soundless.app.core.SubAnimation
+import com.soundless.app.core.SubBox
+import com.soundless.app.core.SubWord
+import com.soundless.app.core.SubtitleDoc
+import com.soundless.app.core.SubtitleStyle
+import com.soundless.app.core.WordStyle
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
+
+/** Salva as legendas de cada arquivo (texto, tempos e estilos) no armazenamento do app. */
+class SubtitleStore(context: Context) {
+    private val dir = File(context.filesDir, "subtitles").apply { mkdirs() }
+    private val prefs = context.getSharedPreferences("subtitle_style", Context.MODE_PRIVATE)
+
+    private fun file(uri: Uri) = File(dir, sha1(uri.toString()) + ".json")
+
+    fun load(uri: Uri): SubtitleDoc? = runCatching { fromJson(JSONObject(file(uri).readText())) }.getOrNull()
+
+    fun save(uri: Uri, doc: SubtitleDoc) {
+        file(uri).writeText(toJson(doc).toString())
+        prefs.edit().putString("last", styleJson(doc.style).toString()).apply()
+    }
+
+    fun delete(uri: Uri) = file(uri).delete()
+
+    /** Último estilo usado, para começar legendas novas do jeito que o usuário gosta. */
+    fun lastStyle(): SubtitleStyle = runCatching { styleFrom(JSONObject(prefs.getString("last", "{}")!!)) }.getOrDefault(SubtitleStyle())
+
+    companion object {
+        fun toJson(d: SubtitleDoc) = JSONObject().apply {
+            put("v", 1); put("lang", d.language); put("style", styleJson(d.style))
+            put("words", JSONArray().apply {
+                d.words.forEach { w ->
+                    put(JSONObject().apply {
+                        put("t", w.text); put("s", w.startMs); put("e", w.endMs); put("c", w.confidence.toDouble())
+                        if (w.breakAfter) put("br", true)
+                        if (!w.style.isEmpty) put("st", wordStyleJson(w.style))
+                    })
+                }
+            })
+        }
+
+        fun fromJson(o: JSONObject): SubtitleDoc {
+            val arr = o.getJSONArray("words")
+            val words = (0 until arr.length()).map { i ->
+                val w = arr.getJSONObject(i)
+                SubWord(
+                    w.getString("t"), w.getLong("s"), w.getLong("e"),
+                    style = w.optJSONObject("st")?.let(::wordStyleFrom) ?: WordStyle(),
+                    breakAfter = w.optBoolean("br", false),
+                    confidence = w.optDouble("c", 1.0).toFloat(),
+                )
+            }
+            return SubtitleDoc(words, styleFrom(o.optJSONObject("style") ?: JSONObject()), o.optString("lang", "auto"))
+        }
+
+        private fun wordStyleJson(s: WordStyle) = JSONObject().apply {
+            s.fontId?.let { put("f", it) }; s.scale?.let { put("sc", it.toDouble()) }; s.color?.let { put("col", it) }
+            s.bold?.let { put("b", it) }; s.italic?.let { put("i", it) }; s.highlight?.let { put("hl", it) }
+        }
+
+        private fun wordStyleFrom(o: JSONObject) = WordStyle(
+            fontId = o.optString("f").ifBlank { null },
+            scale = if (o.has("sc")) o.getDouble("sc").toFloat() else null,
+            color = if (o.has("col")) o.getInt("col") else null,
+            bold = if (o.has("b")) o.getBoolean("b") else null,
+            italic = if (o.has("i")) o.getBoolean("i") else null,
+            highlight = if (o.has("hl")) o.getInt("hl") else null,
+        )
+
+        fun styleJson(s: SubtitleStyle) = JSONObject().apply {
+            put("font", s.fontId); put("size", s.sizePct.toDouble()); put("color", s.color); put("active", s.activeColor)
+            put("stroke", s.strokePct.toDouble()); put("strokeColor", s.strokeColor); put("shadow", s.shadow)
+            put("box", s.box.name); put("boxColor", s.boxColor); put("y", s.positionY.toDouble())
+            put("wpl", s.maxWordsPerLine); put("lines", s.maxLines); put("caps", s.uppercase)
+            put("anim", s.animation.name); put("ls", s.letterSpacing.toDouble())
+        }
+
+        fun styleFrom(o: JSONObject): SubtitleStyle {
+            val d = SubtitleStyle()
+            return SubtitleStyle(
+                fontId = o.optString("font", d.fontId),
+                sizePct = o.optDouble("size", d.sizePct.toDouble()).toFloat(),
+                color = o.optInt("color", d.color),
+                activeColor = o.optInt("active", d.activeColor),
+                strokePct = o.optDouble("stroke", d.strokePct.toDouble()).toFloat(),
+                strokeColor = o.optInt("strokeColor", d.strokeColor),
+                shadow = o.optBoolean("shadow", d.shadow),
+                box = runCatching { SubBox.valueOf(o.optString("box")) }.getOrDefault(d.box),
+                boxColor = o.optInt("boxColor", d.boxColor),
+                positionY = o.optDouble("y", d.positionY.toDouble()).toFloat(),
+                maxWordsPerLine = o.optInt("wpl", d.maxWordsPerLine),
+                maxLines = o.optInt("lines", d.maxLines),
+                uppercase = o.optBoolean("caps", d.uppercase),
+                animation = runCatching { SubAnimation.valueOf(o.optString("anim")) }.getOrDefault(d.animation),
+                letterSpacing = o.optDouble("ls", d.letterSpacing.toDouble()).toFloat(),
+            )
+        }
+
+        private fun sha1(s: String): String =
+            MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { String.format(Locale.US, "%02x", it) }
+    }
+}
+
+/** Converte tempos do arquivo original para o tempo do arquivo exportado (corte + remoção de silêncios). */
+class TimeMap(private val segments: List<LongRange>) {
+    /** null se o instante cai num trecho removido. */
+    fun map(ms: Long): Long? {
+        var acc = 0L
+        for (s in segments) {
+            if (ms < s.first) return null
+            if (ms < s.last) return acc + (ms - s.first)
+            acc += s.last - s.first
+        }
+        return null
+    }
+}
+
+/** Gera SubRip (.srt) com as legendas agrupadas do jeito que aparecem na tela. */
+object SrtWriter {
+    fun write(doc: SubtitleDoc, map: TimeMap, out: File) {
+        val sb = StringBuilder()
+        var n = 1
+        doc.cues().forEach { cue ->
+            val words = cue.wordIdx.map { doc.words[it] }
+            val a = words.firstNotNullOfOrNull { map.map(it.startMs) } ?: return@forEach
+            val b = words.lastOrNull()?.let { map.map(it.endMs - 1)?.plus(1) } ?: (a + 1000)
+            val text = words.joinToString(" ") { it.text.trim() }.let { if (doc.style.uppercase) it.uppercase() else it }
+            sb.append(n++).append('\n')
+                .append(ts(a)).append(" --> ").append(ts(maxOf(b, a + 300))).append('\n')
+                .append(text).append("\n\n")
+        }
+        out.writeText(sb.toString())
+    }
+
+    private fun ts(ms: Long) = String.format(Locale.US, "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+}

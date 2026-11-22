@@ -1,0 +1,267 @@
+package com.soundless.app.ui.subtitles
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.util.UnstableApi
+import com.soundless.app.SoundlessApp
+import com.soundless.app.core.CleanSettings
+import com.soundless.app.core.MediaInfo
+import com.soundless.app.core.SubWord
+import com.soundless.app.core.SubtitleDoc
+import com.soundless.app.core.SubtitleStyle
+import com.soundless.app.core.TrimRange
+import com.soundless.app.core.WordStyle
+import com.soundless.app.subtitles.FontEntry
+import com.soundless.app.subtitles.SubtitleRenderer
+import com.soundless.app.subtitles.Transcriber
+import com.soundless.app.subtitles.WhisperModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface SubPhase {
+    data object Idle : SubPhase
+    data class Working(val label: String, val progress: Float) : SubPhase
+    data class Error(val message: String) : SubPhase
+}
+
+data class SubtitlesUi(
+    val doc: SubtitleDoc? = null,
+    val selected: Int? = null,
+    val phase: SubPhase = SubPhase.Idle,
+    val model: WhisperModel = WhisperModel.Base,
+    val language: String = "pt",
+    val burn: Boolean = true,
+    val saveSrt: Boolean = true,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+)
+
+@UnstableApi
+class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
+    private val c = (app as SoundlessApp).container
+    val fonts = c.fonts
+    val models = c.models
+    val renderer = SubtitleRenderer(c.fonts)
+    private val transcriber = Transcriber(app)
+
+    private val _ui = MutableStateFlow(SubtitlesUi())
+    val ui: StateFlow<SubtitlesUi> = _ui.asStateFlow()
+
+    val userFonts: StateFlow<List<FontEntry>> = c.fonts.user
+
+    private var uri: Uri? = null
+    private var job: Job? = null
+    private var saveJob: Job? = null
+    private val undo = ArrayDeque<SubtitleDoc>()
+    private val redo = ArrayDeque<SubtitleDoc>()
+    private var lastPush = 0L
+
+    /** Chamado quando o editor abre um arquivo. */
+    fun attach(media: MediaInfo) {
+        if (uri == media.uri) return
+        job?.cancel()
+        uri = media.uri
+        undo.clear(); redo.clear()
+        val doc = c.subtitles.load(media.uri)
+        _ui.update { it.copy(doc = doc, selected = null, phase = SubPhase.Idle, canUndo = false, canRedo = false) }
+    }
+
+    fun setModel(m: WhisperModel) = _ui.update { it.copy(model = m) }
+    fun setLanguage(l: String) = _ui.update { it.copy(language = l) }
+    fun setBurn(b: Boolean) = _ui.update { it.copy(burn = b) }
+    fun setSaveSrt(b: Boolean) = _ui.update { it.copy(saveSrt = b) }
+
+    // ---------- geração ----------
+
+    fun generate(media: MediaInfo, settings: CleanSettings, trim: TrimRange) {
+        job?.cancel()
+        val u = _ui.value
+        job = viewModelScope.launch {
+            try {
+                if (!models.isReady(u.model)) {
+                    _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${u.model.sizeMb} MB)", 0f)) }
+                    models.download(u.model) { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${u.model.sizeMb} MB)", p)) } }
+                }
+                val res = transcriber.run(media, settings, trim, models.file(u.model), u.language) { label, p ->
+                    _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
+                }
+                if (res.words.isEmpty()) {
+                    _ui.update { it.copy(phase = SubPhase.Error("Não encontrei fala neste trecho.")) }
+                    return@launch
+                }
+                val style = _ui.value.doc?.style ?: c.subtitles.lastStyle()
+                setDoc(SubtitleDoc(res.words, style, res.language), push = true)
+                _ui.update { it.copy(phase = SubPhase.Idle) }
+            } catch (e: CancellationException) {
+                _ui.update { it.copy(phase = SubPhase.Idle) }
+            } catch (e: Throwable) {
+                _ui.update { it.copy(phase = SubPhase.Error(e.message ?: "Falha ao gerar legendas")) }
+            }
+        }
+    }
+
+    fun cancel() {
+        transcriber.abort()
+        job?.cancel()
+        _ui.update { it.copy(phase = SubPhase.Idle) }
+    }
+
+    fun clearAll() {
+        uri?.let { c.subtitles.delete(it) }
+        undo.clear(); redo.clear()
+        _ui.update { it.copy(doc = null, selected = null, canUndo = false, canRedo = false) }
+    }
+
+    // ---------- edição ----------
+
+    private fun setDoc(d: SubtitleDoc, push: Boolean = true, coalesce: Boolean = false) {
+        val cur = _ui.value.doc
+        if (push && cur != null) {
+            val now = System.currentTimeMillis()
+            if (!coalesce || now - lastPush > 700) {
+                undo.addLast(cur)
+                if (undo.size > 80) undo.removeFirst()
+                redo.clear()
+            }
+            lastPush = now
+        }
+        _ui.update { it.copy(doc = d, canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty()) }
+        persist()
+    }
+
+    fun undo() {
+        val prev = undo.removeLastOrNull() ?: return
+        _ui.value.doc?.let { redo.addLast(it) }
+        lastPush = 0
+        _ui.update { it.copy(doc = prev, canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty(), selected = it.selected?.takeIf { s -> s < prev.words.size }) }
+        persist()
+    }
+
+    fun redo() {
+        val next = redo.removeLastOrNull() ?: return
+        _ui.value.doc?.let { undo.addLast(it) }
+        lastPush = 0
+        _ui.update { it.copy(doc = next, canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty(), selected = it.selected?.takeIf { s -> s < next.words.size }) }
+        persist()
+    }
+
+    fun style(transform: (SubtitleStyle) -> SubtitleStyle) {
+        val d = _ui.value.doc ?: return
+        setDoc(d.copy(style = transform(d.style)), coalesce = true)
+    }
+
+    fun select(i: Int?) = _ui.update { it.copy(selected = i) }
+
+    fun selectRelative(delta: Int) {
+        val d = _ui.value.doc ?: return
+        val i = _ui.value.selected ?: return
+        _ui.update { it.copy(selected = (i + delta).coerceIn(0, d.words.lastIndex)) }
+    }
+
+    private fun word(i: Int, coalesce: Boolean = true, f: (SubWord) -> SubWord) {
+        val d = _ui.value.doc ?: return
+        if (i !in d.words.indices) return
+        setDoc(d.copy(words = d.words.toMutableList().also { it[i] = f(it[i]) }), coalesce = coalesce)
+    }
+
+    fun wordStyle(i: Int, f: (WordStyle) -> WordStyle) = word(i) { it.copy(style = f(it.style)) }
+    fun wordText(i: Int, text: String) = word(i, coalesce = false) { it.copy(text = text.trim().ifBlank { it.text }, confidence = 1f) }
+    fun toggleBreak(i: Int) = word(i, coalesce = false) { it.copy(breakAfter = !it.breakAfter) }
+    fun resetWordStyle(i: Int) = word(i, coalesce = false) { it.copy(style = WordStyle()) }
+
+    fun nudgeWord(i: Int, startDelta: Long, endDelta: Long) = word(i) {
+        val s = (it.startMs + startDelta).coerceAtLeast(0)
+        it.copy(startMs = s, endMs = (it.endMs + endDelta).coerceAtLeast(s + 40))
+    }
+
+    fun deleteWord(i: Int) {
+        val d = _ui.value.doc ?: return
+        if (i !in d.words.indices) return
+        setDoc(d.copy(words = d.words.filterIndexed { k, _ -> k != i }))
+        _ui.update { it.copy(selected = null) }
+    }
+
+    /** Aplica o estilo desta palavra a todas as palavras iguais (ignorando maiúsculas e pontuação). */
+    fun applyStyleToSame(i: Int) {
+        val d = _ui.value.doc ?: return
+        val key = norm(d.words.getOrNull(i)?.text ?: return)
+        val st = d.words[i].style
+        setDoc(d.copy(words = d.words.map { if (norm(it.text) == key) it.copy(style = st) else it }))
+    }
+
+    fun resetAllWordStyles() {
+        val d = _ui.value.doc ?: return
+        setDoc(d.copy(words = d.words.map { it.copy(style = WordStyle()) }))
+    }
+
+    /** Desloca todas as legendas (corrige atraso/adiantamento). */
+    fun shiftAll(deltaMs: Long) {
+        val d = _ui.value.doc ?: return
+        setDoc(d.copy(words = d.words.map { it.copy(startMs = (it.startMs + deltaMs).coerceAtLeast(0), endMs = (it.endMs + deltaMs).coerceAtLeast(40)) }), coalesce = true)
+    }
+
+    /** Busca e substitui em todo o texto. Retorna quantas palavras mudaram. */
+    fun replaceAll(find: String, replace: String): Int {
+        val d = _ui.value.doc ?: return 0
+        val f = norm(find)
+        if (f.isBlank()) return 0
+        var n = 0
+        val words = d.words.map { w ->
+            if (norm(w.text) == f) {
+                n++
+                val trailing = w.text.takeLastWhile { !it.isLetterOrDigit() }
+                w.copy(text = replace.trim() + trailing)
+            } else w
+        }
+        if (n > 0) setDoc(d.copy(words = words))
+        return n
+    }
+
+    fun importFont(uri: Uri, onDone: (FontEntry?, String?) -> Unit) {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { fonts.import(uri) } }
+            r.onSuccess { onDone(it, null) }.onFailure { onDone(null, it.message) }
+        }
+    }
+
+    fun deleteFont(id: String) {
+        fonts.delete(id)
+        val d = _ui.value.doc ?: return
+        // quem usava a fonte volta para a padrão
+        setDoc(
+            d.copy(
+                style = if (d.style.fontId == id) d.style.copy(fontId = SubtitleStyle().fontId) else d.style,
+                words = d.words.map { if (it.style.fontId == id) it.copy(style = it.style.copy(fontId = null)) else it },
+            ),
+        )
+    }
+
+    private fun persist() {
+        val u = uri ?: return
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(500)
+            val d = _ui.value.doc ?: return@launch
+            withContext(Dispatchers.IO) { c.subtitles.save(u, d) }
+        }
+    }
+
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    override fun onCleared() {
+        transcriber.abort()
+        val u = uri
+        val d = _ui.value.doc
+        if (u != null && d != null) c.subtitles.save(u, d)
+    }
+}

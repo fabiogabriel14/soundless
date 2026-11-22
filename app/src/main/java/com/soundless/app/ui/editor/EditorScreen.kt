@@ -55,6 +55,11 @@ import com.soundless.app.ui.components.Overline
 import com.soundless.app.ui.components.Segmented
 import com.soundless.app.ui.components.Timeline
 import com.soundless.app.ui.icons.Ph
+import com.soundless.app.ui.subtitles.SubtitleHost
+import com.soundless.app.ui.subtitles.SubtitleOverlay
+import com.soundless.app.ui.subtitles.SubtitlesPanel
+import com.soundless.app.ui.subtitles.SubtitlesViewModel
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.soundless.app.ui.theme.Palette
 import com.soundless.app.ui.theme.Type
 import java.util.Locale
@@ -66,12 +71,24 @@ fun EditorScreen(
     onBack: () -> Unit,
     onExport: () -> Unit,
     onOpenQueue: () -> Unit,
-    stageOverlay: @Composable (positionMs: Long) -> Unit = {},
-    extraTabs: @Composable (positionMs: Long) -> Unit = {},
+    subs: SubtitlesViewModel,
+    subHost: SubtitleHost,
 ) {
     val u by vm.ui.collectAsState()
+    val su by subs.ui.collectAsState()
     val media = u.media ?: return
-    BackHandler { onBack() }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    BackHandler { if (su.selected != null) subs.select(null) else onBack() }
+    LaunchedEffect(media.uri) { subs.attach(media) }
+    val doc = su.doc
+    val stageOverlay: @Composable (Long) -> Unit = { pos ->
+        if (doc != null && !doc.isEmpty) {
+            SubtitleOverlay(
+                subs.renderer, doc, pos, if (tab == 1) su.selected else null,
+                onTapWord = if (tab == 1) { i -> subs.select(i); if (i != null) vm.player.pause() } else null,
+            )
+        }
+    }
 
     var position by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
@@ -124,13 +141,17 @@ fun EditorScreen(
                     ) {
                         ModeBadge(u.monitor, modeColor)
                         Spacer(Modifier.height(12.dp))
-                        Box {
-                            Timeline(
-                                u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
-                                vm::seekTo, vm::setTrim, Modifier.fillMaxWidth().height(128.dp), removed,
-                            )
+                        Timeline(
+                            u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
+                            vm::seekTo, vm::setTrim, Modifier.fillMaxWidth().height(128.dp), removed,
+                        )
+                        if (doc != null && !doc.isEmpty && tab == 1) {
+                            // áudio sem vídeo: prévia da legenda num quadro 16:9
+                            Spacer(Modifier.height(12.dp))
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
+                                stageOverlay(position)
+                            }
                         }
-                        stageOverlay(position)
                     }
                 }
                 TimeRow(position, u.trim.startMs, u.trim.end(media.durationMs), media.durationMs)
@@ -146,8 +167,33 @@ fun EditorScreen(
                 Spacer(Modifier.height(14.dp))
                 MeterPanel(vm, u.monitor, playing, u.spectrogram, vm::toggleSpectrogram)
             }
-            extraTabs(position)
-            AudioPanels(vm, u)
+            TabBar(tab, doc?.isEmpty == false) { tab = it }
+            if (tab == 0) AudioPanels(vm, u) else SubtitlesPanel(subs, media, subHost, position)
+        }
+    }
+}
+
+@Composable
+private fun TabBar(tab: Int, hasSubs: Boolean, onTab: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp)) {
+        listOf("Áudio" to Ph.Waveform, "Legendas" to Ph.Subtitles).forEachIndexed { i, (label, icon) ->
+            val on = tab == i
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onTab(i) }.padding(top = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, tint = if (on) Palette.Text else Palette.TextFaint, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, style = Type.Label.copy(color = if (on) Palette.Text else Palette.TextFaint))
+                    if (i == 1 && hasSubs) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(Palette.Signal))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) Palette.Signal else Palette.Line))
+            }
         }
     }
 }

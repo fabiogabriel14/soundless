@@ -22,6 +22,14 @@ import com.soundless.app.engine.LiveState
 import com.soundless.app.media.Analyzer
 import com.soundless.app.media.OfflineRenderer
 import com.soundless.app.media.WavWriter
+import com.soundless.app.subtitles.BurnOverlay
+import com.soundless.app.subtitles.FontRegistry
+import com.soundless.app.subtitles.SrtWriter
+import com.soundless.app.subtitles.SubtitleRenderer
+import com.soundless.app.subtitles.TimeMap
+import androidx.media3.common.Effect
+import androidx.media3.effect.OverlayEffect
+import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -48,7 +56,7 @@ data class ExportOutcome(val outputs: List<SavedOutput>, val summary: String)
  * 3. publicação na galeria / pasta de música
  */
 @UnstableApi
-class ExportRunner(private val context: Context) {
+class ExportRunner(private val context: Context, private val fonts: FontRegistry) {
 
     suspend fun run(req: RenderRequest, onPhase: (Phase) -> Unit): ExportOutcome {
         val opts = req.options
@@ -82,7 +90,9 @@ class ExportRunner(private val context: Context) {
                 val video = opts.format == ExportFormat.Mp4 && req.media.hasVideo
                 val out = File(work, "$base.${if (video) "mp4" else "m4a"}")
                 val state = LiveState(settings, live = false).apply { extraGainDb = gainDb }
-                transform(req, segments, state, removeVideo = !video, out) { onPhase(render.copy(progress = it)) }
+                val burn = video && req.burnSubtitles && req.subtitles?.isEmpty == false
+                val label = if (burn) Phase("Processando e queimando legendas", 0f) else render
+                transform(req, segments, state, removeVideo = !video, out, burn) { onPhase(label.copy(progress = it)) }
                 outputs += publishAndDelete(out, if (video) "video/mp4" else "audio/mp4")
             }
             ExportFormat.Wav -> {
@@ -98,6 +108,13 @@ class ExportRunner(private val context: Context) {
                 outputs += publishAndDelete(voice, "audio/wav")
                 outputs += publishAndDelete(amb, "audio/wav")
             }
+        }
+
+        val subs = req.subtitles
+        if (req.saveSrt && subs != null && !subs.isEmpty) {
+            val srt = File(work, "$base.srt")
+            SrtWriter.write(subs, TimeMap(segments), srt)
+            outputs += try { Publisher.publishDownload(context, srt, "application/x-subrip") } finally { srt.delete() }
         }
 
         val parts = mutableListOf<String>()
@@ -171,8 +188,11 @@ class ExportRunner(private val context: Context) {
         state: LiveState,
         removeVideo: Boolean,
         out: File,
+        burn: Boolean,
         onProgress: (Float) -> Unit,
     ) = withContext(Dispatchers.Main) {
+        val renderer = if (burn) SubtitleRenderer(fonts) else null
+        val m = req.media
         val items = segments.map { seg ->
             val full = seg.first <= 0 && seg.last >= req.media.durationMs
             val mediaItem = if (full) {
@@ -188,9 +208,12 @@ class ExportRunner(private val context: Context) {
                     )
                     .build()
             }
+            val video: List<Effect> = if (renderer != null && req.subtitles != null) {
+                listOf(OverlayEffect(ImmutableList.of(BurnOverlay(renderer, req.subtitles, seg.first, m.displayWidth, m.displayHeight, m.rotation))))
+            } else emptyList()
             EditedMediaItem.Builder(mediaItem)
                 .setRemoveVideo(removeVideo)
-                .setEffects(Effects(CleanerProcessor.chain(state), emptyList()))
+                .setEffects(Effects(CleanerProcessor.chain(state), video))
                 .build()
         }
         val composition = Composition.Builder(EditedMediaItemSequence(items)).build()

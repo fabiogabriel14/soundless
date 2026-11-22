@@ -41,9 +41,9 @@ data class ExportJob(
  * um serviço em primeiro plano (com notificação), então dá para sair do app.
  */
 @UnstableApi
-class ExportQueue(private val context: Context) {
+class ExportQueue(private val context: Context, fonts: com.soundless.app.subtitles.FontRegistry) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val runner = ExportRunner(context)
+    private val runner = ExportRunner(context, fonts)
     private val _jobs = MutableStateFlow<List<ExportJob>>(emptyList())
     val jobs: StateFlow<List<ExportJob>> = _jobs.asStateFlow()
     private var worker: Job? = null

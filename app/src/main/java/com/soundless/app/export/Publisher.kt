@@ -42,5 +42,23 @@ object Publisher {
         return SavedOutput(uri, file.name, mime, if (video) "Filmes/Soundless" else "Música/Soundless")
     }
 
+    /** Arquivos de texto (legendas) vão para Downloads/Soundless. */
+    fun publishDownload(context: Context, file: File, mime: String): SavedOutput {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Soundless")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+            ?: error("O sistema recusou salvar a legenda")
+        resolver.openOutputStream(uri)!!.use { os -> file.inputStream().use { it.copyTo(os) } }
+        values.clear()
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        return SavedOutput(uri, file.name, mime, "Downloads/Soundless")
+    }
+
     fun workDir(context: Context): File = File(context.cacheDir, "exports").apply { mkdirs() }
 }

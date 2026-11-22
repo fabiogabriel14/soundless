@@ -333,13 +333,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Coloca a exportação na fila. Retorna o id do trabalho. */
-    fun export(): String? {
+    fun export(subtitles: com.soundless.app.core.SubtitleDoc? = null, burn: Boolean = false, srt: Boolean = false): String? {
         val u = _ui.value
         val media = u.media ?: return null
         player.pause()
         val opts = if (!media.hasVideo && u.export.format.needsVideo) u.export.copy(format = ExportFormat.M4a) else u.export
         val preset = c.presets.all.firstOrNull { it.id == u.presetId }?.name
-        return c.exportQueue.enqueue(listOf(RenderRequest(media, u.settings, opts, u.trim, preset))).first()
+        val subs = subtitles?.takeIf { !it.isEmpty }
+        return c.exportQueue.enqueue(
+            listOf(RenderRequest(media, u.settings, opts, u.trim, preset, subs, burn && subs != null && media.hasVideo, srt && subs != null)),
+        ).first()
     }
 
     // ---------- persistência do projeto ----------

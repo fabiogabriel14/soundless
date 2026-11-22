@@ -7,6 +7,9 @@ import com.soundless.app.data.AppPrefs
 import com.soundless.app.data.PresetStore
 import com.soundless.app.data.ProjectStore
 import com.soundless.app.export.ExportQueue
+import com.soundless.app.subtitles.FontRegistry
+import com.soundless.app.subtitles.ModelManager
+import com.soundless.app.subtitles.SubtitleStore
 
 /** Injeção de dependências manual: uma instância de cada serviço por processo. */
 @UnstableApi
@@ -14,7 +17,10 @@ class AppContainer(context: Context) {
     val prefs = AppPrefs(context)
     val presets = PresetStore(context)
     val projects = ProjectStore(context)
-    val exportQueue = ExportQueue(context)
+    val fonts = FontRegistry(context)
+    val subtitles = SubtitleStore(context)
+    val models = ModelManager(context)
+    val exportQueue = ExportQueue(context, fonts)
 }
 
 @UnstableApi

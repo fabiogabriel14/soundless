@@ -158,7 +158,12 @@ data class MediaInfo(
     val width: Int = 0,
     val height: Int = 0,
     val sizeBytes: Long = 0,
-)
+    /** Rotação de exibição (0/90/180/270), como gravado pelo celular. */
+    val rotation: Int = 0,
+) {
+    val displayWidth get() = if (rotation % 180 == 0) width else height
+    val displayHeight get() = if (rotation % 180 == 0) height else width
+}
 
 /** Resultado de uma análise offline do áudio já processado. */
 data class Analysis(
@@ -223,4 +228,8 @@ data class RenderRequest(
     val options: ExportOptions,
     val trim: TrimRange,
     val presetName: String?,
+    /** Legendas a queimar no vídeo e/ou salvar como .srt. */
+    val subtitles: SubtitleDoc? = null,
+    val burnSubtitles: Boolean = false,
+    val saveSrt: Boolean = false,
 )

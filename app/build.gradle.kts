@@ -18,6 +18,19 @@ android {
         versionCode = ciBuild
         versionName = "2.0.$ciBuild"
         ndk { abiFilters += listOf("arm64-v8a") }
+        externalNativeBuild {
+            cmake {
+                // whisper.cpp é lento demais sem otimização, mesmo em debug
+                arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     // Assinatura de release: usa a chave do CI (secrets) se existir; senão a de debug.

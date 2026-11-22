@@ -1,0 +1,70 @@
+package com.soundless.app.subtitles
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BitmapOverlay
+import com.soundless.app.core.SubtitleDoc
+
+/**
+ * Queima as legendas nos quadros do vídeo exportado usando o mesmo [SubtitleRenderer]
+ * da prévia. [sourceStartMs] é onde este trecho começa no arquivo original
+ * (cada trecho de um corte de silêncios tem seu próprio overlay).
+ */
+@UnstableApi
+class BurnOverlay(
+    private val renderer: SubtitleRenderer,
+    private val doc: SubtitleDoc,
+    private val sourceStartMs: Long,
+    /** Tamanho em que o vídeo é exibido (já considerando a rotação). */
+    private val displayW: Int,
+    private val displayH: Int,
+    /** Rotação de exibição do arquivo (graus, sentido horário). */
+    private val rotation: Int,
+) : BitmapOverlay() {
+    private val cues = doc.cues()
+    private var bitmap: Bitmap? = null
+    private var canvas: Canvas? = null
+    private var frameW = 0
+    private var frameH = 0
+    private var basePtsUs = Long.MIN_VALUE
+    private var lastKey = Long.MIN_VALUE
+
+    override fun configure(videoSize: Size) {
+        frameW = videoSize.width
+        frameH = videoSize.height
+        bitmap = Bitmap.createBitmap(frameW, frameH, Bitmap.Config.ARGB_8888)
+        canvas = Canvas(bitmap!!)
+    }
+
+    override fun getBitmap(presentationTimeUs: Long): Bitmap {
+        if (bitmap == null) configure(Size(maxOf(displayW, 2), maxOf(displayH, 2)))
+        val bmp = bitmap!!
+        val c = canvas!!
+        if (basePtsUs == Long.MIN_VALUE) basePtsUs = presentationTimeUs
+        val srcMs = sourceStartMs + (presentationTimeUs - basePtsUs) / 1000
+        // só redesenha quando muda o que aparece (a cada 1/30 s no máximo)
+        val key = srcMs / 33
+        if (key == lastKey) return bmp
+        lastKey = key
+
+        bmp.eraseColor(Color.TRANSPARENT)
+        val save = c.save()
+        // Se o quadro chegou na orientação gravada (sem girar), desenhamos girado para
+        // que a legenda fique em pé quando o player aplicar a rotação.
+        val frameIsPortrait = frameH > frameW
+        val displayIsPortrait = displayH > displayW
+        var w = frameW
+        var h = frameH
+        if (rotation % 180 != 0 && frameIsPortrait != displayIsPortrait) {
+            w = frameH; h = frameW
+            if (rotation == 90) { c.translate(0f, frameH.toFloat()); c.rotate(-90f) }
+            else { c.translate(frameW.toFloat(), 0f); c.rotate(90f) }
+        }
+        renderer.draw(c, w, h, doc, cues, srcMs)
+        c.restoreToCount(save)
+        return bmp
+    }
+}
