@@ -269,6 +269,42 @@ object DynamicLayout {
         return doc.copy(words = words, style = style)
     }
 
+    /** A palavra está como destaque (fonte própria e bem maior). */
+    fun isAccent(w: SubWord) = w.style.fontId != null && (w.style.scale ?: 1f) >= 1.3f
+
+    /**
+     * Liga/desliga o destaque de UMA palavra com o visual do tema: fonte, tamanho, cor e
+     * efeito do destaque, e a palavra vai para uma linha só dela (ou volta para a frase).
+     */
+    fun toggleAccent(doc: SubtitleDoc, i: Int, theme: DynamicTheme, energy: Energy): SubtitleDoc {
+        if (i !in doc.words.indices) return doc
+        val cue = doc.cues().firstOrNull { i in it.wordIdx } ?: return doc
+        val first = cue.wordIdx.first()
+        val last = cue.wordIdx.last()
+        val words = doc.words.toMutableList()
+        val w = words[i]
+        if (isAccent(w)) {
+            val next = words.getOrNull(i + 1)
+            words[i] = w.copy(
+                style = WordStyle(),
+                text = doc.style.display(w.text).let { if (theme.accentUpper == true && !doc.style.uppercase) w.text.lowercase() else w.text },
+                lineBreak = i < last && next != null && isAccent(next),
+            )
+            if (i - 1 >= first && !isAccent(words[i - 1])) words[i - 1] = words[i - 1].copy(lineBreak = false)
+        } else {
+            val color = theme.accentColors[doc.words.count { isAccent(it) } % theme.accentColors.size]
+            val scale = theme.accentScale * when (energy) { Energy.Low -> 0.85f; Energy.Mid -> 1f; Energy.High -> 1.1f }
+            val text = when (theme.accentUpper) { true -> w.text.uppercase(); false -> w.text.lowercase(); null -> w.text }
+            words[i] = w.copy(
+                text = text,
+                style = WordStyle(fontId = theme.accentFont, scale = scale, color = color, anim = theme.accentAnim),
+                lineBreak = i < last,
+            )
+            if (i - 1 >= first) words[i - 1] = words[i - 1].copy(lineBreak = true)
+        }
+        return doc.copy(words = words)
+    }
+
     /** (peso no texto, nota final) — a nota mistura ênfase da fala com o peso do texto. */
     private fun score(w: SubWord): Pair<Float, Float> {
         if (Keywords.isStop(w.text)) return 0f to 0f

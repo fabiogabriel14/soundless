@@ -36,6 +36,8 @@ class OverlayEditing(
     /** Novo centro (x, y) em frações, para o bloco que começa em `firstWord`. */
     val onMove: (firstWord: Int, x: Float, y: Float) -> Unit,
     val onMoveEnd: () -> Unit,
+    /** Toque duplo numa palavra (liga/desliga o destaque). */
+    val onDoubleTapWord: ((Int) -> Unit)? = null,
 )
 
 /**
@@ -67,7 +69,17 @@ fun SubtitleOverlay(
     val gestures = if (editing == null) Modifier else Modifier
         .pointerInput(renderer) {
             val slop = 24.dp.toPx()
-            detectTapGestures { o -> edit?.onTapWord?.invoke(renderer.hitTest(boxes[0], o.x, o.y, slop)) }
+            detectTapGestures(
+                onDoubleTap = { o ->
+                    val i = renderer.hitTest(boxes[0], o.x, o.y, slop)
+                    val cb = edit?.onDoubleTapWord
+                    if (i != null && cb != null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        cb(i)
+                    } else edit?.onTapWord?.invoke(i)
+                },
+                onTap = { o -> edit?.onTapWord?.invoke(renderer.hitTest(boxes[0], o.x, o.y, slop)) },
+            )
         }
         .pointerInput(renderer) {
             var cue: Cue? = null

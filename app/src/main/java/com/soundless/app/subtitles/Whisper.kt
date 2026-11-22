@@ -14,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -227,6 +229,17 @@ class Transcriber(private val context: Context) {
         try {
             val passes = if (translation == Translation.Bilingual) 2 else 1
             val total = chunks.sumOf { (it.last - it.first).toDouble() }.coerceAtLeast(1.0)
+            // O Whisper só avisa o progresso ao fim de cada bloco de ~30 s. Para a barra andar
+            // de verdade, estimamos o tempo de cada bloco pela velocidade medida nos anteriores
+            // (o primeiro usa uma estimativa pelo modelo) e avançamos suavemente até o aviso real.
+            var msPerMs = when (model) { WhisperModel.Base -> 0.18; WhisperModel.Small -> 0.55; WhisperModel.Turbo -> 1.6 } *
+                (4.0 / threads).coerceIn(0.6, 2.0) * (if (translation == Translation.None) 1.0 else 1.1)
+            var measured = false
+            var shown = 0f
+            fun report(label: String, v: Float) {
+                if (v > shown) shown = v
+                onPhase(label, shown)
+            }
             for (pass in 0 until passes) {
                 val translateThis = translation == Translation.English || pass == 1
                 val wordLevel = pass == 0
@@ -241,10 +254,32 @@ class Transcriber(private val context: Context) {
                     val part = audio.copyOfRange(a, b)
                     val prompt = Prompts.build(lang, prevText, verbatim = !translateThis)
                     val span = (r.last - r.first).toDouble()
-                    val bytes = Whisper.nativeTranscribe(handle, part, lang, threads, prompt, translateThis, wordLevel, beam) { p ->
-                        onPhase(label, (((done + span * p / 100.0) / total) / passes + pass.toDouble() / passes).toFloat())
-                    } ?: if (!isActive) break else error("O reconhecimento falhou.")
+                    val doneBefore = done
+                    fun overall(chunkFrac: Double) = (((doneBefore + span * chunkFrac) / total) / passes + pass.toDouble() / passes).toFloat()
+                    val expected = (span * msPerMs).coerceAtLeast(300.0)
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    val ticker = launch {
+                        while (isActive) {
+                            val el = (android.os.SystemClock.elapsedRealtime() - started).toDouble()
+                            // anda proporcional ao tempo e desacelera perto do fim do bloco, sem passar de 96%
+                            val f = 0.96 * (1.0 - kotlin.math.exp(-1.25 * el / expected))
+                            report(label, overall(f))
+                            delay(250)
+                        }
+                    }
+                    val result: ByteArray? = try {
+                        Whisper.nativeTranscribe(handle, part, lang, threads, prompt, translateThis, wordLevel, beam) { p ->
+                            report(label, overall(p / 100.0))
+                        }
+                    } finally {
+                        ticker.cancel()
+                    }
+                    val bytes = result ?: if (!isActive) break else error("O reconhecimento falhou.")
+                    val took = (android.os.SystemClock.elapsedRealtime() - started).toDouble() / span
+                    msPerMs = if (measured) 0.5 * msPerMs + 0.5 * took else took
+                    measured = true
                     done += span
+                    report(label, overall(1.0))
                     val parsed = parse(String(bytes, Charsets.UTF_8), r.first)
                     if (lang == "auto" && parsed.second != "auto") lang = parsed.second
                     if (wordLevel) {

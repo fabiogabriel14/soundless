@@ -243,6 +243,15 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         setDoc(d.copy(hook = transform(d.hook)), coalesce = true)
     }
 
+    /** Liga/desliga o destaque da palavra [i] no visual do tema dinâmico atual. */
+    fun toggleAccent(i: Int) {
+        val d = _ui.value.doc ?: return
+        val u = _ui.value
+        val next = com.soundless.app.core.DynamicLayout.toggleAccent(d, i, com.soundless.app.core.DynamicThemes.byId(u.dynamicTheme), u.energy)
+        setDoc(next)
+        if (!u.dynamicApplied) _ui.update { it.copy(dynamicApplied = true) }
+    }
+
     fun toggleLineBreak(i: Int) = word(i, coalesce = false) { it.copy(lineBreak = !it.lineBreak) }
 
     /** Alinhamento e inclinação do bloco que começa em [firstWord]. */

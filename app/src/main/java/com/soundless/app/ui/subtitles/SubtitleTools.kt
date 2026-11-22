@@ -189,6 +189,9 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
                 )
             }
             if (selected != null) {
+                val accent = com.soundless.app.core.DynamicLayout.isAccent(doc.words[selected])
+                IconBtn(if (accent) Ph.StarFill else Ph.Star, if (accent) "Tirar do destaque" else "Colocar em destaque",
+                    { vm.toggleAccent(selected) }, size = 34.dp, active = accent)
                 IconBtn(Ph.ArrowLineLeft, "Palavra anterior", { vm.selectRelative(-1); doc.words.getOrNull(selected - 1)?.let { host.seek(it.startMs + 10) } }, enabled = selected > 0, size = 34.dp)
                 IconBtn(Ph.ArrowLineRight, "Próxima palavra", { vm.selectRelative(1); doc.words.getOrNull(selected + 1)?.let { host.seek(it.startMs + 10) } }, enabled = selected < doc.words.lastIndex, size = 34.dp)
                 IconBtn(Ph.X, "Voltar a editar todas", { vm.select(null) }, size = 34.dp)
@@ -200,7 +203,7 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
     }
     if (selected == null) {
         Text(
-            "Toque numa palavra no vídeo para editar só ela · arraste a legenda para mover",
+            "Toque numa palavra para editar só ela · toque duas vezes para destacar · arraste para mover",
             style = Type.Small, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
         )
     }
@@ -295,7 +298,7 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
             Chip("Refazer escolhas", false, { vm.applyDynamic() }, icon = Ph.ArrowsClockwise)
             Chip("Voltar ao simples", false, { vm.clearDynamic() }, icon = Ph.ArrowCounterClockwise)
         }
-        Hint("Dica: toque numa palavra no vídeo para trocar a fonte, o tamanho ou o efeito só dela.")
+        Hint("Toque duas vezes numa palavra no vídeo (ou na ★ do topo) para colocar ou tirar do destaque. Um toque só seleciona a palavra para trocar fonte, tamanho ou efeito.")
     }
 }
 
