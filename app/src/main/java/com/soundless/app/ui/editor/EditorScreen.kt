@@ -156,10 +156,14 @@ fun EditorScreen(
             }
             if (!keyboard) {
                 Spacer(Modifier.height(8.dp))
+                val cutting = tab == 1
                 Timeline(
                     u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
                     vm::seekTo, vm::setTrim,
-                    Modifier.fillMaxWidth().height(if (media.hasVideo || editingSubs) 40.dp else 96.dp), removed,
+                    Modifier.fillMaxWidth().height(if (cutting) 56.dp else if (media.hasVideo || editingSubs) 40.dp else 96.dp),
+                    cuts = u.cuts.marks,
+                    onToggleCut = if (cutting) vm::toggleCut else null,
+                    playing = playing,
                 )
                 Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor)
                 if (!editingSubs) MeterStrip(vm, u.monitor, playing)

@@ -73,6 +73,7 @@ object EditCodec {
         put("pauses", e.pauses); put("minPause", e.minPauseMs); put("breath", e.breathMs); put("thr", e.thresholdDb.toDouble()); put("sens", e.sensitivity.toDouble())
         put("fillers", e.fillers); put("repeats", e.repeats); put("sounds", e.sounds)
         put("keep", JSONArray().apply { e.keep.forEach { put(it) } })
+        put("restored", JSONArray().apply { e.restored.forEach { put(JSONArray().put(it.first).put(it.last)) } })
         put("transition", e.transition.name); put("intensity", e.intensity.toDouble())
         put("slowZoom", e.slowZoom); put("emphZoom", e.emphasisZoom); put("face", e.followFace); put("frame", e.frame.name)
     }
@@ -81,12 +82,16 @@ object EditCodec {
         val d = com.soundless.app.core.VideoEdit()
         if (o == null) return d
         val keep = o.optJSONArray("keep")
+        val restored = o.optJSONArray("restored")
         return com.soundless.app.core.VideoEdit(
             pauses = o.optBoolean("pauses", d.pauses), minPauseMs = o.optInt("minPause", d.minPauseMs),
             breathMs = o.optInt("breath", d.breathMs), thresholdDb = o.optDouble("thr", d.thresholdDb.toDouble()).toFloat(),
             sensitivity = o.optDouble("sens", 0.0).toFloat(),
             fillers = o.optBoolean("fillers", d.fillers), repeats = o.optBoolean("repeats", d.repeats), sounds = o.optBoolean("sounds", d.sounds),
             keep = if (keep == null) emptySet() else (0 until keep.length()).map { keep.getLong(it) }.toSet(),
+            restored = if (restored == null) emptyList() else (0 until restored.length()).map { i ->
+                val r = restored.getJSONArray(i); r.getLong(0)..r.getLong(1)
+            },
             transition = runCatching { com.soundless.app.core.Transition.valueOf(o.optString("transition")) }.getOrDefault(d.transition),
             intensity = o.optDouble("intensity", d.intensity.toDouble()).toFloat(),
             slowZoom = o.optBoolean("slowZoom", d.slowZoom), emphasisZoom = o.optBoolean("emphZoom", d.emphasisZoom),

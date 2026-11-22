@@ -97,6 +97,21 @@ fun CutTools(
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
             Summary(u)
+            if (u.cuts.marks.isNotEmpty()) {
+                Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ph.Info, null, tint = Palette.TextFaint, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Não gostou de um corte? Toque nele (vermelho) na linha do tempo para manter o trecho. Dê zoom com + ou com dois dedos.",
+                        style = Type.Small, modifier = Modifier.weight(1f),
+                    )
+                }
+                val kept = u.cuts.marks.count { it.restored }
+                if (kept > 0 || u.edit.keep.isNotEmpty()) {
+                    Chip("Voltar a cortar tudo ($kept mantido${if (kept == 1) "" else "s"})", false, { vm.restoreAllCuts() }, icon = Ph.ArrowCounterClockwise)
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
             when (tool) {
                 CutTool.Styles -> StylesTool(vm, e, media.hasVideo)
                 CutTool.Pauses -> PausesTool(vm, u)

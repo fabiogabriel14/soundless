@@ -53,8 +53,10 @@ sealed interface FaceState {
 data class CutsState(
     /** Trechos que ficam (null = sem cortes). */
     val keep: List<LongRange>? = null,
-    /** Trechos removidos (para a linha do tempo). */
+    /** Trechos removidos (para a prévia). */
     val gaps: List<LongRange> = emptyList(),
+    /** Cortes automáticos na linha do tempo, com os que o usuário manteve. */
+    val marks: List<com.soundless.app.core.CutMark> = emptyList(),
     /** Vícios, repetições e sons encontrados (cortados ou mantidos). */
     val found: List<com.soundless.app.core.Disfluency> = emptyList(),
     val removedMs: Long = 0,
@@ -431,6 +433,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun applyCutStyle(style: com.soundless.app.core.CutStyle) = updateEdit(style.apply)
 
+    /** Toque num corte da linha do tempo: mantém aquele trecho, ou volta a cortar. */
+    fun toggleCut(mark: com.soundless.app.core.CutMark) = updateEdit { e ->
+        if (mark.restored) {
+            val mid = (mark.range.first + mark.range.last) / 2
+            e.copy(restored = e.restored.filterNot { mid in it || (it.first < mark.range.last && mark.range.first < it.last) })
+        } else e.copy(restored = e.restored + mark.range)
+    }
+
+    fun restoreAllCuts() = updateEdit { it.copy(restored = emptyList(), keep = emptySet()) }
+
     /** Mantém (não corta) ou volta a cortar um item detectado. */
     fun toggleKeep(id: Long) = updateEdit { e -> e.copy(keep = if (id in e.keep) e.keep - id else e.keep + id) }
 
@@ -468,11 +480,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val e0 = map.quietest(r.last - 40, minOf(nextStart, r.last + 40), r.last)
             if (e0 > s0) s0..e0 else r
         } else removes
-        val keep = if ((base != null || snapped.isNotEmpty())) {
+        val auto = if ((base != null || snapped.isNotEmpty())) {
             com.soundless.app.core.CutPlanner.keep(trimR, base, snapped).ifEmpty { listOf(trimR) }
         } else null
+        // cortes automáticos (para a linha do tempo) e o resultado com os trechos que o usuário manteve
+        val autoGaps = if (auto != null) com.soundless.app.core.CutPlanner.gaps(trimR, auto) else emptyList()
+        val keep = auto?.let { com.soundless.app.core.CutPlanner.withRestored(it, edit.restored, trimR) }
         val segs = keep ?: listOf(trimR)
         val gaps = if (keep != null) com.soundless.app.core.CutPlanner.gaps(trimR, keep) else emptyList()
+        val marks = autoGaps.map { g ->
+            val mid = (g.first + g.last) / 2
+            com.soundless.app.core.CutMark(g, edit.restored.any { mid in it })
+        }
         val finalMs = segs.sumOf { it.last - it.first }
         // a análise de energia refina os cortes; sem legendas ela é obrigatória
         if (edit.pauses && analysis == null && u.analysis !is AnalysisState.Running) analyze()
@@ -494,7 +513,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 cuts = it.cuts.copy(
-                    keep = keep, gaps = gaps, found = found, removedMs = (trimR.last - trimR.first) - finalMs, finalMs = finalMs,
+                    keep = keep, gaps = gaps, marks = marks, found = found, removedMs = (trimR.last - trimR.first) - finalMs, finalMs = finalMs,
                     waitingAnalysis = waiting, needsTranscript = (edit.fillers || edit.repeats || edit.sounds) && (d == null || d.words.isEmpty()),
                 ),
             )

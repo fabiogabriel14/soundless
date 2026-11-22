@@ -40,6 +40,8 @@ data class VideoEdit(
     val sounds: Boolean = false,
     /** Início (ms) dos itens detectados que o usuário escolheu MANTER. */
     val keep: Set<Long> = emptySet(),
+    /** Trechos que o usuário tocou na linha do tempo para NÃO cortar. */
+    val restored: List<LongRange> = emptyList(),
     val transition: Transition = Transition.None,
     /** 0..1 */
     val intensity: Float = 0.5f,
@@ -335,6 +337,9 @@ class SpeechMap(
     }
 }
 
+/** Um corte na linha do tempo. [restored] = o usuário escolheu manter este trecho. */
+data class CutMark(val range: LongRange, val restored: Boolean)
+
 /** Monta a lista de trechos que FICAM no vídeo. */
 object CutPlanner {
     /**
@@ -366,6 +371,22 @@ object CutPlanner {
             else merged += s
         }
         return merged.filter { it.last - it.first >= 120 }
+    }
+
+    /** Junta à lista de trechos mantidos os trechos que o usuário pediu para manter. */
+    fun withRestored(keep: List<LongRange>, restored: List<LongRange>, trim: LongRange): List<LongRange> {
+        if (restored.isEmpty()) return keep
+        val all = (keep + restored.mapNotNull { r ->
+            val a = maxOf(r.first, trim.first); val b = minOf(r.last, trim.last)
+            if (b > a) a..b else null
+        }).sortedBy { it.first }
+        val merged = mutableListOf<LongRange>()
+        for (s in all) {
+            val last = merged.lastOrNull()
+            if (last != null && s.first - last.last < 40) merged[merged.lastIndex] = last.first..maxOf(last.last, s.last)
+            else merged += s
+        }
+        return merged
     }
 
     /** Trechos removidos entre os mantidos, dentro do corte. */
