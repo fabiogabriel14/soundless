@@ -413,6 +413,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var keepNow: List<LongRange>? = null
     @Volatile private var gapsNow: List<LongRange> = emptyList()
 
+    fun hasWords() = doc?.words?.isNotEmpty() == true
+
     fun onSubtitles(d: com.soundless.app.core.SubtitleDoc?) {
         if (d === doc) return
         doc = d
@@ -452,15 +454,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.map { it.cut }
         val analysis = (u.analysis as? AnalysisState.Ready)?.analysis
-        val base = if (edit.pauses && analysis != null) analysis.speechSegments(edit.silenceCut(), u.trim) else null
-        val keep = if ((base != null || removes.isNotEmpty())) {
-            com.soundless.app.core.CutPlanner.keep(trimR, base, removes).ifEmpty { listOf(trimR) }
+        // pausas: palavras do reconhecimento + energia da voz (limiar medido do próprio arquivo)
+        val map = com.soundless.app.core.SpeechMap(analysis?.frameDb, analysis?.offsetMs ?: u.trim.startMs, edit.sensitivity)
+        val words = d?.words?.takeIf { it.isNotEmpty() }
+        val base = if (edit.pauses && (analysis != null || words != null)) {
+            map.keepWithoutPauses(trimR, words, edit.minPauseMs, edit.breathMs)
+        } else null
+        // cortes de vícios no ponto mais silencioso, sem entrar nas palavras vizinhas
+        val snapped = if (map.hasEnergy && words != null) removes.map { r ->
+            val prevEnd = words.lastOrNull { it.endMs <= r.first + 5 }?.endMs ?: (r.first - 1000)
+            val nextStart = words.firstOrNull { it.startMs >= r.last - 5 }?.startMs ?: (r.last + 1000)
+            val s0 = map.quietest(maxOf(prevEnd, r.first - 40), r.first + 40, r.first)
+            val e0 = map.quietest(r.last - 40, minOf(nextStart, r.last + 40), r.last)
+            if (e0 > s0) s0..e0 else r
+        } else removes
+        val keep = if ((base != null || snapped.isNotEmpty())) {
+            com.soundless.app.core.CutPlanner.keep(trimR, base, snapped).ifEmpty { listOf(trimR) }
         } else null
         val segs = keep ?: listOf(trimR)
         val gaps = if (keep != null) com.soundless.app.core.CutPlanner.gaps(trimR, keep) else emptyList()
         val finalMs = segs.sumOf { it.last - it.first }
-        val waiting = edit.pauses && analysis == null
-        if (waiting && u.analysis !is AnalysisState.Running) analyze()
+        // a análise de energia refina os cortes; sem legendas ela é obrigatória
+        if (edit.pauses && analysis == null && u.analysis !is AnalysisState.Running) analyze()
+        val waiting = edit.pauses && analysis == null && words == null
 
         keepNow = keep
         gapsNow = gaps

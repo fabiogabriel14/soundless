@@ -70,7 +70,7 @@ object Codec {
 /** Cortes/vídeo e música do projeto. */
 object EditCodec {
     fun editToJson(e: com.soundless.app.core.VideoEdit) = JSONObject().apply {
-        put("pauses", e.pauses); put("minPause", e.minPauseMs); put("breath", e.breathMs); put("thr", e.thresholdDb.toDouble())
+        put("pauses", e.pauses); put("minPause", e.minPauseMs); put("breath", e.breathMs); put("thr", e.thresholdDb.toDouble()); put("sens", e.sensitivity.toDouble())
         put("fillers", e.fillers); put("repeats", e.repeats); put("sounds", e.sounds)
         put("keep", JSONArray().apply { e.keep.forEach { put(it) } })
         put("transition", e.transition.name); put("intensity", e.intensity.toDouble())
@@ -84,6 +84,7 @@ object EditCodec {
         return com.soundless.app.core.VideoEdit(
             pauses = o.optBoolean("pauses", d.pauses), minPauseMs = o.optInt("minPause", d.minPauseMs),
             breathMs = o.optInt("breath", d.breathMs), thresholdDb = o.optDouble("thr", d.thresholdDb.toDouble()).toFloat(),
+            sensitivity = o.optDouble("sens", 0.0).toFloat(),
             fillers = o.optBoolean("fillers", d.fillers), repeats = o.optBoolean("repeats", d.repeats), sounds = o.optBoolean("sounds", d.sounds),
             keep = if (keep == null) emptySet() else (0 until keep.length()).map { keep.getLong(it) }.toSet(),
             transition = runCatching { com.soundless.app.core.Transition.valueOf(o.optString("transition")) }.getOrDefault(d.transition),

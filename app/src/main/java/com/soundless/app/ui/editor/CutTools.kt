@@ -189,16 +189,20 @@ private fun StylesTool(vm: EditorViewModel, e: VideoEdit, video: Boolean) {
 private fun PausesTool(vm: EditorViewModel, u: EditorUi) {
     val e = u.edit
     Toggle("Cortar pausas", e.pauses, { on -> vm.updateEdit { it.copy(pauses = on) } },
-        hint = "Tira os silêncios entre as falas (jump cut). A IA ouve o áudio já limpo.")
+        hint = "Tira os silêncios entre as falas (jump cut). Usa as palavras do reconhecimento de fala para nunca cortar no meio de uma palavra, e o áudio limpo para achar o ponto mais silencioso.")
+    if (e.pauses && u.cuts.needsTranscript.not() && (u.media != null) && vm.hasWords().not()) {
+        Text("Dica: gere as legendas para cortes ainda mais precisos (a IA sabe onde cada palavra começa e termina).",
+            style = Type.Small.copy(color = Palette.Signal), modifier = Modifier.padding(bottom = 6.dp))
+    }
     ParamFader("Pausa mínima para cortar", e.minPauseMs.toFloat(), 200f..2000f, 450f, { "${it.toInt()} ms" },
         { v -> vm.updateEdit { it.copy(minPauseMs = v.toInt()) } }, step = 10f, enabled = e.pauses,
         hint = "Menor = ritmo mais acelerado.")
     ParamFader("Respiro antes e depois", e.breathMs.toFloat(), 0f..400f, 110f, { "${it.toInt()} ms" },
         { v -> vm.updateEdit { it.copy(breathMs = v.toInt()) } }, step = 10f, enabled = e.pauses,
         hint = "Quanto de silêncio fica em volta de cada fala. Pouco demais corta sílabas.")
-    ParamFader("Sensibilidade", e.thresholdDb, -60f..-25f, -45f, { String.format(Locale.US, "%.0f dB", it) },
-        { v -> vm.updateEdit { it.copy(thresholdDb = v) } }, step = 1f, enabled = e.pauses,
-        hint = "Abaixo deste volume é pausa. Suba se sobra ruído entre as falas.")
+    ParamFader("Sensibilidade", e.sensitivity, -10f..10f, 0f, { if (kotlin.math.abs(it) < 0.5f) "automática" else String.format(Locale.US, "%+.0f dB", it) },
+        { v -> vm.updateEdit { it.copy(sensitivity = v) } }, step = 1f, enabled = e.pauses,
+        hint = "O ponto entre voz e silêncio é medido do próprio áudio. Para + corta respirações e ruídos; para − só silêncio total.")
     val stale = (u.analysis as? AnalysisState.Ready)?.stale == true
     if (e.pauses && stale) {
         Spacer(Modifier.height(6.dp))

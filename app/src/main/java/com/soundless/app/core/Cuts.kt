@@ -30,6 +30,8 @@ data class VideoEdit(
     /** Respiro mantido antes e depois de cada fala. */
     val breathMs: Int = 110,
     val thresholdDb: Float = -45f,
+    /** Ajuste fino da detecção de voz, em dB relativos ao ruído de fundo medido (−10..+10). */
+    val sensitivity: Float = 0f,
     /** Corta "é…", "hum", "tipo," "né?" etc. */
     val fillers: Boolean = false,
     /** Corta palavras repetidas ("eu eu", "que que"). */
@@ -103,7 +105,10 @@ object Disfluencies {
         "ah", "ahh", "uh", "uhm", "er", "erm", "uhh", "ã", "ãh", "ãa", "ããã", "hã",
     )
     private val englishOnly = setOf("um", "umm")
-    private val ptTics = setOf("tipo", "ne", "sabe", "entendeu", "entende", "assim", "entao", "basicamente", "literalmente", "beleza")
+    private val ptTics = setOf("tipo", "ne", "assim", "entao", "basicamente", "literalmente", "beleza")
+    /** Só contam como vício em pergunta solta ("sabe?", "entendeu?") e sem "você" antes. */
+    private val ptQuestionTics = setOf("sabe", "entendeu", "entende", "certo", "ta")
+    private val pronouns = setOf("voce", "vc", "ce", "tu", "eu", "ele", "ela", "a gente", "nos")
     private val enTics = setOf("like", "basically", "literally", "actually", "so", "right", "okay", "ok")
 
     private fun norm(s: String): String =
@@ -128,9 +133,12 @@ object Disfluencies {
             val dur = cur.endMs - cur.startMs
             val isolated = gapBefore >= 150 && gapAfter >= 150
 
-            // repetição: a mesma palavra (ou par de palavras) logo em seguida
+            // repetição: a mesma palavra (ou par de palavras) logo em seguida, na MESMA frase
             val next = w.getOrNull(i + 1)
-            if (next != null && n.isNotEmpty() && norm(next.text) == n && next.startMs - cur.endMs < 700 && n !in setOf("ha", "kk", "rs")) {
+            val endsSentence = raw.trimEnd().lastOrNull()?.let { it in ".!?…" } == true
+            if (next != null && n.isNotEmpty() && !endsSentence && norm(next.text) == n && next.startMs - cur.endMs < 450 &&
+                n !in setOf("ha", "kk", "rs", "nao", "muito", "bem", "mais")
+            ) {
                 out += Disfluency(DisfluencyKind.Repeat, "${cur.text.trim()} ${next.text.trim()}", range(w, i, i), listOf(i))
                 i++
                 continue
@@ -151,12 +159,16 @@ object Disfluencies {
                 // "é" verbo x "ééé" de pensar: só longo, isolado ou com reticências
                 n == "e" && raw.trim().startsWith("é", ignoreCase = true) -> dur >= 320 && (gapBefore >= 150 || gapAfter >= 150 || attachedPause(raw))
                 (if (en) n in enTics else n in ptTics) -> attachedPause(raw) || isolated
+                !en && n in ptQuestionTics -> raw.trimEnd().endsWith("?") && norm(w.getOrNull(i - 1)?.text ?: "") !in pronouns
                 else -> false
             }
             if (filler) out += Disfluency(DisfluencyKind.Filler, raw.trim(), range(w, i, i), listOf(i))
             i++
         }
-        doc.vocalizations.forEach { v -> out += Disfluency(DisfluencyKind.Sound, "som sem palavra", v, emptyList()) }
+        // sons sem palavra: só os curtos (os longos costumam ser fala que o reconhecimento perdeu)
+        doc.vocalizations.filter { it.last - it.first in 250..900 }.forEach { v ->
+            out += Disfluency(DisfluencyKind.Sound, "som sem palavra", v, emptyList())
+        }
         return out.sortedBy { it.cut.first }
     }
 
@@ -172,6 +184,154 @@ object Disfluencies {
         val s = if (start - prevEnd > 180) prevEnd + 90 else maxOf(prevEnd, start - 15)
         val e = if (nextStart - end > 180) nextStart - 90 else minOf(nextStart, end + 15)
         return s..maxOf(e, s + 40)
+    }
+}
+
+/**
+ * Acha as pausas de verdade combinando duas IAs/sinais:
+ * 1. as palavras do reconhecimento de fala (Whisper, já alinhadas à voz): nunca corta
+ *    dentro de uma palavra e sabe onde cada frase começa e termina;
+ * 2. a energia da voz no áudio já limpo pela IA de ruído, com limiar ADAPTATIVO
+ *    (medido do próprio arquivo, não um número fixo): pega o que o reconhecimento
+ *    não escreveu (risos, "é…") e o fim real de cada palavra.
+ * Os pontos de corte são puxados para o instante mais silencioso por perto.
+ */
+class SpeechMap(
+    private val frameDb: FloatArray?,
+    private val offsetMs: Long,
+    sensitivityDb: Float,
+) {
+    private val thr: Float
+    private val voiced: BooleanArray
+
+    init {
+        val db = frameDb ?: FloatArray(0)
+        if (db.isEmpty()) {
+            thr = 0f
+            voiced = BooleanArray(0)
+        } else {
+            val sorted = db.sortedArray()
+            val n = sorted.size
+            val floor = sorted[(n * 0.10).toInt().coerceIn(0, n - 1)]
+            val peak = sorted[(n * 0.95).toInt().coerceIn(0, n - 1)]
+            // limiar entre o ruído de fundo e a fala; "sensibilidade" + = corta mais
+            thr = floor + maxOf(6f, (peak - floor) * 0.28f) + sensitivityDb
+            val raw = BooleanArray(n) { db[it] > thr }
+            // fecha buracos de até 60 ms dentro da fala e tira estalos menores que 50 ms
+            val v = raw.copyOf()
+            var f = 0
+            while (f < n) {
+                if (!raw[f]) {
+                    var g = f
+                    while (g < n && !raw[g]) g++
+                    if (f > 0 && g < n && g - f <= 6) for (k in f until g) v[k] = true
+                    f = g
+                } else f++
+            }
+            f = 0
+            while (f < n) {
+                if (v[f]) {
+                    var g = f
+                    while (g < n && v[g]) g++
+                    if (g - f < 5) for (k in f until g) v[k] = false
+                    f = g
+                } else f++
+            }
+            voiced = v
+        }
+    }
+
+    val hasEnergy get() = voiced.isNotEmpty()
+
+    private fun frame(ms: Long) = ((ms - offsetMs) / 10).toInt()
+    private fun ms(f: Int) = offsetMs + f * 10L
+    private fun isVoiced(f: Int) = f in voiced.indices && voiced[f]
+
+    /** Instante mais silencioso entre [lo] e [hi] (ms). */
+    fun quietest(lo: Long, hi: Long, fallback: Long): Long {
+        val db = frameDb ?: return fallback
+        if (hi <= lo) return fallback
+        val a = frame(lo).coerceIn(0, db.lastIndex.coerceAtLeast(0))
+        val b = frame(hi).coerceIn(a, db.lastIndex.coerceAtLeast(0))
+        if (db.isEmpty()) return fallback
+        var best = frame(fallback).coerceIn(a, b)
+        for (k in a..b) if (db[k] < db[best] - 0.5f) best = k
+        return ms(best).coerceIn(lo, hi)
+    }
+
+    /** Trechos de fala (ms), a partir das palavras e/ou da energia. */
+    fun speech(trim: LongRange, words: List<SubWord>?): List<LongRange> {
+        val out = mutableListOf<LongRange>()
+        if (!words.isNullOrEmpty()) {
+            for (w in words) {
+                if (w.endMs <= trim.first || w.startMs >= trim.last) continue
+                var s = w.startMs
+                var e = w.endMs
+                // o som da palavra às vezes começa antes / termina depois do que o reconhecimento marcou
+                if (hasEnergy) {
+                    var f = frame(s)
+                    var k = 0
+                    while (k < 8 && isVoiced(f - 1)) { f--; k++ }
+                    s = ms(f)
+                    f = frame(e)
+                    k = 0
+                    while (k < 15 && isVoiced(f)) { f++; k++ }
+                    e = ms(f)
+                }
+                out += maxOf(s, trim.first)..minOf(e, trim.last)
+            }
+            // fala que o reconhecimento não escreveu (≥ 250 ms com voz e sem palavra): fica
+            if (hasEnergy) runs(trim).filter { r -> r.last - r.first >= 250 && out.none { it.first < r.last && r.first < it.last } }.forEach { out += it }
+        } else if (hasEnergy) {
+            out += runs(trim)
+        }
+        return out.sortedBy { it.first }
+    }
+
+    private fun runs(trim: LongRange): List<LongRange> {
+        val out = mutableListOf<LongRange>()
+        val a = frame(trim.first).coerceIn(0, voiced.size)
+        val b = frame(trim.last).coerceIn(a, voiced.size)
+        var f = a
+        while (f < b) {
+            if (voiced[f]) {
+                var g = f
+                while (g < b && voiced[g]) g++
+                out += ms(f)..ms(g)
+                f = g
+            } else f++
+        }
+        return out
+    }
+
+    /**
+     * Trechos que ficam quando se cortam as pausas: junta falas separadas por menos que
+     * [minPauseMs], deixa [breathMs] de respiro (no máximo metade da pausa) e coloca cada
+     * ponto de corte no instante mais silencioso por perto.
+     */
+    fun keepWithoutPauses(trim: LongRange, words: List<SubWord>?, minPauseMs: Int, breathMs: Int): List<LongRange>? {
+        val sp = speech(trim, words)
+        if (sp.isEmpty()) return null
+        val merged = mutableListOf<LongRange>()
+        for (r in sp) {
+            val last = merged.lastOrNull()
+            if (last != null && r.first - last.last < minPauseMs) merged[merged.lastIndex] = last.first..maxOf(last.last, r.last)
+            else merged += r
+        }
+        val out = mutableListOf<LongRange>()
+        for ((i, r) in merged.withIndex()) {
+            val prevEnd = merged.getOrNull(i - 1)?.last ?: trim.first
+            val nextStart = merged.getOrNull(i + 1)?.first ?: trim.last
+            val before = minOf(breathMs.toLong(), (r.first - prevEnd) / 2)
+            val after = minOf(breathMs.toLong(), (nextStart - r.last) / 2)
+            var s = (r.first - before).coerceAtLeast(trim.first)
+            var e = (r.last + after).coerceAtMost(trim.last)
+            // corta no ponto mais quieto da folga (sem entrar na fala)
+            s = quietest((s - 40).coerceAtLeast(prevEnd), r.first - 20, s).coerceAtLeast(trim.first)
+            e = quietest(r.last + 20, (e + 40).coerceAtMost(nextStart), e).coerceAtMost(trim.last)
+            if (e > s) out += s..e
+        }
+        return out
     }
 }
 
