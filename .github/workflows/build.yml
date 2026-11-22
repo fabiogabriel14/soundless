@@ -2,7 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   apk:
@@ -35,7 +39,27 @@ jobs:
       - name: Build
         run: ./gradlew assembleRelease --stacktrace
 
+      - name: Renomear APK
+        run: cp app/build/outputs/apk/release/*.apk LimpaSom.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: LimpaSom-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: LimpaSom.apk
+
+      # Release com link direto para baixar no celular
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: LimpaSom (build ${{ github.run_number }})
+          files: LimpaSom.apk
+          make_latest: true
+
+      # Cópia do APK num branch próprio (acessível via git)
+      - name: Publicar no branch apk
+        run: |
+          mkdir out && cp LimpaSom.apk out/ && cd out
+          git init -q -b apk
+          git add LimpaSom.apk
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "APK build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" apk
