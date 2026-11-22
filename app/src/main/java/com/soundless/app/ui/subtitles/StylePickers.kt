@@ -23,6 +23,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,8 +50,8 @@ val SubColors = listOf(
 ).map { it.toInt() }
 
 /**
- * Seletor de fonte: cada opção é desenhada na própria fonte. Inclui "Enviar fonte"
- * e, para estilo de palavra, a opção "Igual ao geral".
+ * Seletor de fonte: categorias em chips e uma grade onde cada opção é desenhada na
+ * própria fonte. Inclui "Enviar fonte" e, para estilo de palavra, "Igual ao geral".
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -61,35 +65,53 @@ fun FontPicker(
     allowInherit: Boolean = false,
 ) {
     val all = remember(user) { fonts.builtIn + user }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-        item {
-            Column(
-                Modifier.width(96.dp).height(64.dp).clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, Palette.LineStrong, RoundedCornerShape(10.dp)).clickable(onClick = onUpload).padding(8.dp),
-                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(Ph.Plus, null, tint = Palette.Signal, modifier = Modifier.size(16.dp))
-                Text("Enviar fonte", style = Type.Small.copy(color = Palette.TextDim))
-            }
+    val cats = remember(user) { listOf("Todas") + fonts.builtIn.map { it.category }.distinct() + if (user.isNotEmpty()) listOf("Suas fontes") else emptyList() }
+    var cat by rememberSaveable { mutableStateOf(all.firstOrNull { it.id == selected }?.category ?: "Todas") }
+    if (cat !in cats) cat = "Todas"
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+        items(cats) { c ->
+            val n = if (c == "Todas") all.size else all.count { it.category == c }
+            com.soundless.app.ui.components.Chip("$c · $n", cat == c, { cat = c })
         }
-        if (allowInherit) {
-            item {
-                FontCard("Igual ao geral", null, selected == null, { onSelect(null) }, null)
+    }
+    val shown = all.filter { cat == "Todas" || it.category == cat }
+    val cells: List<FontEntry?> = buildList {
+        add(null) // "Enviar fonte"
+        if (allowInherit) add(FontEntry("__inherit__", "Igual ao geral", ""))
+        addAll(shown)
+    }
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        cells.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { f ->
+                    val m = Modifier.weight(1f)
+                    when {
+                        f == null -> Column(
+                            m.height(64.dp).clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, Palette.LineStrong, RoundedCornerShape(10.dp)).clickable(onClick = onUpload).padding(8.dp),
+                            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(Ph.Plus, null, tint = Palette.Signal, modifier = Modifier.size(16.dp))
+                            Text("Enviar fonte", style = Type.Small.copy(color = Palette.TextDim))
+                        }
+                        f.id == "__inherit__" -> FontCard("Igual ao geral", null, selected == null, { onSelect(null) }, null, m)
+                        else -> {
+                            val family = remember(f.id) { FontFamily(fonts.typeface(f.id)) }
+                            FontCard(f.name, family, selected == f.id, { onSelect(f.id) }, if (f.user) ({ onDeleteUser(f) }) else null, m)
+                        }
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-        }
-        items(all, key = { it.id }) { f ->
-            val family = remember(f.id) { FontFamily(fonts.typeface(f.id)) }
-            FontCard(f.name, family, selected == f.id, { onSelect(f.id) }, if (f.user) ({ onDeleteUser(f) }) else null)
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FontCard(name: String, family: FontFamily?, on: Boolean, onClick: () -> Unit, onLong: (() -> Unit)?) {
+private fun FontCard(name: String, family: FontFamily?, on: Boolean, onClick: () -> Unit, onLong: (() -> Unit)?, modifier: Modifier = Modifier) {
     Column(
-        Modifier
-            .width(104.dp)
+        modifier
             .height(64.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (on) Palette.SignalDeep else Palette.Bg)
