@@ -10,7 +10,7 @@ enum class Transition(val label: String, val detail: String) {
     Flash("Flash", "Clarão branco curtinho no corte"),
     Shake("Tremida", "A câmera treme por um instante"),
     Whip("Chicote", "Deslize rápido, como se a câmera virasse"),
-    Mix("Automático", "Varia os efeitos sem repetir, com zoom alternado"),
+    Mix("Automático", "Combina vários: zoom alternado com impacto, flash, chicote e tremida variando"),
 }
 
 /** Formato do vídeo final. O corte acompanha o rosto quando [VideoEdit.followFace] está ligado. */

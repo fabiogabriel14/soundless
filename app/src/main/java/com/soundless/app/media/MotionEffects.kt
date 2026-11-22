@@ -20,21 +20,44 @@ class FrameOrientation {
     @Volatile var unrotated = false
 }
 
-/** Converte o tempo dos quadros em tempo do arquivo original (ms). */
+/**
+ * Converte o tempo dos quadros em tempo do arquivo original (ms).
+ * - Exportação ([clipStartMs] ≠ null): conta a partir do 1º quadro de cada trecho.
+ * - Prévia: o tempo dos quadros no player tem um deslocamento interno que muda entre
+ *   versões/aparelhos. Calibramos comparando com a posição real do player: o
+ *   deslocamento é a menor diferença observada (o quadro sai um pouco antes de ser
+ *   exibido). Saltos isolados (durante uma busca) são ignorados.
+ */
 class ClipClock(
-    /** Onde este trecho começa no original; null = o quadro já está no tempo do original (prévia). */
     private val clipStartMs: Long?,
+    private val livePositionMs: (() -> Long)? = null,
 ) {
     private var firstPtsUs = Long.MIN_VALUE
+    private var offsetMs = Long.MIN_VALUE
+    private var outliers = 0
 
     fun sourceMs(ptsUs: Long): Long {
-        if (clipStartMs == null) {
-            // o ExoPlayer soma um deslocamento enorme aos tempos de renderização
-            val t = if (ptsUs >= OFFSET_US / 2) ptsUs - OFFSET_US else ptsUs
-            return t / 1000
+        if (clipStartMs != null) {
+            if (firstPtsUs == Long.MIN_VALUE) firstPtsUs = ptsUs
+            return clipStartMs + (ptsUs - firstPtsUs) / 1000
         }
-        if (firstPtsUs == Long.MIN_VALUE) firstPtsUs = ptsUs
-        return clipStartMs + (ptsUs - firstPtsUs) / 1000
+        val pts = ptsUs / 1000
+        val live = livePositionMs ?: return if (ptsUs >= OFFSET_US / 2) (ptsUs - OFFSET_US) / 1000 else pts
+        val cand = pts - live()
+        if (offsetMs == Long.MIN_VALUE) {
+            offsetMs = cand
+        } else {
+            val d = cand - offsetMs
+            if (kotlin.math.abs(d) <= 180) {
+                outliers = 0
+                if (d < 0) offsetMs = cand
+            } else if (++outliers >= 12) {
+                // mudou de verdade (novo arquivo / recarregou): recalibra
+                offsetMs = cand
+                outliers = 0
+            }
+        }
+        return pts - offsetMs
     }
 
     private companion object {

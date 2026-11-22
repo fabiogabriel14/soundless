@@ -190,6 +190,32 @@ class MotionPlan(
     }
 
     companion object {
+        /**
+         * Trechos para a câmera: os trechos que ficam após os cortes, divididos também no
+         * começo das frases (blocos de legenda) quando o trecho é longo. Assim os efeitos
+         * aparecem mesmo sem corte de pausas, sempre num ponto natural da fala.
+         */
+        fun segmentsFor(keep: List<LongRange>, doc: SubtitleDoc?, minLenMs: Long = 2500): List<LongRange> {
+            val starts = doc?.takeIf { it.words.isNotEmpty() }?.cues()?.map { c -> doc.words[c.wordIdx.first()].startMs - 60 }
+            val out = mutableListOf<LongRange>()
+            for (seg in keep) {
+                val points = mutableListOf<Long>()
+                if (starts != null) {
+                    var last = seg.first
+                    for (p in starts) {
+                        if (p - last >= minLenMs && seg.last - p >= minLenMs) { points += p; last = p }
+                    }
+                } else if (seg.last - seg.first > 6000) {
+                    var p = seg.first + 4000
+                    while (seg.last - p >= 2000) { points += p; p += 4000 }
+                }
+                var a = seg.first
+                for (p in points) { out += a..p; a = p }
+                out += a..seg.last
+            }
+            return out
+        }
+
         /** Palavras de ênfase para o zoom: as destacadas pelo modo dinâmico ou as mais enfáticas na fala. */
         fun impactsFrom(doc: SubtitleDoc?, minGapMs: Long = 2200): List<LongRange> {
             if (doc == null) return emptyList()

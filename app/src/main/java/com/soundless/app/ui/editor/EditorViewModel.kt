@@ -135,6 +135,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (isActive) {
                 delay(15)
+                livePos = player.currentPosition
+                livePosAt = android.os.SystemClock.elapsedRealtime()
+                livePlaying = player.isPlaying
                 val u = _ui.value
                 val media = u.media ?: continue
                 if (!player.isPlaying) { musicPlayer?.takeIf { it.isPlaying }?.pause(); continue }
@@ -391,7 +394,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val trimR = u.trim.startMs..u.trim.end(media.durationMs)
         val keep = u.cuts.keep ?: listOf(trimR)
         val motion = if (media.hasVideo && u.edit.movesVideo) {
-            com.soundless.app.core.MotionPlan(keep, u.edit, com.soundless.app.core.MotionPlan.impactsFrom(subs ?: doc), faceTrack)
+            com.soundless.app.core.MotionPlan(
+                com.soundless.app.core.MotionPlan.segmentsFor(keep, subs ?: doc), u.edit,
+                com.soundless.app.core.MotionPlan.impactsFrom(subs ?: doc), faceTrack,
+            )
         } else null
         return c.exportQueue.enqueue(
             listOf(
@@ -499,8 +505,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
         keepNow = keep
         gapsNow = gaps
+        val camSegs = com.soundless.app.core.MotionPlan.segmentsFor(segs, d)
+        motionSegs = camSegs
         val plan = if (media.hasVideo && edit.movesVideo) {
-            com.soundless.app.core.MotionPlan(segs, edit, com.soundless.app.core.MotionPlan.impactsFrom(d), faceTrack)
+            com.soundless.app.core.MotionPlan(camSegs, edit, com.soundless.app.core.MotionPlan.impactsFrom(d), faceTrack)
         } else null
         applyPreviewEffects(media, edit, plan)
         maybeTrackFace(media, edit)
@@ -554,6 +562,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- prévia com câmera virtual
 
+    @Volatile private var livePos = 0L
+    @Volatile private var livePosAt = 0L
+    @Volatile private var livePlaying = false
+
+    /** Posição atual do player, lida de qualquer thread (para os efeitos da prévia). */
+    private val livePosition: () -> Long = {
+        livePos + if (livePlaying) android.os.SystemClock.elapsedRealtime() - livePosAt else 0L
+    }
+
+    /** Trechos da câmera na prévia (inclui os inícios de frase). */
+    @Volatile private var motionSegs: List<LongRange> = emptyList()
+
+    /** Toca o próximo ponto com efeito, para ver na hora o efeito escolhido. */
+    fun previewEffect() {
+        val segs = motionSegs
+        if (segs.size < 2) return
+        val pos = player.currentPosition
+        val next = segs.drop(1).firstOrNull { it.first > pos + 300 } ?: segs[1]
+        val prevSeg = segs.lastOrNull { it.last <= next.first } ?: next
+        player.seekTo(maxOf(prevSeg.first, next.first - 900))
+        if (!player.isPlaying) player.play()
+    }
+
     private var effectsOn = false
     private var effectsFrame: com.soundless.app.core.Frame? = null
     private var previewMotion: com.soundless.app.media.MotionEffect? = null
@@ -572,9 +603,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun newPreviewEffects(media: MediaInfo, frame: com.soundless.app.core.Frame, plan: com.soundless.app.core.MotionPlan?): List<androidx.media3.common.Effect> {
         val m = com.soundless.app.media.MotionEffect(
-            plan, com.soundless.app.media.ClipClock(null), media.displayWidth, media.displayHeight, media.rotation, frame.aspect,
+            plan, com.soundless.app.media.ClipClock(null, livePosition), media.displayWidth, media.displayHeight, media.rotation, frame.aspect,
         )
-        val f = com.soundless.app.media.FlashEffect(plan, com.soundless.app.media.ClipClock(null))
+        val f = com.soundless.app.media.FlashEffect(plan, com.soundless.app.media.ClipClock(null, livePosition))
         previewMotion = m
         previewFlash = f
         return listOf(m, f)

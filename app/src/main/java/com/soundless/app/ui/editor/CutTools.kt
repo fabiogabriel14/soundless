@@ -295,20 +295,36 @@ private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit
 @Composable
 private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
     val e = u.edit
-    Text("Efeito em cada corte. Funciona melhor junto com o corte de pausas.", style = Type.Small, modifier = Modifier.padding(bottom = 8.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Transition.entries.forEach { t -> Chip(t.label, e.transition == t, { vm.updateEdit { it.copy(transition = t) } }) }
+    Text(
+        "Um efeito por vez, em cada corte e no começo das frases longas. Ao escolher, a prévia toca o próximo ponto para você ver.",
+        style = Type.Small, modifier = Modifier.padding(bottom = 8.dp),
+    )
+    Overline("Efeito no corte")
+    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Transition.entries.forEach { t ->
+            Chip(t.label, e.transition == t, {
+                vm.updateEdit { it.copy(transition = t) }
+                if (t != Transition.None) vm.previewEffect()
+            })
+        }
     }
     Text(e.transition.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
     ParamFader("Intensidade", e.intensity, 0f..1f, 0.5f, { "${(it * 100).toInt()}%" },
         { v -> vm.updateEdit { it.copy(intensity = v) } }, step = 0.01f,
         enabled = e.transition != Transition.None || e.slowZoom || e.emphasisZoom)
+    Overline("Extras (somam ao efeito acima)", Modifier.padding(top = 10.dp))
     Toggle("Zoom nas palavras de ênfase", e.emphasisZoom, { on -> vm.updateEdit { it.copy(emphasisZoom = on) } },
-        hint = "Aproxima rápido quando você enfatiza uma palavra (usa as legendas).")
+        hint = "Aproxima rápido quando você enfatiza uma palavra (precisa das legendas).")
     Toggle("Aproximação lenta", e.slowZoom, { on -> vm.updateEdit { it.copy(slowZoom = on) } },
-        hint = "A câmera chega mais perto devagar durante a fala, e volta a cada corte.")
+        hint = "A câmera chega mais perto devagar durante a fala.")
     Toggle("Mirar no rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
         hint = "Os zooms vão na direção do rosto em vez do centro.")
+    if (e.transition != Transition.None || e.emphasisZoom || e.slowZoom) {
+        Spacer(Modifier.height(6.dp))
+        Chip("Tirar todos os efeitos", false, {
+            vm.updateEdit { it.copy(transition = Transition.None, emphasisZoom = false, slowZoom = false) }
+        }, icon = Ph.X)
+    }
 }
 
 // ---------------------------------------------------------------- formato
