@@ -167,6 +167,7 @@ fun EditorScreen(
                     cuts = u.cuts.marks,
                     onToggleCut = if (cutting) vm::toggleCut else null,
                     playing = playing,
+                    showZoomButtons = cutting,
                 )
                 Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor)
                 if (!editingSubs) MeterStrip(vm, u.monitor, playing)

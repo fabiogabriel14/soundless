@@ -16,6 +16,8 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -77,6 +79,8 @@ fun Timeline(
     cuts: List<CutMark> = emptyList(),
     onToggleCut: ((CutMark) -> Unit)? = null,
     playing: Boolean = false,
+    /** Mostra os botões de zoom (embaixo, fora das alças de corte). A pinça funciona sempre. */
+    showZoomButtons: Boolean = false,
 ) {
     val seek by rememberUpdatedState(onSeek)
     val trim by rememberUpdatedState(onTrim)
@@ -111,10 +115,9 @@ fun Timeline(
         }
     }
 
-    Box(modifier) {
+    Column(Modifier.fillMaxWidth()) {
         Canvas(
-            Modifier
-                .fillMaxSize()
+            modifier
                 // pinça (dois dedos): zoom em volta do ponto entre os dedos
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -260,14 +263,17 @@ fun Timeline(
             }
         }
 
-        // botões de zoom (também dá para usar dois dedos)
-        if (peaks != null && maxZoom > 1.01f) {
-            Row(Modifier.align(Alignment.TopEnd).padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // botões de zoom embaixo da linha do tempo (também dá para usar dois dedos)
+        if (showZoomButtons && peaks != null && maxZoom > 1.01f) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (zoom > 1.01f) "Zoom ${zoom.toInt()}× · arraste para rolar" else "Zoom: use os botões ou dois dedos",
+                    style = Type.Small, modifier = Modifier.weight(1f),
+                )
                 if (zoom > 1.01f) {
                     Text(
-                        "${zoom.toInt()}×", style = Type.Small.copy(color = Palette.Text),
-                        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Palette.Bg.copy(alpha = 0.8f))
-                            .clickable { setZoom(1f, 0, 0f) }.padding(horizontal = 5.dp, vertical = 1.dp),
+                        "Ver tudo", style = Type.Small.copy(color = Palette.Signal),
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { setZoom(1f, 0, 0f) }.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
                 ZoomBtn(Ph.MagnifyingGlassMinus, "Diminuir zoom", zoom > 1.01f) {
@@ -286,10 +292,10 @@ fun Timeline(
 @Composable
 private fun ZoomBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.padding(start = 2.dp).size(20.dp).clip(RoundedCornerShape(5.dp)).background(Palette.Bg.copy(alpha = 0.8f))
+        Modifier.padding(start = 6.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Raised)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, desc, tint = if (enabled) Palette.Text else Palette.TextFaint, modifier = Modifier.size(13.dp))
+        Icon(icon, desc, tint = if (enabled) Palette.Text else Palette.TextFaint, modifier = Modifier.size(16.dp))
     }
 }
