@@ -1,0 +1,226 @@
+package com.soundless.app.core
+
+import android.net.Uri
+
+/** Motor de redução de ruído. `id` precisa bater com o enum Engine do código nativo. */
+enum class Engine(val id: Int, val label: String, val short: String, val caption: String) {
+    DeepFilter(0, "DeepFilterNet 3", "DeepFilter", "Rede neural de 48 kHz. Melhor qualidade."),
+    RNNoise(1, "RNNoise", "RNNoise", "Bem mais leve. Para aparelhos antigos ou lotes grandes."),
+    Off(2, "Sem IA", "Sem IA", "Só filtros, EQ e dinâmica."),
+}
+
+/** O que a prévia toca. */
+enum class Monitor(val label: String) {
+    Processed("Limpo"),
+    Original("Original"),
+    Removed("Removido"),
+}
+
+/** Todos os parâmetros do processamento. Imutável: a UI troca a instância inteira. */
+data class CleanSettings(
+    // IA
+    val engine: Engine = Engine.DeepFilter,
+    val reductionDb: Float = 100f,
+    val mix: Float = 1f,
+    val postFilter: Float = 0f,
+    val noiseFloorDb: Float = -15f,
+    val preserveDb: Float = 35f,
+    // Sala
+    val dereverb: Float = 0f,
+    val roomT60: Float = 0.6f,
+    // Imagem
+    val stereo: Boolean = true,
+    // Limpeza
+    val highPassHz: Float = 60f,
+    val gateDb: Float = GATE_OFF,
+    val deEss: Float = 0f,
+    // Timbre
+    val lowDb: Float = 0f,
+    val mudDb: Float = 0f,
+    val presenceDb: Float = 0f,
+    val airDb: Float = 0f,
+    // Dinâmica
+    val leveling: Float = 0f,
+    val outputGainDb: Float = 0f,
+    val limiter: Boolean = true,
+) {
+    companion object {
+        const val GATE_OFF = -80f
+        const val HPF_OFF = 20f
+    }
+}
+
+data class Preset(
+    val id: String,
+    val name: String,
+    val description: String,
+    val settings: CleanSettings,
+    val builtIn: Boolean,
+)
+
+object BuiltInPresets {
+    val all = listOf(
+        Preset(
+            "studio", "Estúdio", "Voz de podcast: ruído zerado, presença e volume nivelado.",
+            CleanSettings(
+                reductionDb = 100f, postFilter = 0.02f, highPassHz = 85f, deEss = 30f,
+                lowDb = 1.5f, mudDb = -3f, presenceDb = 3f, airDb = 2f,
+                leveling = 60f, outputGainDb = 1f,
+            ),
+            true,
+        ),
+        Preset(
+            "natural", "Natural", "Tira o ruído mas deixa um pouco do ambiente.",
+            CleanSettings(reductionDb = 20f, highPassHz = 60f, leveling = 15f),
+            true,
+        ),
+        Preset(
+            "interview", "Entrevista", "Duas ou mais vozes: preserva diferenças de volume.",
+            CleanSettings(reductionDb = 30f, highPassHz = 80f, mudDb = -2f, presenceDb = 2f, leveling = 35f),
+            true,
+        ),
+        Preset(
+            "max", "Máximo", "Para áudio muito sujo. Pode soar mais seco.",
+            CleanSettings(
+                reductionDb = 100f, postFilter = 0.04f, noiseFloorDb = -10f,
+                highPassHz = 100f, gateDb = -52f, presenceDb = 2f, leveling = 40f,
+            ),
+            true,
+        ),
+        Preset(
+            "street", "Rua e vento", "Corte forte de graves para vento, trânsito e manuseio.",
+            CleanSettings(
+                reductionDb = 100f, postFilter = 0.02f, highPassHz = 150f,
+                mudDb = -2f, presenceDb = 2.5f, leveling = 35f,
+            ),
+            true,
+        ),
+        Preset(
+            "room", "Sala com eco", "Ambientes vazios: reduz a cauda de reverberação.",
+            CleanSettings(reductionDb = 100f, dereverb = 0.4f, roomT60 = 0.8f, highPassHz = 80f, mudDb = -2.5f, presenceDb = 2f, leveling = 30f),
+            true,
+        ),
+        Preset(
+            "light", "Leve", "RNNoise: menor consumo de bateria e CPU.",
+            CleanSettings(engine = Engine.RNNoise, reductionDb = 30f, highPassHz = 70f, leveling = 20f),
+            true,
+        ),
+    )
+    val default = all.first()
+}
+
+/** Alvos de loudness por destino (integrated LUFS, true peak máx. −1 dBTP). */
+enum class LoudnessTarget(val lufs: Float?, val label: String, val detail: String) {
+    Off(null, "Desligado", "Mantém o volume resultante."),
+    Social(-14f, "−14 LUFS", "YouTube, Instagram, TikTok, Spotify"),
+    Podcast(-16f, "−16 LUFS", "Podcasts (Apple, padrão AES)"),
+    Broadcast(-23f, "−23 LUFS", "TV e broadcast (EBU R128)"),
+}
+
+enum class ExportFormat(val label: String, val ext: String, val mime: String, val needsVideo: Boolean) {
+    Mp4("Vídeo MP4", "mp4", "video/mp4", true),
+    M4a("Áudio AAC (.m4a)", "m4a", "audio/mp4", false),
+    Wav("WAV 48 kHz 24-bit", "wav", "audio/wav", false),
+    Stems("Stems WAV: voz + ambiente", "wav", "audio/wav", false),
+}
+
+/** Corte de silêncios automático ("jump cut"). */
+data class SilenceCut(
+    val enabled: Boolean = false,
+    /** Silêncios menores que isso são mantidos. */
+    val minSilenceMs: Int = 700,
+    /** Folga mantida antes e depois de cada fala. */
+    val paddingMs: Int = 150,
+    /** Abaixo deste nível (dBFS, após limpeza) é silêncio. */
+    val thresholdDb: Float = -45f,
+)
+
+data class ExportOptions(
+    val format: ExportFormat = ExportFormat.Mp4,
+    val loudness: LoudnessTarget = LoudnessTarget.Off,
+    val silenceCut: SilenceCut = SilenceCut(),
+)
+
+/** Trecho em milissegundos. `end` = null → até o fim. */
+data class TrimRange(val startMs: Long = 0, val endMs: Long? = null) {
+    fun isFull(durationMs: Long) = startMs <= 0 && (endMs == null || endMs >= durationMs)
+    fun end(durationMs: Long) = endMs?.coerceAtMost(durationMs) ?: durationMs
+    fun lengthMs(durationMs: Long) = end(durationMs) - startMs
+}
+
+data class MediaInfo(
+    val uri: Uri,
+    val name: String,
+    val hasVideo: Boolean,
+    val durationMs: Long,
+    val sampleRate: Int,
+    val channels: Int,
+    val width: Int = 0,
+    val height: Int = 0,
+    val sizeBytes: Long = 0,
+)
+
+/** Resultado de uma análise offline do áudio já processado. */
+data class Analysis(
+    val integratedLufs: Float,
+    val truePeakDb: Float,
+    /** Nível RMS (dBFS) a cada 10 ms do resultado processado. */
+    val frameDb: FloatArray,
+    /** Início (ms) do trecho analisado. */
+    val offsetMs: Long,
+    val durationMs: Long,
+) {
+    /** Trechos a MANTER (ms) depois de remover silêncios. */
+    fun speechSegments(cut: SilenceCut, range: TrimRange): List<LongRange> {
+        val frameMs = 10
+        val startF = ((range.startMs - offsetMs) / frameMs).toInt().coerceIn(0, frameDb.size)
+        val endF = ((range.end(durationMs) - offsetMs) / frameMs).toInt().coerceIn(startF, frameDb.size)
+        val minSil = cut.minSilenceMs / frameMs
+        val pad = cut.paddingMs / frameMs
+        fun ms(f: Int) = offsetMs + f.toLong() * frameMs
+        val keep = mutableListOf<LongRange>()
+        var segStart = -1
+        var silentRun = 0
+        for (f in startF until endF) {
+            val loud = frameDb[f] > cut.thresholdDb
+            if (loud) {
+                if (segStart < 0) segStart = f
+                silentRun = 0
+            } else if (segStart >= 0) {
+                silentRun++
+                if (silentRun >= minSil) {
+                    val a = (segStart - pad).coerceAtLeast(startF)
+                    val b = (f - silentRun + 1 + pad).coerceAtMost(endF)
+                    keep += ms(a)..ms(b)
+                    segStart = -1
+                    silentRun = 0
+                }
+            }
+        }
+        if (segStart >= 0) keep += ms((segStart - pad).coerceAtLeast(startF))..ms(endF)
+        // junta trechos sobrepostos pela folga
+        val merged = mutableListOf<LongRange>()
+        for (r in keep) {
+            val last = merged.lastOrNull()
+            if (last != null && r.first <= last.last) merged[merged.lastIndex] = last.first..maxOf(last.last, r.last)
+            else merged += r
+        }
+        return merged
+    }
+
+    /** Quanto tempo os cortes removem. */
+    fun removedMs(cut: SilenceCut, range: TrimRange): Long =
+        range.lengthMs(durationMs) - speechSegments(cut, range).sumOf { it.last - it.first }
+
+    override fun equals(other: Any?) = this === other
+    override fun hashCode() = System.identityHashCode(this)
+}
+
+/** O que é preciso para gerar uma exportação. */
+data class RenderRequest(
+    val media: MediaInfo,
+    val settings: CleanSettings,
+    val options: ExportOptions,
+    val trim: TrimRange,
+    val presetName: String?,
+)

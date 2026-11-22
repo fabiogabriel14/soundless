@@ -1,4 +1,4 @@
-name: Build APK
+name: Build
 
 on:
   push:
@@ -9,11 +9,15 @@ permissions:
   contents: write
 
 jobs:
-  apk:
+  android:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: actions/setup-java@v4
         with:
@@ -36,30 +40,60 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build
-        run: ./gradlew assembleRelease --stacktrace
+      # Chave de assinatura opcional (secrets SIGNING_*). Sem ela, assina com a chave de debug.
+      - name: Chave de assinatura
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
 
-      - name: Renomear APK
-        run: cp app/build/outputs/apk/release/*.apk LimpaSom.apk
+      - name: Build (APK + AAB)
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease bundleRelease --stacktrace 2>&1 | tee build.log
+
+      # Se falhar, publica o log num branch para diagnóstico
+      - name: Publicar log de erro
+        if: failure()
+        run: |
+          mkdir -p out && cp build.log out/ 2>/dev/null || echo "sem log" > out/build.log
+          grep -nE "^e: |error:|FAILED|What went wrong" build.log | head -200 > out/errors.txt || true
+          cd out && git init -q -b ci-log && git add . \
+            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "log build ${{ github.run_number }}" \
+            && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-log
+
+      - name: Renomear artefatos
+        run: |
+          cp app/build/outputs/apk/release/*.apk Soundless.apk
+          cp app/build/outputs/bundle/release/*.aab Soundless.aab
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LimpaSom-apk
-          path: LimpaSom.apk
+          name: Soundless
+          path: |
+            Soundless.apk
+            Soundless.aab
 
-      # Release com link direto para baixar no celular
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: LimpaSom (build ${{ github.run_number }})
-          files: LimpaSom.apk
+          tag_name: v2.0.${{ github.run_number }}
+          name: Soundless 2.0.${{ github.run_number }}
+          files: |
+            Soundless.apk
+            Soundless.aab
           make_latest: true
 
-      # Cópia do APK num branch próprio (acessível via git)
       - name: Publicar no branch apk
         run: |
-          mkdir out && cp LimpaSom.apk out/ && cd out
+          mkdir apkout && cp Soundless.apk apkout/ && cd apkout
           git init -q -b apk
-          git add LimpaSom.apk
+          git add Soundless.apk
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "APK build ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" apk

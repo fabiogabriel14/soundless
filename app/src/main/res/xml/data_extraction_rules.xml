@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Faz backup só dos presets e preferências, nunca de mídia ou cache. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="presets.xml" />
+        <include domain="sharedpref" path="app.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="presets.xml" />
+        <include domain="sharedpref" path="app.xml" />
+        <include domain="file" path="fonts/" />
+    </device-transfer>
+</data-extraction-rules>

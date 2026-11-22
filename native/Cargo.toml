@@ -1,17 +1,18 @@
 [package]
-name = "limpasom_native"
+name = "soundless_native"
 version = "1.0.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 
 [lib]
-name = "limpasom"
+name = "soundless"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # DeepFilterNet3 (MIT/Apache-2.0) — modelo embutido no binário via feature "default-model".
 deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "7b14b895fe7fc42cab72b4a4c1e49c982bd6404b", default-features = false, features = ["tract", "default-model"] }
 ndarray = "0.15"
+realfft = "3.3"
 jni = { version = "0.21", default-features = false }
 
 [build-dependencies]

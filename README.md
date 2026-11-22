@@ -1,4 +1,4 @@
-# LimpaSom
+# Soundless
 
 Remove ruído de vídeos e áudios no Android, com uma rede neural rodando no próprio celular. Nada é enviado para a internet.
 
@@ -15,7 +15,7 @@ Remove ruído de vídeos e áudios no Android, com uma rede neural rodando no pr
   - Timbre: EQ de 4 bandas (graves, embolado, presença, brilho)
   - Dinâmica: nivelador de voz (compressor), ganho de saída, limitador a −1 dBFS
 - **5 presets**: Estúdio (tipo Adobe Enhance), Natural, Máximo, Rua e vento, Leve.
-- **Exportação**: MP4 com o vídeo copiado sem recompressão (só o áudio é refeito) ou só o áudio em M4A. Vai para `Filmes/LimpaSom` ou `Música/LimpaSom`.
+- **Exportação**: MP4 com o vídeo copiado sem recompressão (só o áudio é refeito) ou só o áudio em M4A. Vai para `Filmes/Soundless` ou `Música/Soundless`.
 - Abre arquivos pelo "Compartilhar" de outros apps.
 
 ## Medido em bancada
@@ -34,7 +34,7 @@ Para reproduzir: `cd native && cargo run --release --example bench -- voz.wav ru
 ### Opção 1: GitHub (não precisa instalar nada)
 1. Crie um repositório no GitHub e envie esta pasta.
 2. A aba **Actions** roda o workflow `Build APK` sozinha (leva uns 15–25 min na primeira vez).
-3. Baixe o APK em **Actions → execução → Artifacts → LimpaSom-apk**.
+3. Baixe o APK em **Actions → execução → Artifacts → Soundless-apk**.
 
 ### Opção 2: Na sua máquina
 Requisitos: Android Studio (SDK 35 + NDK), JDK 17, Rust.

@@ -4,26 +4,45 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Versão: o CI define VERSION_CODE (número do build); localmente usa 1.
+val ciBuild = (System.getenv("VERSION_CODE") ?: "1").toInt()
+
 android {
-    namespace = "com.limpasom.app"
+    namespace = "com.soundless.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.limpasom.app"
+        applicationId = "com.soundless.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        versionCode = ciBuild
+        versionName = "2.0.$ciBuild"
+        ndk { abiFilters += listOf("arm64-v8a") }
+    }
+
+    // Assinatura de release: usa a chave do CI (secrets) se existir; senão a de debug.
+    val keystoreFile = System.getenv("SIGNING_KEYSTORE")?.let { file(it) }
+    signingConfigs {
+        if (keystoreFile != null && keystoreFile.exists()) {
+            create("release") {
+                storeFile = keystoreFile
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            ndk { abiFilters += listOf("x86_64") } // emulador
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Assina com a chave de debug para o APK de release ser instalável direto.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -31,7 +50,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging { jniLibs { useLegacyPackaging = false } }
     lint {
         // As APIs @UnstableApi do Media3 são usadas de propósito (AudioProcessor customizado).
@@ -39,9 +61,13 @@ android {
         checkReleaseBuilds = false
         abortOnError = false
     }
+    bundle {
+        abi { enableSplit = true }
+        language { enableSplit = false }
+    }
 }
 
-// Compila o motor nativo (Rust: DeepFilterNet3 + RNNoise) com cargo-ndk.
+// Motor nativo (Rust: DeepFilterNet3 + RNNoise + estágio espectral) via cargo-ndk.
 // Requer: rustup target add aarch64-linux-android x86_64-linux-android && cargo install cargo-ndk
 val buildRust by tasks.registering(Exec::class) {
     val nativeDir = rootProject.file("native")
@@ -70,6 +96,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-service:2.8.6")
 
     val media3 = "1.4.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
@@ -77,6 +104,7 @@ dependencies {
     implementation("androidx.media3:media3-effect:$media3")
     implementation("androidx.media3:media3-common:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    implementation("com.google.guava:guava:33.3.1-android")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

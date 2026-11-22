@@ -1,0 +1,200 @@
+package com.soundless.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import com.soundless.app.core.BuiltInPresets
+import com.soundless.app.core.CleanSettings
+import com.soundless.app.core.Engine
+import com.soundless.app.core.ExportFormat
+import com.soundless.app.core.ExportOptions
+import com.soundless.app.core.LoudnessTarget
+import com.soundless.app.core.Preset
+import com.soundless.app.core.SilenceCut
+import com.soundless.app.core.TrimRange
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** (De)serialização tolerante: campos ausentes ficam com o padrão (compatível com versões futuras). */
+object Codec {
+    fun settingsToJson(s: CleanSettings) = JSONObject().apply {
+        put("engine", s.engine.name); put("reductionDb", s.reductionDb); put("mix", s.mix)
+        put("postFilter", s.postFilter); put("noiseFloorDb", s.noiseFloorDb); put("preserveDb", s.preserveDb)
+        put("dereverb", s.dereverb); put("roomT60", s.roomT60); put("stereo", s.stereo)
+        put("highPassHz", s.highPassHz); put("gateDb", s.gateDb); put("deEss", s.deEss)
+        put("lowDb", s.lowDb); put("mudDb", s.mudDb); put("presenceDb", s.presenceDb); put("airDb", s.airDb)
+        put("leveling", s.leveling); put("outputGainDb", s.outputGainDb); put("limiter", s.limiter)
+    }
+
+    fun settingsFromJson(o: JSONObject): CleanSettings {
+        val d = CleanSettings()
+        fun f(k: String, def: Float) = o.optDouble(k, def.toDouble()).toFloat()
+        return CleanSettings(
+            engine = runCatching { Engine.valueOf(o.optString("engine")) }.getOrDefault(d.engine),
+            reductionDb = f("reductionDb", d.reductionDb), mix = f("mix", d.mix),
+            postFilter = f("postFilter", d.postFilter), noiseFloorDb = f("noiseFloorDb", d.noiseFloorDb),
+            preserveDb = f("preserveDb", d.preserveDb), dereverb = f("dereverb", d.dereverb),
+            roomT60 = f("roomT60", d.roomT60), stereo = o.optBoolean("stereo", d.stereo),
+            highPassHz = f("highPassHz", d.highPassHz), gateDb = f("gateDb", d.gateDb), deEss = f("deEss", d.deEss),
+            lowDb = f("lowDb", d.lowDb), mudDb = f("mudDb", d.mudDb), presenceDb = f("presenceDb", d.presenceDb),
+            airDb = f("airDb", d.airDb), leveling = f("leveling", d.leveling),
+            outputGainDb = f("outputGainDb", d.outputGainDb), limiter = o.optBoolean("limiter", d.limiter),
+        )
+    }
+
+    fun optionsToJson(e: ExportOptions) = JSONObject().apply {
+        put("format", e.format.name); put("loudness", e.loudness.name)
+        put("cut", e.silenceCut.enabled); put("cutMin", e.silenceCut.minSilenceMs)
+        put("cutPad", e.silenceCut.paddingMs); put("cutDb", e.silenceCut.thresholdDb)
+    }
+
+    fun optionsFromJson(o: JSONObject): ExportOptions {
+        val d = ExportOptions()
+        return ExportOptions(
+            format = runCatching { ExportFormat.valueOf(o.optString("format")) }.getOrDefault(d.format),
+            loudness = runCatching { LoudnessTarget.valueOf(o.optString("loudness")) }.getOrDefault(d.loudness),
+            silenceCut = SilenceCut(
+                enabled = o.optBoolean("cut", false),
+                minSilenceMs = o.optInt("cutMin", d.silenceCut.minSilenceMs),
+                paddingMs = o.optInt("cutPad", d.silenceCut.paddingMs),
+                thresholdDb = o.optDouble("cutDb", d.silenceCut.thresholdDb.toDouble()).toFloat(),
+            ),
+        )
+    }
+}
+
+/** Presets do usuário + qual preset abre por padrão. */
+class PresetStore(context: Context) {
+    private val prefs = context.getSharedPreferences("presets", Context.MODE_PRIVATE)
+    private val _user = MutableStateFlow(load())
+    val user: StateFlow<List<Preset>> = _user.asStateFlow()
+
+    val all: List<Preset> get() = BuiltInPresets.all + _user.value
+
+    var defaultId: String
+        get() = prefs.getString("default", BuiltInPresets.default.id) ?: BuiltInPresets.default.id
+        set(v) = prefs.edit().putString("default", v).apply()
+
+    fun defaultPreset(): Preset = all.firstOrNull { it.id == defaultId } ?: BuiltInPresets.default
+
+    fun save(name: String, settings: CleanSettings, description: String = "Preset salvo"): Preset {
+        val p = Preset("u_" + UUID.randomUUID().toString().take(8), name.trim().ifBlank { "Meu preset" }, description, settings, false)
+        persist(_user.value + p)
+        return p
+    }
+
+    fun update(id: String, name: String? = null, settings: CleanSettings? = null) {
+        persist(_user.value.map { if (it.id == id) it.copy(name = name ?: it.name, settings = settings ?: it.settings) else it })
+    }
+
+    fun delete(id: String) {
+        persist(_user.value.filterNot { it.id == id })
+        if (defaultId == id) defaultId = BuiltInPresets.default.id
+    }
+
+    private fun persist(list: List<Preset>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().put("id", it.id).put("name", it.name).put("desc", it.description).put("s", Codec.settingsToJson(it.settings)))
+        }
+        prefs.edit().putString("user", arr.toString()).apply()
+        _user.value = list
+    }
+
+    private fun load(): List<Preset> = runCatching {
+        val arr = JSONArray(prefs.getString("user", "[]"))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            Preset(o.getString("id"), o.getString("name"), o.optString("desc"), Codec.settingsFromJson(o.getJSONObject("s")), false)
+        }
+    }.getOrDefault(emptyList())
+}
+
+/** Um arquivo aberto recentemente, com os ajustes e o corte que o usuário deixou. */
+data class Project(
+    val uri: Uri,
+    val name: String,
+    val durationMs: Long,
+    val hasVideo: Boolean,
+    val lastOpened: Long,
+    val settings: CleanSettings,
+    val presetId: String?,
+    val trim: TrimRange,
+)
+
+class ProjectStore(context: Context) {
+    private val prefs = context.getSharedPreferences("projects", Context.MODE_PRIVATE)
+    private val _recent = MutableStateFlow(load())
+    val recent: StateFlow<List<Project>> = _recent.asStateFlow()
+
+    fun get(uri: Uri): Project? = _recent.value.firstOrNull { it.uri == uri }
+
+    fun upsert(p: Project) {
+        val list = listOf(p) + _recent.value.filterNot { it.uri == p.uri }
+        persist(list.take(MAX))
+    }
+
+    fun remove(uri: Uri) = persist(_recent.value.filterNot { it.uri == uri })
+    fun clear() = persist(emptyList())
+
+    private fun persist(list: List<Project>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(
+                JSONObject().put("uri", it.uri.toString()).put("name", it.name).put("dur", it.durationMs)
+                    .put("video", it.hasVideo).put("t", it.lastOpened).put("s", Codec.settingsToJson(it.settings))
+                    .put("preset", it.presetId ?: "").put("ts", it.trim.startMs).put("te", it.trim.endMs ?: -1L),
+            )
+        }
+        prefs.edit().putString("list", arr.toString()).apply()
+        _recent.value = list
+    }
+
+    private fun load(): List<Project> = runCatching {
+        val arr = JSONArray(prefs.getString("list", "[]"))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            Project(
+                Uri.parse(o.getString("uri")), o.getString("name"), o.getLong("dur"), o.getBoolean("video"),
+                o.getLong("t"), Codec.settingsFromJson(o.getJSONObject("s")),
+                o.optString("preset").ifBlank { null },
+                TrimRange(o.optLong("ts", 0), o.optLong("te", -1).takeIf { it >= 0 }),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    companion object { const val MAX = 30 }
+}
+
+/** Preferências gerais do app. */
+class AppPrefs(context: Context) {
+    private val prefs: SharedPreferences = context.getSharedPreferences("app", Context.MODE_PRIVATE)
+
+    var exportDefaults: ExportOptions
+        get() = runCatching { Codec.optionsFromJson(JSONObject(prefs.getString("export", "{}")!!)) }.getOrDefault(ExportOptions())
+        set(v) = prefs.edit().putString("export", Codec.optionsToJson(v).toString()).apply()
+
+    var keepScreenOn: Boolean
+        get() = prefs.getBoolean("screenOn", true)
+        set(v) = prefs.edit().putBoolean("screenOn", v).apply()
+
+    var haptics: Boolean
+        get() = prefs.getBoolean("haptics", true)
+        set(v) = prefs.edit().putBoolean("haptics", v).apply()
+
+    var showSpectrogram: Boolean
+        get() = prefs.getBoolean("spectro", false)
+        set(v) = prefs.edit().putBoolean("spectro", v).apply()
+
+    var loopPreview: Boolean
+        get() = prefs.getBoolean("loop", true)
+        set(v) = prefs.edit().putBoolean("loop", v).apply()
+
+    var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false)
+        set(v) = prefs.edit().putBoolean("onboarded", v).apply()
+}
