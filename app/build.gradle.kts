@@ -1,0 +1,82 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.limpasom.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.limpasom.app"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Assina com a chave de debug para o APK de release ser instalável direto.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+    packaging { jniLibs { useLegacyPackaging = false } }
+    lint {
+        // As APIs @UnstableApi do Media3 são usadas de propósito (AudioProcessor customizado).
+        disable += "UnsafeOptInUsageError"
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+// Compila o motor nativo (Rust: DeepFilterNet3 + RNNoise) com cargo-ndk.
+// Requer: rustup target add aarch64-linux-android x86_64-linux-android && cargo install cargo-ndk
+val buildRust by tasks.registering(Exec::class) {
+    val nativeDir = rootProject.file("native")
+    val outDir = file("src/main/jniLibs")
+    workingDir = nativeDir
+    commandLine(
+        "cargo", "ndk", "-t", "arm64-v8a", "-t", "x86_64",
+        "--platform", "29", "-o", outDir.absolutePath, "build", "--release",
+    )
+    inputs.dir(nativeDir.resolve("src"))
+    inputs.dir(nativeDir.resolve("rnnoise"))
+    inputs.file(nativeDir.resolve("Cargo.toml"))
+    outputs.dir(outDir)
+    onlyIf { !project.hasProperty("skipRust") }
+}
+tasks.named("preBuild") { dependsOn(buildRust) }
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+
+    val media3 = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-transformer:$media3")
+    implementation("androidx.media3:media3-effect:$media3")
+    implementation("androidx.media3:media3-common:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+}
