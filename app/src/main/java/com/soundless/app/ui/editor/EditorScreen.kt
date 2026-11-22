@@ -122,7 +122,10 @@ fun EditorScreen(
     val overlay: @Composable () -> Unit = {
         if (doc != null && !doc.isEmpty) {
             SubtitleOverlay(
-                subs.renderer, doc, position, if (editingSubs) su.selected else null, outputMs = vm.outputTime(position),
+                subs.renderer, doc, position, if (editingSubs) su.selected else null,
+                // com a ferramenta Título aberta, o gancho aparece parado (já depois da animação de entrada)
+                outputMs = if (editingSubs && su.editingHook) minOf((su.doc?.hook?.durationMs ?: 3000L) - 1, 1000L)
+                else vm.outputTime(position).let { if (!playing && it < 900) 900L else it },
                 editing = if (editingSubs) OverlayEditing(
                     onTapWord = { i -> subs.select(i); if (i != null) vm.player.pause() },
                     onMove = { first, x, y -> subs.moveTo(first, x, y) },

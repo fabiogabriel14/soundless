@@ -128,6 +128,7 @@ fun SubtitleTools(
             return@Column
         }
         var tool by rememberSaveable { mutableStateOf(if (u.dynamicApplied) SubTool.Dynamic else SubTool.Text) }
+        LaunchedEffect(tool) { vm.setEditingHook(tool == SubTool.Hook) }
         val selected = u.selected?.takeIf { it in doc.words.indices }
 
         if (!compact) {
@@ -555,8 +556,8 @@ private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int
         LabeledRow("Alinhamento das linhas") {
             Segmented(listOf(0, 1, 2), st.align, { listOf("Esquerda", "Centro", "Direita")[it] }, { a -> vm.style { it.copy(align = a) } }, Modifier.fillMaxWidth())
         }
-        ParamFader("Horizontal", st.positionX, 0.05f..0.95f, 0.5f, { "${(it * 100).toInt()}%" }, { v -> vm.style { it.copy(positionX = v) } }, step = 0.01f)
-        ParamFader("Vertical", st.positionY, 0.05f..0.95f, 0.78f, { "${(it * 100).toInt()}%" }, { v -> vm.style { it.copy(positionY = v) } }, step = 0.01f,
+        ParamFader("Horizontal", st.positionX, 0.05f..0.95f, 0.5f, { "${(it * 100).toInt()}%" }, { v -> vm.moveAll(v, st.positionY) }, step = 0.01f)
+        ParamFader("Vertical", st.positionY, 0.05f..0.95f, 0.78f, { "${(it * 100).toInt()}%" }, { v -> vm.moveAll(st.positionX, v) }, step = 0.01f,
             hint = "Em Reels/TikTok, fique entre 65% e 80% para não cobrir botões.")
         if (doc.words.any { it.posX != null || it.posY != null }) {
             Row(Modifier.padding(top = 6.dp)) {

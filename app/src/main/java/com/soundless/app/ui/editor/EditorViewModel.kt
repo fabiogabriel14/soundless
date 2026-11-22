@@ -423,10 +423,24 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hasWords() = doc?.words?.isNotEmpty() == true
 
+    private var docKey = 0
+
     fun onSubtitles(d: com.soundless.app.core.SubtitleDoc?) {
         if (d === doc) return
         doc = d
-        scheduleRecompute()
+        // só recalcula cortes/câmera/música quando muda o que eles usam (texto, tempos,
+        // ênfases); mexer em cor, fonte ou posição da legenda não custa nada aqui
+        var k = d?.language?.hashCode() ?: 0
+        d?.words?.forEach { w ->
+            k = 31 * k + w.text.hashCode()
+            k = 31 * k + w.startMs.hashCode()
+            k = 31 * k + w.endMs.hashCode()
+            k = 31 * k + (w.style.scale ?: 0f).hashCode()
+        }
+        k = 31 * k + (d?.vocalizations?.size ?: -1)
+        if (k == docKey) return
+        docKey = k
+        scheduleRecompute(300)
     }
 
     fun updateEdit(transform: (com.soundless.app.core.VideoEdit) -> com.soundless.app.core.VideoEdit) {
@@ -444,7 +458,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (mark.restored) {
             val mid = (mark.range.first + mark.range.last) / 2
             e.copy(restored = e.restored.filterNot { mid in it || (it.first < mark.range.last && mark.range.first < it.last) })
-        } else e.copy(restored = e.restored + mark.range)
+        } else e.copy(restored = e.restored + listOf(mark.range))
     }
 
     fun restoreAllCuts() = updateEdit { it.copy(restored = emptyList(), keep = emptySet()) }

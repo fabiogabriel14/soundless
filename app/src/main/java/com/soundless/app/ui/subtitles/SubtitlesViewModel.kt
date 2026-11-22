@@ -57,6 +57,8 @@ data class SubtitlesUi(
     val translation: com.soundless.app.subtitles.Translation = com.soundless.app.subtitles.Translation.None,
     /** Ao gerar (ou no modo dinâmico), colocar emojis nas palavras de destaque. */
     val autoEmoji: Boolean = false,
+    /** A ferramenta Título está aberta: o gancho fica sempre visível e parado na prévia. */
+    val editingHook: Boolean = false,
 )
 
 @UnstableApi
@@ -234,6 +236,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         setDoc(if (on) com.soundless.app.core.Emojis.auto(d) else com.soundless.app.core.Emojis.clear(d))
     }
 
+    fun setEditingHook(on: Boolean) { if (_ui.value.editingHook != on) _ui.update { it.copy(editingHook = on) } }
+
     fun setEmoji(i: Int, emoji: String?) = word(i, coalesce = false) { it.copy(emoji = emoji) }
 
     // ---------- título de gancho ----------
@@ -267,10 +271,27 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         val cx = x.coerceIn(0.05f, 0.95f)
         val cy = y.coerceIn(0.05f, 0.95f)
         if (_ui.value.moveScope == MoveScope.All) {
-            setDoc(d.copy(style = d.style.copy(positionX = cx, positionY = cy)), coalesce = true)
+            moveAll(cx, cy)
         } else {
             word(firstWord) { it.copy(posX = cx, posY = cy) }
         }
+    }
+
+    /**
+     * Move TODAS as legendas: muda a posição geral e desloca junto os blocos que têm
+     * posição própria (o modo dinâmico dá posição a cada bloco), mantendo o desenho.
+     */
+    fun moveAll(x: Float, y: Float) {
+        val d = _ui.value.doc ?: return
+        val nx = x.coerceIn(0.05f, 0.95f)
+        val ny = y.coerceIn(0.05f, 0.95f)
+        val dx = nx - d.style.positionX
+        val dy = ny - d.style.positionY
+        val words = if (d.words.any { it.posX != null || it.posY != null }) d.words.map { w ->
+            if (w.posX == null && w.posY == null) w
+            else w.copy(posX = w.posX?.let { (it + dx).coerceIn(0.05f, 0.95f) }, posY = w.posY?.let { (it + dy).coerceIn(0.05f, 0.95f) })
+        } else d.words
+        setDoc(d.copy(style = d.style.copy(positionX = nx, positionY = ny), words = words), coalesce = true)
     }
 
     fun resetBlockPosition(firstWord: Int) = word(firstWord, coalesce = false) { it.copy(posX = null, posY = null, align = null, rotation = null) }
