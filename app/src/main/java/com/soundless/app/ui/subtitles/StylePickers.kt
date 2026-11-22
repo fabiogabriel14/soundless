@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -129,10 +130,28 @@ private fun FontCard(name: String, family: FontFamily?, on: Boolean, onClick: ()
     }
 }
 
-/** Amostras de cor + barra de matiz para qualquer cor. */
+/** Amostras de cor, cores recentes e "Outra" (seletor livre com matiz, saturação e hexadecimal). */
 @Composable
 fun ColorRow(selected: Int?, onSelect: (Int?) -> Unit, allowNone: Boolean = false, noneLabel: String = "Padrão") {
+    var picking by remember { mutableStateOf(false) }
+    val recent = com.soundless.app.ui.components.RecentColors.list.filter { it !in SubColors }
+    val custom = selected != null && (selected or 0xFF000000.toInt()) !in SubColors && (selected or 0xFF000000.toInt()) !in recent
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, contentPadding = PaddingValues(vertical = 4.dp)) {
+        // "Outra" primeiro: fica sempre visível, sem precisar rolar
+        item {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val hues = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape)
+                        .border(if (custom) 2.5.dp else 0.dp, if (custom) Palette.Signal else Color.Transparent, CircleShape)
+                        .padding(if (custom) 4.dp else 0.dp)
+                        .clip(CircleShape)
+                        .background(if (custom) SolidColor(Color(selected!!)) else Brush.sweepGradient(hues))
+                        .clickable { picking = true },
+                    contentAlignment = Alignment.Center,
+                ) { if (!custom) Icon(Ph.Plus, "Outra cor", tint = Color.White, modifier = Modifier.size(14.dp)) }
+            }
+        }
         if (allowNone) {
             item {
                 Box(
@@ -142,7 +161,7 @@ fun ColorRow(selected: Int?, onSelect: (Int?) -> Unit, allowNone: Boolean = fals
                 ) { Text(noneLabel.take(1), style = Type.Label.copy(color = Palette.TextDim)) }
             }
         }
-        items(SubColors) { c ->
+        items(recent + SubColors) { c ->
             val on = selected != null && (selected or 0xFF000000.toInt()) == c
             Box(
                 Modifier
@@ -155,24 +174,13 @@ fun ColorRow(selected: Int?, onSelect: (Int?) -> Unit, allowNone: Boolean = fals
                     .clickable { onSelect(c) },
             )
         }
-        item {
-            // cor livre: toque para girar pelo círculo cromático
-            val hues = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(34.dp).clip(CircleShape).background(Brush.sweepGradient(hues))
-                        .clickable {
-                            val hsv = FloatArray(3)
-                            android.graphics.Color.colorToHSV(selected ?: 0xFFFF0000.toInt(), hsv)
-                            hsv[0] = (hsv[0] + 24f) % 360f
-                            hsv[1] = hsv[1].coerceAtLeast(0.7f); hsv[2] = hsv[2].coerceAtLeast(0.85f)
-                            onSelect(android.graphics.Color.HSVToColor(hsv))
-                        },
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("Outra", style = Type.Small)
-            }
-        }
+    }
+    if (picking) {
+        com.soundless.app.ui.components.ColorPickerDialog(
+            initial = selected ?: 0xFFFF3B5C.toInt(),
+            onPick = { onSelect(it); picking = false },
+            onDismiss = { picking = false },
+        )
     }
 }
 
