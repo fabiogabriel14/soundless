@@ -70,6 +70,11 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         return keySet
     }
 
+    /**
+     * Desenha tudo o que aparece no instante [timeMs] (tempo do arquivo original):
+     * título de gancho, bloco de legenda e linha traduzida.
+     * [outputMs] = tempo no vídeo final (depois dos cortes); o gancho usa esse tempo.
+     */
     fun draw(
         canvas: Canvas,
         width: Int,
@@ -78,8 +83,28 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         cues: List<Cue>,
         timeMs: Long,
         selected: Int? = null,
+        outputMs: Long? = null,
     ): List<WordBox> {
-        val cue = doc.cueAt(timeMs, cues) ?: return emptyList()
+        doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
+        val cue = doc.cueAt(timeMs, cues)
+        var bottom: Float? = null
+        var blockTop: Float? = null
+        val boxes = if (cue != null) drawBlock(canvas, width, height, doc, cues, cue, timeMs, selected) { t, b -> blockTop = t; bottom = b } else emptyList()
+        doc.translationAt(timeMs)?.let { line -> drawTranslation(canvas, width, height, doc, line.text, blockTop, bottom) }
+        return boxes
+    }
+
+    private fun drawBlock(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        doc: SubtitleDoc,
+        cues: List<Cue>,
+        cue: Cue,
+        timeMs: Long,
+        selected: Int?,
+        onBounds: (Float, Float) -> Unit,
+    ): List<WordBox> {
         val st = doc.style
         val base = st.sizePct / 100f * height
         val maxW = width * 0.88f
@@ -109,28 +134,51 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
 
         val lineGap = base * 0.10f
         val lineWidths = lines.map { l -> l.sumOf { it.width.toDouble() }.toFloat() + space * (l.size - 1) }
-        val lineHeights = lines.map { l -> l.maxOf { it.ascent + it.descent } }
+        // emojis ficam acima da palavra: a linha ganha altura extra
+        val emojiExtra = lines.map { l -> l.filter { it.word.emoji != null }.maxOfOrNull { it.size * 1.05f } ?: 0f }
+        val lineHeights = lines.mapIndexed { li, l -> l.maxOf { it.ascent + it.descent } + emojiExtra[li] }
         val totalH = lineHeights.sum() + lineGap * (lines.size - 1)
         val blockW = lineWidths.max()
         val (px, py) = doc.cuePosition(cue)
         val align = doc.cueAlign(cue)
         val rot = doc.cueRotation(cue)
-        val margin = width * 0.04f
-        val blockLeft = (px * width - blockW / 2f).coerceAtMost(width - margin - blockW).coerceAtLeast(margin)
-        var top = (py * height - totalH / 2).coerceAtMost(height * 0.97f - totalH).coerceAtLeast(height * 0.03f)
-        val cx = blockLeft + blockW / 2f
-        val cy = top + totalH / 2f
+
+        // Cabe na tela: se o bloco (já inclinado) passa da área segura, encolhe tudo junto.
+        // Assim palavras gigantes do modo dinâmico nunca saem cortadas.
+        val rad = Math.toRadians(rot.toDouble())
+        val cosA = kotlin.math.abs(kotlin.math.cos(rad)).toFloat()
+        val sinA = kotlin.math.abs(kotlin.math.sin(rad)).toFloat()
+        val effW = blockW * cosA + totalH * sinA
+        val effH = blockW * sinA + totalH * cosA
+        val safeW = width * 0.92f
+        val safeH = height * 0.90f
+        val fit = min(1f, min(safeW / effW.coerceAtLeast(1f), safeH / effH.coerceAtLeast(1f)))
+
+        // posição: centro pedido, mas o retângulo final (encolhido e inclinado) fica dentro da tela
+        val halfW = effW * fit / 2f
+        val halfH = effH * fit / 2f
+        val marginX = width * 0.04f
+        val marginY = height * 0.03f
+        val cx = (px * width).coerceIn(marginX + halfW, max(marginX + halfW, width - marginX - halfW))
+        val cy = (py * height).coerceIn(marginY + halfH, max(marginY + halfH, height - marginY - halfH))
+        val blockLeft = cx - blockW / 2f
+        var top = cy - totalH / 2f
 
         val save = canvas.save()
         if (rot != 0f) canvas.rotate(rot, cx, cy)
-        val toScreen = Matrix().apply { if (rot != 0f) setRotate(rot, cx, cy) }
+        if (fit < 1f) canvas.scale(fit, fit, cx, cy)
+        val toScreen = Matrix().apply {
+            if (fit < 1f) postScale(fit, fit, cx, cy)
+            if (rot != 0f) postRotate(rot, cx, cy)
+        }
 
         val boxes = mutableListOf<WordBox>()
         val strokeW = base * st.strokePct / 100f
         lines.forEachIndexed { li, line ->
             val lw = lineWidths[li]
+            val lineTop = top + emojiExtra[li]
             val asc = line.maxOf { it.ascent }
-            val baseline = top + asc
+            val baseline = lineTop + asc
             var x = when (align) {
                 0 -> blockLeft
                 2 -> blockLeft + blockW - lw
@@ -139,15 +187,16 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             if (st.box == SubBox.Line || st.box == SubBox.Pill) {
                 val pad = base * if (st.box == SubBox.Pill) 0.42f else 0.28f
                 boxPaint.color = st.boxColor
-                val r = RectF(x - pad, top - pad * 0.45f, x + lw + pad, top + lineHeights[li] + pad * 0.45f)
+                val r = RectF(x - pad, lineTop - pad * 0.45f, x + lw + pad, lineTop + lineHeights[li] - emojiExtra[li] + pad * 0.45f)
                 val radius = if (st.box == SubBox.Pill) r.height() / 2f else base * 0.2f
                 canvas.drawRoundRect(r, radius, radius, boxPaint)
             }
             for (it in line) {
                 val rect = RectF(x, baseline - it.ascent, x + it.width, baseline + it.descent)
-                val screen = RectF(rect).also { r -> if (rot != 0f) toScreen.mapRect(r) }
+                val screen = RectF(rect).also { r -> toScreen.mapRect(r) }
                 boxes += WordBox(it.index, screen)
                 if (it.visible) drawWord(canvas, it, x, baseline, rect, doc, strokeW, base, timeMs)
+                it.word.emoji?.let { e -> if (it.visible || it.spoken) drawEmoji(canvas, e, rect, it) }
                 if (selected == it.index) {
                     selPaint.color = 0xFFF2B84B.toInt()
                     selPaint.strokeWidth = max(2f, base * 0.05f)
@@ -160,7 +209,170 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             top += lineHeights[li] + lineGap
         }
         canvas.restoreToCount(save)
+        onBounds(cy - halfH, cy + halfH)
         return boxes
+    }
+
+    private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+
+    /** Emoji acima da palavra: entra com um "pop" quando a palavra é dita. */
+    private fun drawEmoji(canvas: Canvas, emoji: String, rect: RectF, it: Item) {
+        if (!it.spoken) return
+        val k = (it.since / 260f).coerceIn(0f, 1f)
+        val s = backOut(k).coerceAtLeast(0f)
+        if (s <= 0.01f) return
+        emojiPaint.textSize = it.size * 0.95f
+        emojiPaint.alpha = (255 * min(1f, k * 3f)).toInt()
+        val save = canvas.save()
+        val cx = rect.centerX()
+        val by = rect.top - it.size * 0.08f
+        canvas.scale(s, s, cx, by - it.size * 0.4f)
+        canvas.rotate(-8f * (1f - k), cx, by)
+        canvas.drawText(emoji, cx, by, emojiPaint)
+        canvas.restoreToCount(save)
+    }
+
+    private val hookFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val hookStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+    private val hookBg = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Título de gancho dos primeiros segundos, com entrada animada e saída em fade. */
+    fun drawHook(canvas: Canvas, width: Int, height: Int, hook: com.soundless.app.core.HookTitle, outputMs: Long) {
+        if (outputMs < 0 || outputMs > hook.durationMs + 250) return
+        val hs = com.soundless.app.core.HookStyles.byId(hook.styleId)
+        val text = if (hs.uppercase) hook.text.uppercase() else hook.text
+        val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return
+        val size = hs.sizePct / 100f * height
+        hookFill.typeface = fonts.typeface(hs.fontId)
+        hookFill.textSize = size
+        hookStroke.typeface = hookFill.typeface
+        hookStroke.textSize = size
+        val maxW = width * 0.86f
+        val space = hookFill.measureText(" ")
+        // linhas
+        val lines = mutableListOf<MutableList<String>>()
+        var cur = mutableListOf<String>()
+        for (w in words) {
+            val candidate = (cur + w).joinToString(" ")
+            if (cur.isNotEmpty() && (cur.size >= hs.maxWordsPerLine || hookFill.measureText(candidate) > maxW)) { lines += cur; cur = mutableListOf() }
+            cur += w
+        }
+        if (cur.isNotEmpty()) lines += cur
+        val fm = hookFill.fontMetrics
+        val lineH = (-fm.ascent + fm.descent) * 1.02f
+        val widths = lines.map { hookFill.measureText(it.joinToString(" ")) }
+        val blockW = widths.max()
+        val totalH = lineH * lines.size
+        val fit = min(1f, (width * 0.92f) / blockW)
+
+        val t = outputMs.toFloat()
+        val e = (t / 260f).coerceIn(0f, 1f)
+        val out = ((t - hook.durationMs) / 250f).coerceIn(0f, 1f)
+        var alpha = 1f - out
+        var scale = 1f
+        var dx = 0f
+        var dy = 0f
+        var chars = Int.MAX_VALUE
+        when (hs.anim) {
+            com.soundless.app.core.HookAnim.Pop -> { scale = 0.6f + 0.4f * backOut(e); alpha *= min(1f, e * 3f) }
+            com.soundless.app.core.HookAnim.Slam -> { val k = (t / 180f).coerceIn(0f, 1f); scale = 1f + 1.2f * (1f - k) * (1f - k); alpha *= min(1f, k * 3f) }
+            com.soundless.app.core.HookAnim.Fade -> alpha *= e
+            com.soundless.app.core.HookAnim.Slide -> { dx = -(1f - (1f - (1f - e) * (1f - e))) * width * 0.6f; alpha *= e }
+            com.soundless.app.core.HookAnim.Drop -> { val k = (t / 450f).coerceIn(0f, 1f); dy = -(1f - bounceOut(k)) * height * 0.15f; alpha *= min(1f, k * 4f) }
+            com.soundless.app.core.HookAnim.Type -> chars = (text.length * (t / 900f)).toInt().coerceAtLeast(1)
+        }
+        if (alpha <= 0.01f) return
+        val cx = width / 2f + dx
+        val cy = (hook.positionY * height).coerceIn(totalH * fit / 2 + height * 0.03f, height - totalH * fit / 2 - height * 0.03f) + dy
+        val save = canvas.save()
+        canvas.rotate(hs.rotation, cx, cy)
+        canvas.scale(fit * scale, fit * scale, cx, cy)
+        var y = cy - totalH / 2f
+        var shown = 0
+        lines.forEachIndexed { li, line ->
+            val lw = widths[li]
+            val left = cx - lw / 2f
+            val baseline = y - fm.ascent
+            val pad = size * 0.22f
+            when (hs.shape) {
+                com.soundless.app.core.HookShape.Box, com.soundless.app.core.HookShape.Banner -> {
+                    hookBg.color = withAlpha(hs.bg, alpha)
+                    canvas.drawRoundRect(RectF(left - pad, y - pad * 0.3f, left + lw + pad, y + lineH + pad * 0.3f), size * 0.08f, size * 0.08f, hookBg)
+                }
+                com.soundless.app.core.HookShape.Pill -> {
+                    hookBg.color = withAlpha(hs.bg, alpha)
+                    val r = RectF(left - pad * 1.6f, y - pad * 0.2f, left + lw + pad * 1.6f, y + lineH + pad * 0.2f)
+                    canvas.drawRoundRect(r, r.height() / 2, r.height() / 2, hookBg)
+                }
+                com.soundless.app.core.HookShape.Underline -> {
+                    hookBg.color = withAlpha(hs.bg, alpha)
+                    val k = (t / 500f).coerceIn(0f, 1f)
+                    canvas.drawRect(RectF(left, baseline + size * 0.06f, left + lw * (1f - (1f - k) * (1f - k)), baseline + size * 0.2f), hookBg)
+                }
+                com.soundless.app.core.HookShape.None -> Unit
+            }
+            var x = left
+            line.forEachIndexed { wi, w ->
+                val isLast = li == lines.lastIndex && wi == line.lastIndex
+                val color = if (isLast && hs.accent != null) hs.accent else hs.color
+                val n = (chars - shown).coerceIn(0, w.length)
+                if (n > 0) {
+                    if (hs.strokePct > 0f) {
+                        hookStroke.strokeWidth = size * hs.strokePct / 100f
+                        hookStroke.color = withAlpha(hs.strokeColor, alpha)
+                        canvas.drawText(w, 0, n, x, baseline, hookStroke)
+                    }
+                    if (hs.shadow && hs.shape == com.soundless.app.core.HookShape.None) hookFill.setShadowLayer(size * 0.14f, 0f, size * 0.05f, withAlpha(0xB3000000.toInt(), alpha))
+                    else hookFill.clearShadowLayer()
+                    hookFill.color = withAlpha(color, alpha)
+                    canvas.drawText(w, 0, n, x, baseline, hookFill)
+                }
+                shown += w.length + 1
+                x += hookFill.measureText(w) + space
+            }
+            y += lineH
+        }
+        hookFill.clearShadowLayer()
+        canvas.restoreToCount(save)
+    }
+
+    private val transFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val transStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+
+    /** Linha traduzida (modo bilíngue): menor, embaixo do bloco (ou em cima, se não couber). */
+    private fun drawTranslation(canvas: Canvas, width: Int, height: Int, doc: SubtitleDoc, text: String, blockTop: Float?, blockBottom: Float?) {
+        val st = doc.style
+        val size = st.sizePct / 100f * height * 0.62f
+        transFill.typeface = fonts.typeface(st.fontId)
+        transFill.textSize = size
+        transStroke.typeface = transFill.typeface
+        transStroke.textSize = size
+        // quebra em até 2 linhas
+        val maxW = width * 0.86f
+        val words = text.split(' ').filter { it.isNotBlank() }
+        val lines = mutableListOf<String>()
+        var cur = ""
+        for (w in words) {
+            val c = if (cur.isEmpty()) w else "$cur $w"
+            if (cur.isNotEmpty() && transFill.measureText(c) > maxW) { lines += cur; cur = w } else cur = c
+        }
+        if (cur.isNotEmpty()) lines += cur
+        val fm = transFill.fontMetrics
+        val lh = (-fm.ascent + fm.descent) * 1.05f
+        val total = lh * lines.size
+        val defaultY = st.positionY * height
+        var top = (blockBottom ?: defaultY) + size * 0.4f
+        if (top + total > height * 0.97f) top = (blockTop ?: defaultY) - size * 0.4f - total
+        top = top.coerceIn(height * 0.02f, height * 0.98f - total)
+        lines.forEachIndexed { i, l ->
+            val baseline = top + i * lh - fm.ascent
+            transStroke.strokeWidth = size * 0.16f
+            transStroke.color = 0xE6000000.toInt()
+            canvas.drawText(l, width / 2f, baseline, transStroke)
+            transFill.color = 0xF2FFFFFF.toInt()
+            canvas.drawText(l, width / 2f, baseline, transFill)
+        }
     }
 
     private fun measure(doc: SubtitleDoc, i: Int, pos: Int, t: Long, timeMs: Long, base: Float, emphasized: Boolean): Item {
@@ -234,6 +446,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val ws = it.word.style
         val color = when {
             ws.color != null -> ws.color
+            // sobre a faixa do marca-texto, texto escuro ou claro conforme a cor da faixa
+            it.anim == SubAnimation.Highlighter && it.spoken -> if (luminance(st.activeColor) > 0.55f) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
             it.emphasized -> st.emphasisColor
             st.alternateColors -> if (it.pos % 2 == 1) st.activeColor else st.color
             it.anim.highlightsActive && it.active -> st.activeColor
@@ -279,7 +493,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         }
 
         configure(fill, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
-        if (strokeW > 0f && boxColor == null) {
+        val onBand = it.anim == SubAnimation.Highlighter && it.spoken
+        if (strokeW > 0f && boxColor == null && !onBand) {
             configure(stroke, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
             stroke.strokeWidth = strokeW * (it.size / base)
             stroke.color = withAlpha(st.strokeColor, a)
@@ -288,7 +503,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         }
         when {
             st.glow -> fill.setShadowLayer(it.size * 0.32f, 0f, 0f, withAlpha(color, a * 0.95f))
-            st.shadow && boxColor == null && strokeW <= 0f -> fill.setShadowLayer(base * 0.14f, 0f, base * 0.05f, withAlpha(0xB3000000.toInt(), a))
+            st.shadow && boxColor == null && strokeW <= 0f && !onBand -> fill.setShadowLayer(base * 0.14f, 0f, base * 0.05f, withAlpha(0xB3000000.toInt(), a))
             else -> fill.clearShadowLayer()
         }
         fill.color = withAlpha(color, a)
@@ -304,6 +519,13 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             canvas.drawRoundRect(RectF(rect.left, y, rect.left + rect.width() * (1f - (1f - k) * (1f - k)), y + th), th / 2, th / 2, boxPaint)
         }
         canvas.restoreToCount(save)
+    }
+
+    private fun luminance(c: Int): Float {
+        val r = ((c shr 16) and 0xFF) / 255f
+        val g = ((c shr 8) and 0xFF) / 255f
+        val b = (c and 0xFF) / 255f
+        return 0.299f * r + 0.587f * g + 0.114f * b
     }
 
     private fun withAlpha(color: Int, a: Float): Int {

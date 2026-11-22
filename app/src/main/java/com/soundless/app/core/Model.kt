@@ -232,4 +232,21 @@ data class RenderRequest(
     val subtitles: SubtitleDoc? = null,
     val burnSubtitles: Boolean = false,
     val saveSrt: Boolean = false,
+    /** Trechos que ficam (cortes inteligentes já calculados) ou null = usar [ExportOptions.silenceCut]. */
+    val keep: List<LongRange>? = null,
+    val edit: VideoEdit = VideoEdit(),
+    /** Câmera virtual (transições, zoom, enquadramento) ou null. */
+    val motion: MotionPlan? = null,
+    val music: MusicSettings? = null,
 )
+
+/** Tamanho do vídeo final exibido, depois do enquadramento. */
+fun MediaInfo.outputSize(frame: Frame): Pair<Int, Int> {
+    val w = displayWidth
+    val h = displayHeight
+    val a = frame.aspect ?: return w to h
+    if (w <= 0 || h <= 0) return w to h
+    val src = w.toFloat() / h
+    fun even(v: Float) = (kotlin.math.round(v / 2f) * 2f).toInt().coerceAtLeast(2)
+    return if (kotlin.math.abs(a - src) <= 0.01f) w to h else if (a < src) even(h * a) to h else w to even(w / a)
+}

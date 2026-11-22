@@ -50,6 +50,8 @@ fun SubtitleOverlay(
     selected: Int?,
     editing: OverlayEditing?,
     modifier: Modifier = Modifier.fillMaxSize(),
+    /** Tempo no vídeo final (para o título de gancho). */
+    outputMs: Long? = null,
 ) {
     val cues = remember(doc) { doc.cues() }
     val boxes = remember { arrayOf<List<WordBox>>(emptyList()) }
@@ -106,7 +108,7 @@ fun SubtitleOverlay(
 
     Canvas(modifier.then(gestures)) {
         drawIntoCanvas { c ->
-            boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected)
+            boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected, outputMs)
         }
         if (dragging) {
             val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))

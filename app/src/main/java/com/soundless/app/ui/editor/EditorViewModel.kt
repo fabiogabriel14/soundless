@@ -42,6 +42,31 @@ sealed interface AnalysisState {
     data class Failed(val message: String) : AnalysisState
 }
 
+/** Detecção de rosto para o enquadramento e o zoom. */
+sealed interface FaceState {
+    data object None : FaceState
+    data class Running(val progress: Float) : FaceState
+    data class Ready(val found: Boolean) : FaceState
+}
+
+/** Resultado dos cortes inteligentes, recalculado a cada mudança. */
+data class CutsState(
+    /** Trechos que ficam (null = sem cortes). */
+    val keep: List<LongRange>? = null,
+    /** Trechos removidos (para a linha do tempo). */
+    val gaps: List<LongRange> = emptyList(),
+    /** Vícios, repetições e sons encontrados (cortados ou mantidos). */
+    val found: List<com.soundless.app.core.Disfluency> = emptyList(),
+    val removedMs: Long = 0,
+    /** Duração final. */
+    val finalMs: Long = 0,
+    /** O corte de pausas precisa da análise do áudio. */
+    val waitingAnalysis: Boolean = false,
+    /** Vícios/repetições precisam das legendas (transcrição). */
+    val needsTranscript: Boolean = false,
+    val face: FaceState = FaceState.None,
+)
+
 data class EditorUi(
     val media: MediaInfo? = null,
     val loading: Boolean = false,
@@ -56,13 +81,17 @@ data class EditorUi(
     val analysis: AnalysisState = AnalysisState.None,
     val export: ExportOptions = ExportOptions(),
     val spectrogram: Boolean = false,
+    val edit: com.soundless.app.core.VideoEdit = com.soundless.app.core.VideoEdit(),
+    val music: com.soundless.app.core.MusicSettings = com.soundless.app.core.MusicSettings(),
+    val cuts: CutsState = CutsState(),
 ) {
     override fun equals(other: Any?): Boolean {
         if (other !is EditorUi) return false
         return media == other.media && loading == other.loading && settings == other.settings &&
             presetId == other.presetId && monitor == other.monitor && trim == other.trim && loop == other.loop &&
             canUndo == other.canUndo && canRedo == other.canRedo && peaks === other.peaks &&
-            analysis == other.analysis && export == other.export && spectrogram == other.spectrogram
+            analysis == other.analysis && export == other.export && spectrogram == other.spectrogram &&
+            edit == other.edit && music == other.music && cuts == other.cuts
     }
 
     override fun hashCode() = settings.hashCode() * 31 + trim.hashCode()
@@ -103,16 +132,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // vigia o fim do trecho para repetir (loop) ou parar
         viewModelScope.launch {
             while (isActive) {
-                delay(25)
+                delay(15)
                 val u = _ui.value
                 val media = u.media ?: continue
-                if (!player.isPlaying) continue
+                if (!player.isPlaying) { musicPlayer?.takeIf { it.isPlaying }?.pause(); continue }
                 val end = u.trim.end(media.durationMs)
                 if (player.currentPosition >= end - 15) {
                     if (u.loop) player.seekTo(u.trim.startMs) else { player.pause(); player.seekTo(u.trim.startMs) }
                 } else if (player.currentPosition < u.trim.startMs - 50) {
                     player.seekTo(u.trim.startMs)
+                } else {
+                    skipCutGaps()
                 }
+                syncMusic()
             }
         }
     }
@@ -140,11 +172,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         presetId = saved?.presetId ?: if (saved == null) c.presets.defaultId else null,
                         monitor = Monitor.Processed, trim = saved?.trim ?: TrimRange(),
                         peaks = null, analysis = AnalysisState.None, canUndo = false, canRedo = false,
+                        edit = saved?.edit ?: com.soundless.app.core.VideoEdit(),
+                        music = saved?.music?.takeIf { m -> m.uri == null || canRead(m.uri) } ?: com.soundless.app.core.MusicSettings(),
+                        cuts = CutsState(),
                     )
                 }
+                faceTrack = null
+                faceJob?.cancel()
+                doc = null
+                resetPreviewEffects(media)
                 PreviewPlayer.load(player, media.uri)
+                loadMusicPreview()
                 _ui.value.trim.startMs.takeIf { it > 0 }?.let { player.seekTo(it) }
                 saveProject()
+                recompute()
                 onOpened()
                 waveJob?.cancel()
                 waveJob = launch {
@@ -157,6 +198,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun close() {
         saveProjectNow()
+        musicPlayer?.stop()
         player.stop()
         player.clearMediaItems()
         waveJob?.cancel(); analysisJob?.cancel()
@@ -284,6 +326,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         saveProject()
+        scheduleRecompute()
     }
 
     fun markIn() {
@@ -312,6 +355,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }.onSuccess { a ->
                 _ui.update { it.copy(analysis = AnalysisState.Ready(a, stale = false)) }
+                recompute()
             }.onFailure { e ->
                 if (e !is kotlinx.coroutines.CancellationException) {
                     _ui.update { it.copy(analysis = AnalysisState.Failed(e.message ?: "Falha na análise")) }
@@ -337,12 +381,274 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val u = _ui.value
         val media = u.media ?: return null
         player.pause()
-        val opts = if (!media.hasVideo && u.export.format.needsVideo) u.export.copy(format = ExportFormat.M4a) else u.export
+        val base = if (!media.hasVideo && u.export.format.needsVideo) u.export.copy(format = ExportFormat.M4a) else u.export
+        // o corte de pausas agora mora na aba Cortes
+        val opts = base.copy(silenceCut = com.soundless.app.core.SilenceCut())
         val preset = c.presets.all.firstOrNull { it.id == u.presetId }?.name
         val subs = subtitles?.takeIf { !it.isEmpty }
+        val trimR = u.trim.startMs..u.trim.end(media.durationMs)
+        val keep = u.cuts.keep ?: listOf(trimR)
+        val motion = if (media.hasVideo && u.edit.movesVideo) {
+            com.soundless.app.core.MotionPlan(keep, u.edit, com.soundless.app.core.MotionPlan.impactsFrom(subs ?: doc), faceTrack)
+        } else null
         return c.exportQueue.enqueue(
-            listOf(RenderRequest(media, u.settings, opts, u.trim, preset, subs, burn && subs != null && media.hasVideo, srt && subs != null)),
+            listOf(
+                RenderRequest(
+                    media, u.settings, opts, u.trim, preset, subs, burn && subs != null && media.hasVideo, srt && subs != null,
+                    keep = keep, edit = if (media.hasVideo) u.edit else u.edit.copy(transition = com.soundless.app.core.Transition.None, slowZoom = false, emphasisZoom = false, frame = com.soundless.app.core.Frame.Original),
+                    motion = motion, music = u.music.takeIf { it.enabled },
+                ),
+            ),
         ).first()
+    }
+
+    // ---------- cortes inteligentes, câmera virtual e música ----------
+
+    /** Legendas atuais (vêm do editor de legendas): base dos vícios, ênfases e ducking. */
+    private var doc: com.soundless.app.core.SubtitleDoc? = null
+    private var faceTrack: com.soundless.app.core.FaceTrack? = null
+    private var faceJob: Job? = null
+    private var recomputeJob: Job? = null
+    private var envelope: com.soundless.app.core.DuckEnvelope? = null
+    @Volatile private var keepNow: List<LongRange>? = null
+    @Volatile private var gapsNow: List<LongRange> = emptyList()
+
+    fun onSubtitles(d: com.soundless.app.core.SubtitleDoc?) {
+        if (d === doc) return
+        doc = d
+        scheduleRecompute()
+    }
+
+    fun updateEdit(transform: (com.soundless.app.core.VideoEdit) -> com.soundless.app.core.VideoEdit) {
+        val next = transform(_ui.value.edit)
+        if (next == _ui.value.edit) return
+        _ui.update { it.copy(edit = next) }
+        saveProject()
+        scheduleRecompute(40)
+    }
+
+    fun applyCutStyle(style: com.soundless.app.core.CutStyle) = updateEdit(style.apply)
+
+    /** Mantém (não corta) ou volta a cortar um item detectado. */
+    fun toggleKeep(id: Long) = updateEdit { e -> e.copy(keep = if (id in e.keep) e.keep - id else e.keep + id) }
+
+    private fun scheduleRecompute(delayMs: Long = 120) {
+        recomputeJob?.cancel()
+        recomputeJob = viewModelScope.launch { delay(delayMs); recompute() }
+    }
+
+    private fun recompute() {
+        val u = _ui.value
+        val media = u.media ?: return
+        val edit = u.edit
+        val trimR = u.trim.startMs..u.trim.end(media.durationMs)
+        val d = doc
+        val found = d?.let { com.soundless.app.core.Disfluencies.detect(it) }.orEmpty()
+        val removes = found.filter { f ->
+            f.id !in edit.keep && when (f.kind) {
+                com.soundless.app.core.DisfluencyKind.Filler -> edit.fillers
+                com.soundless.app.core.DisfluencyKind.Repeat -> edit.repeats
+                com.soundless.app.core.DisfluencyKind.Sound -> edit.sounds
+            }
+        }.map { it.cut }
+        val analysis = (u.analysis as? AnalysisState.Ready)?.analysis
+        val base = if (edit.pauses && analysis != null) analysis.speechSegments(edit.silenceCut(), u.trim) else null
+        val keep = if ((base != null || removes.isNotEmpty())) {
+            com.soundless.app.core.CutPlanner.keep(trimR, base, removes).ifEmpty { listOf(trimR) }
+        } else null
+        val segs = keep ?: listOf(trimR)
+        val gaps = if (keep != null) com.soundless.app.core.CutPlanner.gaps(trimR, keep) else emptyList()
+        val finalMs = segs.sumOf { it.last - it.first }
+        val waiting = edit.pauses && analysis == null
+        if (waiting && u.analysis !is AnalysisState.Running) analyze()
+
+        keepNow = keep
+        gapsNow = gaps
+        val plan = if (media.hasVideo && edit.movesVideo) {
+            com.soundless.app.core.MotionPlan(segs, edit, com.soundless.app.core.MotionPlan.impactsFrom(d), faceTrack)
+        } else null
+        applyPreviewEffects(media, edit, plan)
+        maybeTrackFace(media, edit)
+
+        envelope = if (u.music.enabled) {
+            val speech = com.soundless.app.core.DuckEnvelope.speechTimeline(segs, analysis, d?.words)
+            com.soundless.app.core.DuckEnvelope.build(u.music, finalMs, speech)
+        } else null
+
+        _ui.update {
+            it.copy(
+                cuts = it.cuts.copy(
+                    keep = keep, gaps = gaps, found = found, removedMs = (trimR.last - trimR.first) - finalMs, finalMs = finalMs,
+                    waitingAnalysis = waiting, needsTranscript = (edit.fillers || edit.repeats || edit.sounds) && (d == null || d.words.isEmpty()),
+                ),
+            )
+        }
+    }
+
+    /** Tempo do vídeo final para um instante do original. */
+    fun outputTime(ms: Long): Long {
+        val u = _ui.value
+        val k = keepNow
+        if (k == null) return ms - u.trim.startMs
+        com.soundless.app.core.CutPlanner.toOutput(k, ms)?.let { return it }
+        // dentro de um corte: tempo do início do próximo trecho
+        var acc = 0L
+        for (s in k) { if (ms < s.first) return acc; acc += s.last - s.first }
+        return acc
+    }
+
+    // ---- rosto
+
+    private fun maybeTrackFace(media: MediaInfo, edit: com.soundless.app.core.VideoEdit) {
+        if (!media.hasVideo || !edit.followFace || !edit.movesVideo) return
+        if (faceTrack != null || faceJob?.isActive == true) return
+        if (_ui.value.cuts.face is FaceState.Ready) return
+        val trim = _ui.value.trim
+        faceJob = viewModelScope.launch {
+            _ui.update { it.copy(cuts = it.cuts.copy(face = FaceState.Running(0f))) }
+            val track = runCatching {
+                com.soundless.app.media.FaceTracker.track(getApplication(), media.uri, 0L..media.durationMs) { p ->
+                    _ui.update { it.copy(cuts = it.cuts.copy(face = FaceState.Running(p))) }
+                }
+            }.getOrNull()
+            faceTrack = track
+            _ui.update { it.copy(cuts = it.cuts.copy(face = FaceState.Ready(track != null))) }
+            if (trim == _ui.value.trim) recompute() else scheduleRecompute()
+        }
+    }
+
+    // ---- prévia com câmera virtual
+
+    private var effectsOn = false
+    private var effectsFrame: com.soundless.app.core.Frame? = null
+    private var previewMotion: com.soundless.app.media.MotionEffect? = null
+    private var previewFlash: com.soundless.app.media.FlashEffect? = null
+
+    private fun resetPreviewEffects(media: MediaInfo) {
+        previewMotion = null
+        previewFlash = null
+        effectsFrame = null
+        if (effectsOn) {
+            // o pipeline de efeitos continua ligado: troca por efeitos neutros deste arquivo
+            runCatching { player.setVideoEffects(newPreviewEffects(media, com.soundless.app.core.Frame.Original, null)) }
+            effectsFrame = com.soundless.app.core.Frame.Original
+        }
+    }
+
+    private fun newPreviewEffects(media: MediaInfo, frame: com.soundless.app.core.Frame, plan: com.soundless.app.core.MotionPlan?): List<androidx.media3.common.Effect> {
+        val m = com.soundless.app.media.MotionEffect(
+            plan, com.soundless.app.media.ClipClock(null), media.displayWidth, media.displayHeight, media.rotation, frame.aspect,
+        )
+        val f = com.soundless.app.media.FlashEffect(plan, com.soundless.app.media.ClipClock(null))
+        previewMotion = m
+        previewFlash = f
+        return listOf(m, f)
+    }
+
+    private fun applyPreviewEffects(media: MediaInfo, edit: com.soundless.app.core.VideoEdit, plan: com.soundless.app.core.MotionPlan?) {
+        if (!media.hasVideo) return
+        val need = edit.movesVideo
+        if (!need && !effectsOn) return
+        runCatching {
+            if (!effectsOn) {
+                // os efeitos de vídeo precisam ser ligados antes do prepare: recarrega mantendo a posição
+                val pos = player.currentPosition
+                val playing = player.isPlaying
+                player.setVideoEffects(newPreviewEffects(media, edit.frame, plan))
+                player.setMediaItem(androidx.media3.common.MediaItem.fromUri(media.uri))
+                player.prepare()
+                player.seekTo(pos)
+                if (playing) player.play()
+                effectsOn = true
+                effectsFrame = edit.frame
+            } else if (effectsFrame != edit.frame || previewMotion == null) {
+                // formato mudou: novos efeitos (o tamanho do quadro de saída muda)
+                player.setVideoEffects(newPreviewEffects(media, edit.frame, plan))
+                effectsFrame = edit.frame
+            }
+        }.onFailure { _error.value = "A prévia dos efeitos de vídeo não funcionou neste aparelho. A exportação continua com eles." }
+        previewMotion?.plan = plan
+        previewFlash?.plan = plan
+    }
+
+    /** Pula os trechos cortados na prévia. Chamado pelo relógio da prévia. */
+    private fun skipCutGaps() {
+        val gaps = gapsNow
+        if (gaps.isEmpty()) return
+        val pos = player.currentPosition
+        // 30 ms de antecipação: a busca leva um instante
+        val g = gaps.firstOrNull { pos >= it.first - 30 && pos < it.last - 10 } ?: return
+        player.seekTo(g.last)
+    }
+
+    // ---- música
+
+    var musicPlayer: ExoPlayer? = null
+        private set
+    private var musicDurationMs = 0L
+
+    private fun canRead(uri: String): Boolean = runCatching {
+        getApplication<Application>().contentResolver.openInputStream(Uri.parse(uri))?.close(); true
+    }.getOrDefault(false)
+
+    fun setMusic(uri: Uri, name: String) {
+        runCatching {
+            getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        _ui.update { it.copy(music = it.music.copy(uri = uri.toString(), name = name, startMs = 0)) }
+        saveProject()
+        loadMusicPreview()
+        scheduleRecompute(0)
+    }
+
+    fun removeMusic() {
+        musicPlayer?.stop()
+        _ui.update { it.copy(music = com.soundless.app.core.MusicSettings()) }
+        saveProject()
+        scheduleRecompute(0)
+    }
+
+    fun updateMusic(transform: (com.soundless.app.core.MusicSettings) -> com.soundless.app.core.MusicSettings) {
+        val before = _ui.value.music
+        val next = transform(before)
+        if (next == before) return
+        _ui.update { it.copy(music = next) }
+        saveProject()
+        if (next.startMs != before.startMs) musicPlayer?.seekTo(next.startMs)
+        scheduleRecompute(60)
+    }
+
+    private fun loadMusicPreview() {
+        val m = _ui.value.music
+        val uri = m.uri ?: return
+        val p = musicPlayer ?: ExoPlayer.Builder(getApplication()).build().also { mp ->
+            mp.repeatMode = Player.REPEAT_MODE_ONE
+            mp.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY) musicDurationMs = mp.duration.coerceAtLeast(0)
+                }
+            })
+            musicPlayer = mp
+        }
+        musicDurationMs = 0
+        p.setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.parse(uri)))
+        p.prepare()
+        p.volume = 0f
+    }
+
+    /** Sincroniza a música da prévia com o vídeo e aplica o volume automático. */
+    private fun syncMusic() {
+        val mp = musicPlayer ?: return
+        val u = _ui.value
+        val env = envelope
+        if (!u.music.enabled || env == null) { if (mp.isPlaying) mp.pause(); return }
+        if (!player.isPlaying) { if (mp.isPlaying) mp.pause(); return }
+        val out = outputTime(player.currentPosition).coerceAtLeast(0)
+        val len = (musicDurationMs - u.music.startMs).coerceAtLeast(1)
+        val expected = u.music.startMs + if (musicDurationMs > 0) out % len else out
+        if (kotlin.math.abs(mp.currentPosition - expected) > 220) mp.seekTo(expected)
+        mp.volume = env.at(out).coerceIn(0f, 1f)
+        if (!mp.isPlaying) mp.play()
     }
 
     // ---------- persistência do projeto ----------
@@ -355,7 +661,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun saveProjectNow() {
         val u = _ui.value
         val m = u.media ?: return
-        c.projects.upsert(Project(m.uri, m.name, m.durationMs, m.hasVideo, System.currentTimeMillis(), u.settings, u.presetId, u.trim))
+        c.projects.upsert(Project(m.uri, m.name, m.durationMs, m.hasVideo, System.currentTimeMillis(), u.settings, u.presetId, u.trim, u.edit, u.music))
     }
 
     fun reportError(msg: String) { _error.value = msg }
@@ -363,6 +669,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         saveProjectNow()
+        musicPlayer?.release()
         player.release()
     }
 }

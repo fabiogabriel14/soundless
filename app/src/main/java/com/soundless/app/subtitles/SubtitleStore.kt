@@ -5,6 +5,8 @@ import android.net.Uri
 import com.soundless.app.core.SubAnimation
 import com.soundless.app.core.SubBox
 import com.soundless.app.core.SubWord
+import com.soundless.app.core.SubLine
+import com.soundless.app.core.HookTitle
 import com.soundless.app.core.SubtitleDoc
 import com.soundless.app.core.SubtitleStyle
 import com.soundless.app.core.WordStyle
@@ -48,9 +50,19 @@ class SubtitleStore(context: Context) {
                         w.rotation?.let { put("rot", it.toDouble()) }
                         if (w.prominence > 0f) put("pr", w.prominence.toDouble())
                         if (!w.style.isEmpty) put("st", wordStyleJson(w.style))
+                        w.emoji?.let { put("em", it) }
                     })
                 }
             })
+            if (d.translation.isNotEmpty()) put("tr", JSONArray().apply {
+                d.translation.forEach { put(JSONObject().put("t", it.text).put("s", it.startMs).put("e", it.endMs)) }
+            })
+            if (d.vocalizations.isNotEmpty()) put("voc", JSONArray().apply {
+                d.vocalizations.forEach { put(JSONArray().put(it.first).put(it.last)) }
+            })
+            d.hook?.let { h ->
+                put("hook", JSONObject().put("t", h.text).put("st", h.styleId).put("d", h.durationMs).put("y", h.positionY.toDouble()))
+            }
         }
 
         fun fromJson(o: JSONObject): SubtitleDoc {
@@ -68,9 +80,26 @@ class SubtitleStore(context: Context) {
                     align = if (w.has("al")) w.getInt("al") else null,
                     rotation = if (w.has("rot")) w.getDouble("rot").toFloat() else null,
                     prominence = w.optDouble("pr", 0.0).toFloat(),
+                    emoji = w.optString("em").ifBlank { null },
                 )
             }
-            return SubtitleDoc(words, styleFrom(o.optJSONObject("style") ?: JSONObject()), o.optString("lang", "auto"))
+            val tr = o.optJSONArray("tr")
+            val translation = if (tr == null) emptyList() else (0 until tr.length()).map { i ->
+                val l = tr.getJSONObject(i)
+                SubLine(l.getString("t"), l.getLong("s"), l.getLong("e"))
+            }
+            val voc = o.optJSONArray("voc")
+            val vocalizations = if (voc == null) emptyList() else (0 until voc.length()).map { i ->
+                val r = voc.getJSONArray(i)
+                r.getLong(0)..r.getLong(1)
+            }
+            val hook = o.optJSONObject("hook")?.let { h ->
+                HookTitle(h.optString("t"), h.optString("st", "faixa"), h.optLong("d", 3000), h.optDouble("y", 0.2).toFloat())
+            }
+            return SubtitleDoc(
+                words, styleFrom(o.optJSONObject("style") ?: JSONObject()), o.optString("lang", "auto"),
+                translation, vocalizations, hook,
+            )
         }
 
         private fun wordStyleJson(s: WordStyle) = JSONObject().apply {

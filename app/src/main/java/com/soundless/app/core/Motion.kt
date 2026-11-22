@@ -1,0 +1,256 @@
+package com.soundless.app.core
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/** Posição do rosto ao longo do tempo (centro, 0..1 do quadro exibido), já suavizada. */
+class FaceTrack(private val times: LongArray, private val xs: FloatArray, private val ys: FloatArray) {
+    val isEmpty get() = times.isEmpty()
+
+    fun at(ms: Long): Pair<Float, Float>? {
+        if (times.isEmpty()) return null
+        if (ms <= times.first()) return xs.first() to ys.first()
+        if (ms >= times.last()) return xs.last() to ys.last()
+        var lo = 0
+        var hi = times.lastIndex
+        while (hi - lo > 1) {
+            val mid = (lo + hi) / 2
+            if (times[mid] <= ms) lo = mid else hi = mid
+        }
+        val k = ((ms - times[lo]).toFloat() / (times[hi] - times[lo]).coerceAtLeast(1)).coerceIn(0f, 1f)
+        return (xs[lo] + (xs[hi] - xs[lo]) * k) to (ys[lo] + (ys[hi] - ys[lo]) * k)
+    }
+
+    companion object {
+        /**
+         * Monta o trajeto a partir das detecções (null = sem rosto naquele instante):
+         * preenche buracos, tira tremores (mediana de 5) e suaviza com zona morta,
+         * para o enquadramento não ficar "nervoso".
+         */
+        fun build(samples: List<Pair<Long, Pair<Float, Float>?>>): FaceTrack? {
+            val found = samples.filter { it.second != null }
+            if (found.size < 2 && samples.size > 4) return null
+            if (found.isEmpty()) return null
+            val t = samples.map { it.first }.toLongArray()
+            val x = FloatArray(t.size)
+            val y = FloatArray(t.size)
+            // preenche com o vizinho conhecido mais próximo
+            for (i in t.indices) {
+                val p = samples[i].second ?: found.minBy { abs(it.first - t[i]) }.second!!
+                x[i] = p.first; y[i] = p.second
+            }
+            fun median5(a: FloatArray) = FloatArray(a.size) { i ->
+                val w = (max(0, i - 2)..min(a.lastIndex, i + 2)).map { a[it] }.sorted()
+                w[w.size / 2]
+            }
+            val mx = median5(x)
+            val my = median5(y)
+            // seguidor com zona morta: só anda quando o rosto sai ~4% do centro atual
+            val sx = FloatArray(t.size)
+            val sy = FloatArray(t.size)
+            sx[0] = mx[0]; sy[0] = my[0]
+            for (i in 1 until t.size) {
+                val dx = mx[i] - sx[i - 1]
+                val dy = my[i] - sy[i - 1]
+                sx[i] = sx[i - 1] + if (abs(dx) > 0.04f) dx * 0.55f else dx * 0.12f
+                sy[i] = sy[i - 1] + if (abs(dy) > 0.04f) dy * 0.55f else dy * 0.12f
+            }
+            return FaceTrack(t, sx, sy)
+        }
+    }
+}
+
+/** Estado da câmera virtual num instante. Coordenadas do quadro EXIBIDO. */
+class MotionState {
+    /** Zoom (≥ 1) em volta de (ax, ay), em 0..1 do quadro de saída. */
+    var scale = 1f
+    var ax = 0.5f
+    var ay = 0.42f
+    /** Deslocamento extra (tremida/chicote) em coordenadas NDC (−1..1). */
+    var jx = 0f
+    var jy = 0f
+    /** Clarão branco 0..1. */
+    var flash = 0f
+    /** Centro do enquadramento (formato diferente do original). */
+    var fx = 0.5f
+    var fy = 0.42f
+
+    fun reset() {
+        scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; fx = 0.5f; fy = 0.42f
+    }
+}
+
+/**
+ * Plano de movimento de câmera para o vídeo inteiro: zoom alternado, efeitos de entrada
+ * em cada corte, aproximação lenta, zoom nas ênfases e o enquadramento que segue o rosto.
+ * Tudo em função do tempo do ORIGINAL, então a prévia e a exportação ficam idênticas.
+ */
+class MotionPlan(
+    val segments: List<LongRange>,
+    val edit: VideoEdit,
+    /** Palavras de ênfase (início..fim), para o zoom de ênfase. */
+    private val impacts: List<LongRange>,
+    private val face: FaceTrack?,
+) {
+    /** Efeito de entrada de cada trecho (o "Automático" varia sem repetir). */
+    private val kinds: List<Transition> = segments.indices.map { i ->
+        when (edit.transition) {
+            Transition.Mix -> {
+                val cycle = listOf(Transition.PunchIn, Transition.Impact, Transition.PunchIn, Transition.Flash, Transition.Whip, Transition.PunchIn, Transition.Shake)
+                cycle[(i * 5 + i / 7) % cycle.size]
+            }
+            else -> edit.transition
+        }
+    }
+
+    private fun segmentIndex(ms: Long): Int {
+        if (segments.isEmpty()) return -1
+        var lo = 0
+        var hi = segments.lastIndex
+        while (lo < hi) {
+            val mid = (lo + hi + 1) / 2
+            if (segments[mid].first <= ms) lo = mid else hi = mid - 1
+        }
+        return lo
+    }
+
+    fun at(srcMs: Long, out: MotionState) {
+        out.reset()
+        val f = if (edit.followFace) face?.at(srcMs) else null
+        if (f != null) {
+            out.fx = f.first; out.fy = f.second
+            out.ax = f.first; out.ay = f.second
+        }
+        val i = segmentIndex(srcMs)
+        if (i < 0) return
+        val seg = segments[i]
+        val t = (srcMs - seg.first).coerceAtLeast(0).toFloat()
+        val k = edit.intensity.coerceIn(0f, 1f)
+        var z = 1f
+
+        val alternate = edit.transition == Transition.PunchIn || edit.transition == Transition.Mix
+        if (alternate && i % 2 == 1) z *= 1f + 0.08f + 0.16f * k
+
+        if (i > 0) when (kinds[i]) {
+            Transition.Impact -> {
+                val e = (t / 280f).coerceIn(0f, 1f)
+                z *= 1f + (0.12f + 0.25f * k) * (1f - e) * (1f - e)
+            }
+            Transition.Flash -> {
+                val d = (1f - t / (120f + 90f * k)).coerceIn(0f, 1f)
+                out.flash = d * d * (0.55f + 0.4f * k)
+            }
+            Transition.Shake -> {
+                val d = (1f - t / 280f).coerceIn(0f, 1f)
+                if (d > 0f) {
+                    val amp = (0.02f + 0.05f * k) * d
+                    out.jx = amp * sin(t / 1000f * 2f * PI.toFloat() * 23f)
+                    out.jy = amp * sin(t / 1000f * 2f * PI.toFloat() * 17f + 1.3f)
+                    z = max(z, 1f + amp * 1.6f)
+                }
+            }
+            Transition.Whip -> {
+                val e = (t / 230f).coerceIn(0f, 1f)
+                val r = (1f - e) * (1f - e) * (1f - e)
+                if (r > 0f) {
+                    val dir = if (i % 2 == 0) 1f else -1f
+                    z = max(z, 1f + 0.55f * r)
+                    out.jx = dir * r * 0.9f
+                    out.flash = max(out.flash, r * 0.18f)
+                }
+            }
+            else -> Unit
+        }
+
+        if (edit.slowZoom) z *= 1f + (0.03f + 0.05f * k) * (t / 6000f).coerceIn(0f, 1f)
+
+        if (edit.emphasisZoom && impacts.isNotEmpty()) {
+            var env = 0f
+            for (r in impacts) {
+                if (r.first > srcMs + 50) break
+                if (r.first < seg.first) continue
+                val since = (srcMs - r.first).toFloat()
+                val after = (srcMs - r.last).toFloat()
+                val v = when {
+                    since < 0f -> 0f
+                    since < 110f -> since / 110f
+                    after <= 0f -> 1f
+                    after < 320f -> 1f - after / 320f
+                    else -> 0f
+                }
+                env = max(env, v)
+            }
+            val eased = env * env * (3f - 2f * env)
+            z *= 1f + (0.07f + 0.10f * k) * eased
+        }
+        out.scale = z.coerceIn(1f, 2.5f)
+    }
+
+    companion object {
+        /** Palavras de ênfase para o zoom: as destacadas pelo modo dinâmico ou as mais enfáticas na fala. */
+        fun impactsFrom(doc: SubtitleDoc?, minGapMs: Long = 2200): List<LongRange> {
+            if (doc == null) return emptyList()
+            val out = mutableListOf<LongRange>()
+            var last = Long.MIN_VALUE / 2
+            for (w in doc.words) {
+                val strong = w.style.scale != null && (w.style.scale ?: 1f) > 1.15f || w.prominence > 0.6f
+                if (strong && w.startMs - last >= minGapMs) {
+                    out += w.startMs..maxOf(w.endMs, w.startMs + 200)
+                    last = w.startMs
+                }
+            }
+            return out
+        }
+    }
+}
+
+/**
+ * Matemática do enquadramento + câmera virtual, em NDC (−1..1, y para cima), no espaço do
+ * quadro EXIBIDO. Retorna a matriz 3×3 (linha a linha) que leva o quadro de entrada à saída.
+ */
+object Camera {
+    /** coerceIn que não quebra quando o arredondamento deixa lo > hi. */
+    private fun clamp(v: Float, lo: Float, hi: Float) = if (lo > hi) (lo + hi) / 2f else v.coerceIn(lo, hi)
+
+    /**
+     * [srcAspect] = largura/altura do vídeo exibido; [dstAspect] = formato de saída (null = igual).
+     * Preenche [m] (9 floats, linha a linha).
+     */
+    fun matrix(srcAspect: Float, dstAspect: Float?, s: MotionState, m: FloatArray) {
+        // 1) enquadramento: o quadro é esticado no eixo que sobra (corte) e deslocado para o rosto
+        var sx = 1f
+        var sy = 1f
+        if (dstAspect != null && abs(dstAspect - srcAspect) > 0.01f) {
+            if (dstAspect < srcAspect) sx = srcAspect / dstAspect else sy = dstAspect / srcAspect
+        }
+        val fxN = 2f * s.fx - 1f
+        val fyN = 1f - 2f * s.fy
+        val tx = clamp(-sx * fxN, -(sx - 1f), sx - 1f)
+        val ty = clamp(-sy * fyN, -(sy - 1f), sy - 1f)
+
+        // 2) zoom em volta da âncora (posição do rosto já no quadro de saída)
+        val z = s.scale
+        val axN = (sx * (2f * s.ax - 1f) + tx).coerceIn(-1f, 1f)
+        val ayN = (sy * (1f - 2f * s.ay) + ty).coerceIn(-1f, 1f)
+        // p' = a + z * (C p - a) + j, com C p = (sx x + tx, sy y + ty)
+        val a = z * sx
+        val d = z * sy
+        var ox = axN + z * (tx - axN)
+        var oy = ayN + z * (ty - ayN)
+        // 3) tremida/chicote, limitado para nunca mostrar borda preta
+        val left = -a + ox
+        val right = a + ox
+        val bottom = -d + oy
+        val top = d + oy
+        val jx = clamp(s.jx, 1f - right, -1f - left)
+        val jy = clamp(s.jy, 1f - top, -1f - bottom)
+        ox += jx
+        oy += jy
+        m[0] = a; m[1] = 0f; m[2] = ox
+        m[3] = 0f; m[4] = d; m[5] = oy
+        m[6] = 0f; m[7] = 0f; m[8] = 1f
+    }
+}

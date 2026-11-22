@@ -17,6 +17,8 @@ import com.soundless.app.core.CleanSettings
 import com.soundless.app.core.ExportFormat
 import com.soundless.app.core.Monitor
 import com.soundless.app.core.RenderRequest
+import com.soundless.app.core.Transition
+import com.soundless.app.core.outputSize
 import com.soundless.app.engine.CleanerProcessor
 import com.soundless.app.engine.LiveState
 import com.soundless.app.media.Analyzer
@@ -60,7 +62,9 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
 
     suspend fun run(req: RenderRequest, onPhase: (Phase) -> Unit): ExportOutcome {
         val opts = req.options
-        val needsAnalysis = opts.loudness.lufs != null || opts.silenceCut.enabled
+        val legacyCut = req.keep == null && opts.silenceCut.enabled
+        val musicNeedsSpeech = req.music?.enabled == true && req.subtitles?.words.isNullOrEmpty()
+        val needsAnalysis = opts.loudness.lufs != null || legacyCut || musicNeedsSpeech
         var analysis: Analysis? = null
         if (needsAnalysis) {
             analysis = Analyzer.analyze(context, req.media, req.settings, req.trim) { onPhase(Phase("Analisando", it)) }
@@ -75,7 +79,9 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
         val settings = if (target != null) req.settings.copy(limiter = true) else req.settings
 
         val dur = req.media.durationMs
-        val segments: List<LongRange> = if (opts.silenceCut.enabled && analysis != null) {
+        val segments: List<LongRange> = if (req.keep != null) {
+            req.keep.ifEmpty { listOf(req.trim.startMs..req.trim.end(dur)) }
+        } else if (opts.silenceCut.enabled && analysis != null) {
             analysis.speechSegments(opts.silenceCut, req.trim).ifEmpty { listOf(req.trim.startMs..req.trim.end(dur)) }
         } else {
             listOf(req.trim.startMs..req.trim.end(dur))
@@ -92,7 +98,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 val state = LiveState(settings, live = false).apply { extraGainDb = gainDb }
                 val burn = video && req.burnSubtitles && req.subtitles?.isEmpty == false
                 val label = if (burn) Phase("Processando e queimando legendas", 0f) else render
-                transform(req, segments, state, removeVideo = !video, out, burn) { onPhase(label.copy(progress = it)) }
+                transform(req, segments, state, removeVideo = !video, out, burn, analysis) { onPhase(label.copy(progress = it)) }
                 outputs += publishAndDelete(out, if (video) "video/mp4" else "audio/mp4")
             }
             ExportFormat.Wav -> {
@@ -119,7 +125,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
 
         val parts = mutableListOf<String>()
         if (target != null && analysis != null) parts += String.format(Locale.US, "%.0f LUFS (%+.1f dB)", target, gainDb)
-        if (opts.silenceCut.enabled && segments.size > 1) {
+        if (segments.size > 1) {
             val removed = req.trim.lengthMs(dur) - segments.sumOf { it.last - it.first }
             parts += "${segments.size - 1} cortes, −${fmtSecs(removed)}"
         }
@@ -189,10 +195,19 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
         removeVideo: Boolean,
         out: File,
         burn: Boolean,
+        analysis: Analysis?,
         onProgress: (Float) -> Unit,
     ) = withContext(Dispatchers.Main) {
         val renderer = if (burn) SubtitleRenderer(fonts) else null
         val m = req.media
+        val trimRange = req.trim.startMs..req.trim.end(m.durationMs)
+        // palavras que caíram nos cortes (vícios, repetições) somem da legenda
+        val subs = req.subtitles?.without(com.soundless.app.core.CutPlanner.gaps(trimRange, segments))
+        val edit = req.edit
+        val moves = !removeVideo && (edit.movesVideo && req.motion != null || edit.frame != com.soundless.app.core.Frame.Original)
+        val (outW, outH) = m.outputSize(edit.frame)
+        val withMusic = req.music?.enabled == true
+        var outputStart = 0L
         val items = segments.map { seg ->
             val full = seg.first <= 0 && seg.last >= req.media.durationMs
             val mediaItem = if (full) {
@@ -208,15 +223,45 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                     )
                     .build()
             }
-            val video: List<Effect> = if (renderer != null && req.subtitles != null) {
-                listOf(OverlayEffect(ImmutableList.of(BurnOverlay(renderer, req.subtitles, seg.first, m.displayWidth, m.displayHeight, m.rotation))))
-            } else emptyList()
+            val video = mutableListOf<Effect>()
+            val orientation = com.soundless.app.media.FrameOrientation()
+            if (moves) {
+                val clock = com.soundless.app.media.ClipClock(seg.first)
+                video += com.soundless.app.media.MotionEffect(req.motion, clock, m.displayWidth, m.displayHeight, m.rotation, edit.frame.aspect, orientation)
+                if (edit.transition in setOf(Transition.Flash, Transition.Whip, Transition.Mix)) {
+                    video += com.soundless.app.media.FlashEffect(req.motion, com.soundless.app.media.ClipClock(seg.first))
+                }
+            }
+            if (renderer != null && subs != null) {
+                video += OverlayEffect(
+                    ImmutableList.of(
+                        BurnOverlay(renderer, subs, seg.first, outW, outH, m.rotation, if (moves) orientation else null, outputStart),
+                    ),
+                )
+            }
+            outputStart += seg.last - seg.first
+            val audio = CleanerProcessor.chain(state) + if (withMusic) listOf(com.soundless.app.engine.DuckProcessor.stereo()) else emptyList()
             EditedMediaItem.Builder(mediaItem)
                 .setRemoveVideo(removeVideo)
-                .setEffects(Effects(CleanerProcessor.chain(state), video))
+                .setEffects(Effects(audio, video))
                 .build()
         }
-        val composition = Composition.Builder(EditedMediaItemSequence(items)).build()
+        val sequences = mutableListOf(EditedMediaItemSequence(items))
+        req.music?.takeIf { it.enabled }?.let { music ->
+            val total = segments.sumOf { it.last - it.first }
+            val speech = com.soundless.app.core.DuckEnvelope.speechTimeline(segments, analysis, req.subtitles?.words)
+            val env = com.soundless.app.core.DuckEnvelope.build(music, total, speech)
+            val musicItem = MediaItem.Builder()
+                .setUri(android.net.Uri.parse(music.uri))
+                .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(music.startMs).build())
+                .build()
+            val edited = EditedMediaItem.Builder(musicItem)
+                .setRemoveVideo(true)
+                .setEffects(Effects(com.soundless.app.engine.DuckProcessor.chain(env), emptyList()))
+                .build()
+            sequences += EditedMediaItemSequence(listOf(edited), /* isLooping= */ true)
+        }
+        val composition = Composition.Builder(sequences).build()
 
         coroutineScope {
             var transformer: Transformer? = null

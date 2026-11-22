@@ -82,9 +82,6 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit, extra: @Composable () ->
                         Chip(t.label, defaults.loudness == t, { defaults = defaults.copy(loudness = t); c.prefs.exportDefaults = defaults })
                     }
                 }
-                Toggle("Remover silêncios por padrão", defaults.silenceCut.enabled, {
-                    defaults = defaults.copy(silenceCut = defaults.silenceCut.copy(enabled = it)); c.prefs.exportDefaults = defaults
-                })
             }
 
             Card("Preset ao abrir arquivos novos") {
@@ -191,6 +188,7 @@ object Licenses {
         "whisper.cpp" to "MIT · Georgi Gerganov",
         "Whisper (modelos)" to "MIT · OpenAI",
         "AndroidX Media3" to "Apache-2.0 · Google",
+        "ML Kit Face Detection" to "Termos das APIs do Google · roda no aparelho",
         "Jetpack Compose" to "Apache-2.0 · Google",
         "Phosphor Icons" to "MIT · Helena Zhang, Tobias Fried",
         "IBM Plex" to "SIL OFL 1.1 · IBM",

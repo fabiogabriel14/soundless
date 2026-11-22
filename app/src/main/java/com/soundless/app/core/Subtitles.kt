@@ -42,6 +42,20 @@ data class SubWord(
     val rotation: Float? = null,
     /** Ênfase medida na fala (volume e duração em relação às vizinhas), 0..1. */
     val prominence: Float = 0f,
+    /** Emoji mostrado acima da palavra quando ela é dita. */
+    val emoji: String? = null,
+)
+
+/** Uma frase com tempo (tradução no modo bilíngue). */
+data class SubLine(val text: String, val startMs: Long, val endMs: Long)
+
+/** Título de gancho: texto grande nos primeiros segundos do vídeo. */
+data class HookTitle(
+    val text: String,
+    val styleId: String = "faixa",
+    val durationMs: Long = 3000,
+    /** Centro vertical (0 = topo). */
+    val positionY: Float = 0.2f,
 )
 
 enum class SubAnimation(val label: String, val detail: String, val group: String) {
@@ -125,8 +139,22 @@ data class SubtitleDoc(
     val words: List<SubWord> = emptyList(),
     val style: SubtitleStyle = SubtitleStyle(),
     val language: String = "auto",
+    /** Tradução em inglês por frase (modo bilíngue). */
+    val translation: List<SubLine> = emptyList(),
+    /** Trechos com voz sem palavra reconhecida (provável "é…", "hum…"). */
+    val vocalizations: List<LongRange> = emptyList(),
+    val hook: HookTitle? = null,
 ) {
-    val isEmpty get() = words.isEmpty()
+    val isEmpty get() = words.isEmpty() && hook == null
+
+    /** Frase traduzida para o instante [ms]. */
+    fun translationAt(ms: Long): SubLine? = translation.firstOrNull { ms >= it.startMs - CUE_LEAD_MS && ms < it.endMs + 300 }
+
+    /** Sem as palavras que caem em trechos cortados do vídeo. */
+    fun without(removed: List<LongRange>): SubtitleDoc {
+        if (removed.isEmpty()) return this
+        return copy(words = words.filter { w -> val mid = (w.startMs + w.endMs) / 2; removed.none { mid in it } })
+    }
 
     /**
      * Agrupa as palavras em legendas (cues): respeita palavras por linha, linhas por
@@ -322,8 +350,8 @@ object SubtitlePresets {
 
         // ---- Efeitos
         SubPreset("Marca-texto", "Efeitos", "Faixa amarela passa atrás de cada palavra dita.",
-            SubtitleStyle(fontId = "figtree", sizePct = 5f, uppercase = false, color = 0xFF111111.toInt(), activeColor = yellow,
-                strokePct = 0f, shadow = false, animation = SubAnimation.Highlighter, maxWordsPerLine = 4, positionY = 0.66f)),
+            SubtitleStyle(fontId = "figtree", sizePct = 5f, uppercase = false, color = white, activeColor = yellow,
+                strokePct = 8f, shadow = true, animation = SubAnimation.Highlighter, maxWordsPerLine = 4, positionY = 0.66f)),
         SubPreset("Sublinhado", "Efeitos", "Linha cresce embaixo da palavra falada.",
             SubtitleStyle(fontId = "hanken", sizePct = 5f, uppercase = false, strokePct = 10f, activeColor = 0xFFFF8A3D.toInt(),
                 animation = SubAnimation.Underline, maxWordsPerLine = 4)),
@@ -396,6 +424,114 @@ object SubtitlePresets {
         SubPreset("Pincel", "Temático", "Pincelada à mão, energia de esporte e motivação.",
             SubtitleStyle(fontId = "kaushan", sizePct = 6.4f, uppercase = false, strokePct = 12f, activeColor = 0xFFFF8A3D.toInt(),
                 animation = SubAnimation.Slam, maxWordsPerLine = 3)),
+
+        // ---- Criadores
+        SubPreset("Podcast clássico", "Criadores", "Duas linhas brancas, palavra falada em verde.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 5.2f, color = white, activeColor = 0xFF22C55E.toInt(), strokePct = 12f, animation = SubAnimation.Karaoke, maxWordsPerLine = 4, maxLines = 2)),
+        SubPreset("Entrevista", "Criadores", "Discreta e legível, para conversas longas.",
+            SubtitleStyle(fontId = "inter", sizePct = 4.4f, uppercase = false, color = white, activeColor = 0xFFFDE68A.toInt(), strokePct = 0f, animation = SubAnimation.Karaoke, maxWordsPerLine = 6, maxLines = 2, box = SubBox.Line, boxColor = 0xB3000000.toInt())),
+        SubPreset("Educativo", "Criadores", "Leitura fácil com palavras-chave destacadas.",
+            SubtitleStyle(fontId = "lexend", sizePct = 4.8f, uppercase = false, color = white, activeColor = white, strokePct = 10f, animation = SubAnimation.Fade, maxWordsPerLine = 4, maxLines = 2, emphasis = true, emphasisColor = 0xFF38BDF8.toInt(), emphasisScale = 1.25f)),
+        SubPreset("Storytime", "Criadores", "Uma palavra por vez, grande e no centro.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 7f, color = white, activeColor = yellow, strokePct = 12f, animation = SubAnimation.Pop, maxWordsPerLine = 1, maxLines = 1, positionY = 0.5f)),
+        SubPreset("Duas cores", "Criadores", "Palavras alternam branco e amarelo.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 5.4f, color = white, activeColor = yellow, strokePct = 12f, animation = SubAnimation.Reveal, maxWordsPerLine = 3, maxLines = 2, alternateColors = true)),
+        SubPreset("Reação", "Criadores", "Pop exagerado e cor quente.",
+            SubtitleStyle(fontId = "luckiest", sizePct = 6.2f, color = white, activeColor = 0xFFFF8A3D.toInt(), strokePct = 16f, animation = SubAnimation.Pop, maxWordsPerLine = 2, maxLines = 2)),
+        SubPreset("Fitness", "Criadores", "Condensada forte com verde-limão.",
+            SubtitleStyle(fontId = "teko", sizePct = 7.2f, color = white, activeColor = 0xFFA3E635.toInt(), strokePct = 10f, animation = SubAnimation.Slam, maxWordsPerLine = 3, maxLines = 2)),
+        SubPreset("Receita", "Criadores", "Serifa calorosa para comida e casa.",
+            SubtitleStyle(fontId = "young_serif", sizePct = 5f, uppercase = false, color = white, activeColor = 0xFFFDBA74.toInt(), strokePct = 0f, animation = SubAnimation.Fade, maxWordsPerLine = 4, maxLines = 2, emphasis = true, emphasisColor = 0xFFFDBA74.toInt())),
+        SubPreset("Viagem", "Criadores", "Manuscrita leve, sensação de diário.",
+            SubtitleStyle(fontId = "caveat", sizePct = 6.4f, uppercase = false, color = white, activeColor = 0xFF7DD3FC.toInt(), strokePct = 8f, animation = SubAnimation.Rise, maxWordsPerLine = 4, maxLines = 2)),
+        SubPreset("Finanças", "Criadores", "Números em verde e maiores.",
+            SubtitleStyle(fontId = "kanit_black", sizePct = 5.4f, color = white, activeColor = white, strokePct = 12f, animation = SubAnimation.Reveal, maxWordsPerLine = 3, maxLines = 2, emphasis = true, emphasisColor = 0xFF22C55E.toInt(), emphasisScale = 1.4f)),
+        SubPreset("Tech review", "Criadores", "Grotesca técnica com destaque ciano.",
+            SubtitleStyle(fontId = "space_grotesk", sizePct = 5f, uppercase = false, color = white, activeColor = 0xFF22D3EE.toInt(), strokePct = 0f, animation = SubAnimation.Underline, maxWordsPerLine = 4, maxLines = 2)),
+        SubPreset("Moda", "Criadores", "Minúsculas espaçadas, elegante.",
+            SubtitleStyle(fontId = "syne", sizePct = 4.6f, uppercase = false, lowercase = true, color = white, activeColor = white, strokePct = 0f, animation = SubAnimation.Fade, maxWordsPerLine = 4, maxLines = 2, letterSpacing = 0.06f)),
+        SubPreset("Motivação", "Criadores", "Impacto em caixa-alta, palavra a palavra.",
+            SubtitleStyle(fontId = "anton", sizePct = 7f, color = white, activeColor = 0xFFFDE047.toInt(), strokePct = 12f, animation = SubAnimation.Slam, maxWordsPerLine = 2, maxLines = 1)),
+        SubPreset("Humor", "Criadores", "Quadrinho colorido que quica.",
+            SubtitleStyle(fontId = "bangers", sizePct = 6.8f, color = white, activeColor = 0xFFF472B6.toInt(), strokePct = 16f, animation = SubAnimation.Bounce, maxWordsPerLine = 3, maxLines = 2)),
+        SubPreset("Gamer", "Criadores", "Pixel verde com contorno grosso.",
+            SubtitleStyle(fontId = "silkscreen", sizePct = 4.8f, color = white, activeColor = 0xFF22C55E.toInt(), strokePct = 18f, animation = SubAnimation.Flash, maxWordsPerLine = 3, maxLines = 2)),
+        SubPreset("Beleza", "Criadores", "Serifa delicada e rosa.",
+            SubtitleStyle(fontId = "gloock", sizePct = 5.2f, uppercase = false, color = white, activeColor = 0xFFF9A8D4.toInt(), strokePct = 0f, animation = SubAnimation.Fade, maxWordsPerLine = 4, maxLines = 2)),
+
+        // ---- Caixa
+        SubPreset("Caixa amarela", "Caixa", "Texto preto em caixa amarela na palavra dita.",
+            SubtitleStyle(fontId = "archivo_black", sizePct = 5.2f, color = white, activeColor = white, strokePct = 10f, animation = SubAnimation.Karaoke, maxWordsPerLine = 3, maxLines = 2, box = SubBox.Word, boxColor = 0xFFFFD43B.toInt())),
+        SubPreset("Caixa roxa", "Caixa", "Destaque roxo atrás da palavra falada.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 5.2f, color = white, activeColor = white, strokePct = 8f, animation = SubAnimation.Karaoke, maxWordsPerLine = 3, maxLines = 2, box = SubBox.Word, boxColor = 0xFF7C3AED.toInt())),
+        SubPreset("Caixa verde", "Caixa", "Destaque verde, estilo podcast.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 5.2f, color = white, activeColor = white, strokePct = 8f, animation = SubAnimation.Karaoke, maxWordsPerLine = 3, maxLines = 2, box = SubBox.Word, boxColor = 0xFF16A34A.toInt())),
+        SubPreset("Faixa preta", "Caixa", "Faixa escura atrás da linha, máxima leitura.",
+            SubtitleStyle(fontId = "inter", sizePct = 4.6f, uppercase = false, color = white, activeColor = 0xFFFDE047.toInt(), strokePct = 0f, shadow = false, animation = SubAnimation.Karaoke, maxWordsPerLine = 5, maxLines = 2, box = SubBox.Line, boxColor = 0xD9000000.toInt())),
+        SubPreset("Pílula escura", "Caixa", "Pílula preta translúcida.",
+            SubtitleStyle(fontId = "tiktok_sans", sizePct = 4.8f, uppercase = false, color = white, activeColor = white, strokePct = 0f, shadow = false, animation = SubAnimation.Fade, maxWordsPerLine = 4, maxLines = 1, box = SubBox.Pill, boxColor = 0xCC111111.toInt())),
+        SubPreset("Pílula amarela", "Caixa", "Pílula amarela com texto preto.",
+            SubtitleStyle(fontId = "tiktok_sans", sizePct = 4.8f, uppercase = false, color = 0xFF111111.toInt(), activeColor = 0xFF111111.toInt(), strokePct = 0f, shadow = false, animation = SubAnimation.Reveal, maxWordsPerLine = 4, maxLines = 1, box = SubBox.Pill, boxColor = 0xFFFFD43B.toInt())),
+        SubPreset("Etiqueta", "Caixa", "Caixa branca reta, texto preto.",
+            SubtitleStyle(fontId = "archivo_narrow", sizePct = 5f, color = 0xFF111111.toInt(), activeColor = 0xFFE11D48.toInt(), strokePct = 0f, shadow = false, animation = SubAnimation.Karaoke, maxWordsPerLine = 4, maxLines = 2, box = SubBox.Line, boxColor = 0xFFFFFFFF.toInt())),
+        SubPreset("Cartaz vermelho", "Caixa", "Faixa vermelha, texto branco gritante.",
+            SubtitleStyle(fontId = "bebas", sizePct = 6.4f, color = white, activeColor = white, strokePct = 0f, animation = SubAnimation.Pop, maxWordsPerLine = 3, maxLines = 2, box = SubBox.Line, boxColor = 0xFFDC2626.toInt())),
+
+        // ---- Neon & Tech
+        SubPreset("Neon rosa", "Neon & Tech", "Brilho rosa em fundo escuro.",
+            SubtitleStyle(fontId = "outfit", sizePct = 5.2f, color = 0xFFF9A8D4.toInt(), activeColor = white, strokePct = 0f, shadow = false, animation = SubAnimation.Fade, maxWordsPerLine = 3, maxLines = 2, glow = true)),
+        SubPreset("Neon azul", "Neon & Tech", "Brilho ciano estilo cyberpunk.",
+            SubtitleStyle(fontId = "orbitron", sizePct = 4.8f, color = 0xFF22D3EE.toInt(), activeColor = white, strokePct = 0f, shadow = false, animation = SubAnimation.Glitch, maxWordsPerLine = 3, maxLines = 2, glow = true)),
+        SubPreset("Neon verde", "Neon & Tech", "Verde ácido com brilho.",
+            SubtitleStyle(fontId = "audiowide", sizePct = 4.8f, color = 0xFFA3E635.toInt(), activeColor = white, strokePct = 0f, shadow = false, animation = SubAnimation.Flash, maxWordsPerLine = 3, maxLines = 2, glow = true)),
+        SubPreset("Holograma", "Neon & Tech", "Lilás brilhante que surge em zoom.",
+            SubtitleStyle(fontId = "unbounded", sizePct = 4.6f, color = 0xFFC4B5FD.toInt(), activeColor = white, strokePct = 0f, shadow = false, animation = SubAnimation.Zoom, maxWordsPerLine = 3, maxLines = 2, glow = true)),
+        SubPreset("Código", "Neon & Tech", "Monoespaçada com digitação.",
+            SubtitleStyle(fontId = "plex_mono", sizePct = 4.6f, uppercase = false, color = 0xFF86EFAC.toInt(), activeColor = white, strokePct = 0f, animation = SubAnimation.Typewriter, maxWordsPerLine = 5, maxLines = 2, box = SubBox.Line, boxColor = 0xCC0B0B0B.toInt())),
+        SubPreset("Synthwave", "Neon & Tech", "Retrô futurista rosa e ciano.",
+            SubtitleStyle(fontId = "monoton", sizePct = 5.4f, color = 0xFFF472B6.toInt(), activeColor = 0xFF22D3EE.toInt(), strokePct = 0f, shadow = false, animation = SubAnimation.Pop, maxWordsPerLine = 3, maxLines = 2, glow = true)),
+
+        // ---- Minimal
+        SubPreset("Sussurro", "Minimal", "Minúsculas pequenas, sem contorno.",
+            SubtitleStyle(fontId = "inter_regular", sizePct = 4f, uppercase = false, lowercase = true, color = white, activeColor = white, strokePct = 0f, animation = SubAnimation.Fade, maxWordsPerLine = 5, maxLines = 1)),
+        SubPreset("Itálico fino", "Minimal", "Serifa itálica discreta.",
+            SubtitleStyle(fontId = "instrument_italic", sizePct = 5.4f, uppercase = false, color = white, activeColor = white, strokePct = 0f, animation = SubAnimation.Fade, maxWordsPerLine = 4, maxLines = 2)),
+        SubPreset("Cinza", "Minimal", "Palavras ditas acendem do cinza ao branco.",
+            SubtitleStyle(fontId = "manrope", sizePct = 4.8f, uppercase = false, color = 0xFF9CA3AF.toInt(), activeColor = white, strokePct = 0f, animation = SubAnimation.Karaoke, maxWordsPerLine = 4, maxLines = 2)),
+        SubPreset("Rodapé", "Minimal", "Pequena no rodapé, estilo documentário.",
+            SubtitleStyle(fontId = "hanken", sizePct = 3.8f, uppercase = false, color = white, activeColor = white, strokePct = 0f, animation = SubAnimation.None, maxWordsPerLine = 8, maxLines = 2, positionY = 0.9f)),
+        SubPreset("Centro", "Minimal", "Uma linha no meio da tela.",
+            SubtitleStyle(fontId = "urbanist", sizePct = 5f, uppercase = false, color = white, activeColor = white, strokePct = 0f, animation = SubAnimation.Fade, maxWordsPerLine = 4, maxLines = 1, positionY = 0.5f)),
+        SubPreset("Topo", "Minimal", "Legenda no alto, livre do rosto.",
+            SubtitleStyle(fontId = "figtree", sizePct = 4.6f, uppercase = false, color = white, activeColor = white, strokePct = 8f, animation = SubAnimation.Fade, maxWordsPerLine = 5, maxLines = 2, positionY = 0.14f)),
+
+        // ---- Divertido
+        SubPreset("Chiclete", "Divertido", "Arredondada rosa com contorno roxo.",
+            SubtitleStyle(fontId = "chewy", sizePct = 6f, color = 0xFFF9A8D4.toInt(), activeColor = white, strokePct = 14f, strokeColor = 0xFF6D28D9.toInt(), animation = SubAnimation.Bounce, maxWordsPerLine = 3, maxLines = 2)),
+        SubPreset("Carimbo", "Divertido", "Bowlby com contorno grosso e impacto.",
+            SubtitleStyle(fontId = "bowlby", sizePct = 5.6f, color = white, activeColor = 0xFFF97316.toInt(), strokePct = 18f, animation = SubAnimation.Slam, maxWordsPerLine = 2, maxLines = 2)),
+        SubPreset("Sorvete", "Divertido", "Leve e colorida, alterna cores.",
+            SubtitleStyle(fontId = "fredoka", sizePct = 5.8f, color = white, activeColor = 0xFF5CE1E6.toInt(), strokePct = 12f, animation = SubAnimation.Wave, maxWordsPerLine = 3, maxLines = 2, alternateColors = true)),
+        SubPreset("Tinta", "Divertido", "Letras pingando, para conteúdo ousado.",
+            SubtitleStyle(fontId = "rubik_paint", sizePct = 6f, color = white, activeColor = 0xFFF43F5E.toInt(), strokePct = 0f, animation = SubAnimation.Drop, maxWordsPerLine = 3, maxLines = 2)),
+        SubPreset("Espacial", "Divertido", "Russo One com zoom.",
+            SubtitleStyle(fontId = "russo", sizePct = 5.4f, color = white, activeColor = 0xFF818CF8.toInt(), strokePct = 12f, animation = SubAnimation.Zoom, maxWordsPerLine = 3, maxLines = 2)),
+        SubPreset("Graffiti", "Divertido", "Marcador grosso estilo muro.",
+            SubtitleStyle(fontId = "marker", sizePct = 6.2f, uppercase = false, color = white, activeColor = 0xFFFDE047.toInt(), strokePct = 14f, animation = SubAnimation.Spin, maxWordsPerLine = 3, maxLines = 2)),
+
+        // ---- Temático
+        SubPreset("Natal", "Temático", "Vermelho e verde em fonte festiva.",
+            SubtitleStyle(fontId = "lobster", sizePct = 6.2f, uppercase = false, color = 0xFFDC2626.toInt(), activeColor = 0xFF16A34A.toInt(), strokePct = 12f, strokeColor = white, animation = SubAnimation.Bounce, maxWordsPerLine = 3, maxLines = 2)),
+        SubPreset("Praia", "Temático", "Leve e ensolarada.",
+            SubtitleStyle(fontId = "pacifico", sizePct = 6f, uppercase = false, color = white, activeColor = 0xFFFDE047.toInt(), strokePct = 10f, strokeColor = 0xFF0369A1.toInt(), animation = SubAnimation.Wave, maxWordsPerLine = 3, maxLines = 2)),
+        SubPreset("Japonês", "Temático", "Shojumaru vermelha.",
+            SubtitleStyle(fontId = "shojumaru", sizePct = 5.4f, color = white, activeColor = 0xFFEF4444.toInt(), strokePct = 14f, animation = SubAnimation.Slam, maxWordsPerLine = 2, maxLines = 2)),
+        SubPreset("Medieval", "Temático", "Serifa clássica em dourado.",
+            SubtitleStyle(fontId = "cinzel", sizePct = 5.2f, color = 0xFFFDE68A.toInt(), activeColor = white, strokePct = 12f, strokeColor = 0xFF3F2A12.toInt(), animation = SubAnimation.Fade, maxWordsPerLine = 3, maxLines = 2)),
+        SubPreset("Escola", "Temático", "Giz branco em quadro-negro.",
+            SubtitleStyle(fontId = "gochi", sizePct = 6f, uppercase = false, color = white, activeColor = white, strokePct = 0f, animation = SubAnimation.Typewriter, maxWordsPerLine = 4, maxLines = 2, box = SubBox.Line, boxColor = 0xE6143D2B.toInt())),
+        SubPreset("Cassino", "Temático", "Dourado brilhante com impacto.",
+            SubtitleStyle(fontId = "ultra", sizePct = 5f, color = 0xFFFACC15.toInt(), activeColor = white, strokePct = 12f, strokeColor = 0xFF7C2D12.toInt(), animation = SubAnimation.Pop, maxWordsPerLine = 2, maxLines = 2, glow = true)),
     )
 
     val categories get() = all.map { it.category }.distinct()

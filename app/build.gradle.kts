@@ -21,7 +21,7 @@ android {
         externalNativeBuild {
             cmake {
                 // whisper.cpp é lento demais sem otimização, mesmo em debug
-                arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+                arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release")
             }
         }
     }
@@ -67,7 +67,8 @@ android {
         compose = true
         buildConfig = true
     }
-    packaging { jniLibs { useLegacyPackaging = false } }
+    // extraídas na instalação: o whisper procura a variante de CPU mais rápida na pasta das .so
+    packaging { jniLibs { useLegacyPackaging = true } }
     lint {
         // As APIs @UnstableApi do Media3 são usadas de propósito (AudioProcessor customizado).
         disable += "UnsafeOptInUsageError"
@@ -118,6 +119,8 @@ dependencies {
     implementation("androidx.media3:media3-common:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("com.google.guava:guava:33.3.1-android")
+    // detecção de rosto no aparelho (modelo embutido, sem internet)
+    implementation("com.google.mlkit:face-detection:16.1.7")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

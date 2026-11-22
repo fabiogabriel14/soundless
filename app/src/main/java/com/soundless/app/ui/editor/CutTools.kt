@@ -1,0 +1,326 @@
+package com.soundless.app.ui.editor
+
+import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.util.UnstableApi
+import com.soundless.app.core.CutStyles
+import com.soundless.app.core.DisfluencyKind
+import com.soundless.app.core.Frame
+import com.soundless.app.core.Transition
+import com.soundless.app.core.VideoEdit
+import com.soundless.app.export.ExportRunner
+import com.soundless.app.ui.components.Chip
+import com.soundless.app.ui.components.Overline
+import com.soundless.app.ui.components.ParamFader
+import com.soundless.app.ui.components.PrimaryButton
+import com.soundless.app.ui.components.Toggle
+import com.soundless.app.ui.components.ToolBar
+import com.soundless.app.ui.components.ToolItem
+import com.soundless.app.ui.icons.Ph
+import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.Type
+import java.util.Locale
+
+private enum class CutTool(val label: String, val icon: ImageVector, val videoOnly: Boolean = false) {
+    Styles("Estilos", Ph.MagicWand),
+    Pauses("Pausas", Ph.Scissors),
+    Fillers("Vícios", Ph.Waveform),
+    Effects("Efeitos", Ph.Sparkle, videoOnly = true),
+    Frame("Formato", Ph.FrameCorners, videoOnly = true),
+}
+
+/**
+ * Aba Cortes: tira pausas, vícios ("é…", "tipo", "né") e repetições, esconde cada corte
+ * com um efeito (zoom alternado, impacto, flash, tremida, chicote) e reenquadra o vídeo
+ * seguindo o rosto. Tudo aparece na prévia na hora.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun CutTools(
+    vm: EditorViewModel,
+    u: EditorUi,
+    onSeek: (Long) -> Unit,
+    onNeedSubtitles: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val media = u.media ?: return
+    val e = u.edit
+    val tools = CutTool.entries.filter { media.hasVideo || !it.videoOnly }
+    var tool by rememberSaveable { mutableStateOf(CutTool.Styles) }
+    if (tool !in tools) tool = CutTool.Styles
+    Column(modifier) {
+        ToolBar(
+            tools.map {
+                ToolItem(
+                    it.label, it.icon,
+                    badge = when (it) {
+                        CutTool.Pauses -> e.pauses
+                        CutTool.Fillers -> e.fillers || e.repeats || e.sounds
+                        CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom
+                        CutTool.Frame -> e.frame != Frame.Original
+                        else -> false
+                    },
+                )
+            },
+            tools.indexOf(tool), onSelect = { tool = tools[it] },
+        )
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Summary(u)
+            when (tool) {
+                CutTool.Styles -> StylesTool(vm, e, media.hasVideo)
+                CutTool.Pauses -> PausesTool(vm, u)
+                CutTool.Fillers -> FillersTool(vm, u, onSeek, onNeedSubtitles)
+                CutTool.Effects -> EffectsTool(vm, u)
+                CutTool.Frame -> FrameTool(vm, u)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun Summary(u: EditorUi) {
+    val media = u.media ?: return
+    val c = u.cuts
+    val total = u.trim.lengthMs(media.durationMs)
+    val n = (c.keep?.size ?: 1) - 1
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+            .border(1.dp, Palette.Line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Overline("Vídeo final")
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(fmtTime(if (c.keep != null) c.finalMs else total), style = Type.Title.copy(fontFamily = Type.Value.fontFamily, color = Palette.Signal))
+                if (c.removedMs > 0) Text("  −${ExportRunner.fmtSecs(c.removedMs)}", style = Type.Small, modifier = Modifier.padding(bottom = 2.dp))
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Overline("Cortes")
+            Text(if (n > 0) "$n" else "—", style = Type.Title.copy(fontFamily = Type.Value.fontFamily))
+        }
+    }
+    when {
+        c.waitingAnalysis -> Status(Ph.Hourglass, (u.analysis as? AnalysisState.Running)?.let { "Ouvindo o áudio para achar as pausas… ${(it.progress * 100).toInt()}%" } ?: "Ouvindo o áudio para achar as pausas…")
+        c.face is FaceState.Running -> Status(Ph.UserFocus, "Encontrando o rosto… ${(c.face.progress * 100).toInt()}%")
+        c.face is FaceState.Ready && !c.face.found && u.edit.followFace && u.edit.movesVideo -> Status(Ph.Info, "Nenhum rosto encontrado: o enquadramento fica no centro.")
+    }
+}
+
+@Composable
+private fun Status(icon: ImageVector, text: String) {
+    Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = Type.Small.copy(color = Palette.Text))
+    }
+}
+
+// ---------------------------------------------------------------- estilos prontos
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun StylesTool(vm: EditorViewModel, e: VideoEdit, video: Boolean) {
+    Text(
+        if (video) "Um toque aplica cortes e efeitos juntos. Ajuste o resto nas outras abas."
+        else "Um toque aplica os cortes. Ajuste o resto nas outras abas.",
+        style = Type.Small, modifier = Modifier.padding(bottom = 8.dp),
+    )
+    CutStyles.all.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { st ->
+                val on = st.apply(e) == e
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) Palette.SignalDeep else Palette.Panel)
+                        .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
+                        .clickable { vm.applyCutStyle(st) }.padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(st.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f))
+                        if (on) Icon(Ph.Check, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
+                    }
+                    Text(st.note, style = Type.Small, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Chip("Sem cortes nem efeitos", false, { vm.updateEdit { VideoEdit(followFace = it.followFace, frame = it.frame) } }, icon = Ph.ArrowCounterClockwise)
+}
+
+// ---------------------------------------------------------------- pausas
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun PausesTool(vm: EditorViewModel, u: EditorUi) {
+    val e = u.edit
+    Toggle("Cortar pausas", e.pauses, { on -> vm.updateEdit { it.copy(pauses = on) } },
+        hint = "Tira os silêncios entre as falas (jump cut). A IA ouve o áudio já limpo.")
+    ParamFader("Pausa mínima para cortar", e.minPauseMs.toFloat(), 200f..2000f, 450f, { "${it.toInt()} ms" },
+        { v -> vm.updateEdit { it.copy(minPauseMs = v.toInt()) } }, step = 10f, enabled = e.pauses,
+        hint = "Menor = ritmo mais acelerado.")
+    ParamFader("Respiro antes e depois", e.breathMs.toFloat(), 0f..400f, 110f, { "${it.toInt()} ms" },
+        { v -> vm.updateEdit { it.copy(breathMs = v.toInt()) } }, step = 10f, enabled = e.pauses,
+        hint = "Quanto de silêncio fica em volta de cada fala. Pouco demais corta sílabas.")
+    ParamFader("Sensibilidade", e.thresholdDb, -60f..-25f, -45f, { String.format(Locale.US, "%.0f dB", it) },
+        { v -> vm.updateEdit { it.copy(thresholdDb = v) } }, step = 1f, enabled = e.pauses,
+        hint = "Abaixo deste volume é pausa. Suba se sobra ruído entre as falas.")
+    val stale = (u.analysis as? AnalysisState.Ready)?.stale == true
+    if (e.pauses && stale) {
+        Spacer(Modifier.height(6.dp))
+        Chip("Reanalisar com os ajustes de áudio atuais", false, { vm.analyze() }, icon = Ph.ArrowsClockwise)
+    }
+}
+
+// ---------------------------------------------------------------- vícios
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit, onNeedSubtitles: () -> Unit) {
+    val e = u.edit
+    Toggle("Cortar vícios de linguagem", e.fillers, { on -> vm.updateEdit { it.copy(fillers = on) } },
+        hint = "“é…”, “hum”, “ahn” e “tipo,” / “né?” quando estão soltos na frase.")
+    Toggle("Cortar repetições", e.repeats, { on -> vm.updateEdit { it.copy(repeats = on) } },
+        hint = "“eu eu”, “que que”, “a gente a gente”: fica só a última.")
+    Toggle("Cortar sons sem palavra", e.sounds, { on -> vm.updateEdit { it.copy(sounds = on) } },
+        hint = "Gaguejos e “ééé” que o reconhecimento ouviu mas não escreveu.")
+    if (u.cuts.needsTranscript) {
+        Column(
+            Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                .border(1.dp, Palette.Line, RoundedCornerShape(12.dp)).padding(14.dp),
+        ) {
+            Text("Precisa das legendas", style = Type.Label)
+            Text("Os vícios são encontrados a partir da transcrição com o tempo de cada palavra.", style = Type.Small, modifier = Modifier.padding(vertical = 6.dp))
+            PrimaryButton(Ph.Subtitles, "Gerar legendas", onClick = onNeedSubtitles)
+        }
+        return
+    }
+    val found = u.cuts.found
+    if (found.isEmpty()) {
+        Text("Nada encontrado ainda.", style = Type.Small, modifier = Modifier.padding(top = 8.dp))
+        return
+    }
+    val counts = DisfluencyKind.entries.associateWith { k -> found.count { it.kind == k } }
+    Overline("Encontrados", Modifier.padding(top = 10.dp))
+    Text(
+        DisfluencyKind.entries.filter { (counts[it] ?: 0) > 0 }.joinToString(" · ") { "${counts[it]} ${it.label.lowercase()}${if ((counts[it] ?: 0) > 1) "s" else ""}" } +
+            ". Toque para ouvir; o botão escolhe manter ou cortar.",
+        style = Type.Small, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+    )
+    found.take(200).forEach { d ->
+        val active = d.id !in e.keep && when (d.kind) {
+            DisfluencyKind.Filler -> e.fillers
+            DisfluencyKind.Repeat -> e.repeats
+            DisfluencyKind.Sound -> e.sounds
+        }
+        val enabledKind = when (d.kind) { DisfluencyKind.Filler -> e.fillers; DisfluencyKind.Repeat -> e.repeats; DisfluencyKind.Sound -> e.sounds }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
+                .background(Palette.Panel).clickable { onSeek((d.cut.first - 900).coerceAtLeast(0)) }
+                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (active) Palette.Danger else Palette.TextFaint))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("“${d.text}”", style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${d.kind.label} · ${fmtTime(d.cut.first, tenths = true)}", style = Type.Small)
+            }
+            if (enabledKind) {
+                Chip(if (active) "Cortando" else "Mantendo", active, { vm.toggleKeep(d.id) })
+            }
+        }
+    }
+    if (found.size > 200) Text("+${found.size - 200} itens", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+}
+
+// ---------------------------------------------------------------- efeitos de corte
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
+    val e = u.edit
+    Text("Efeito em cada corte. Funciona melhor junto com o corte de pausas.", style = Type.Small, modifier = Modifier.padding(bottom = 8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Transition.entries.forEach { t -> Chip(t.label, e.transition == t, { vm.updateEdit { it.copy(transition = t) } }) }
+    }
+    Text(e.transition.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+    ParamFader("Intensidade", e.intensity, 0f..1f, 0.5f, { "${(it * 100).toInt()}%" },
+        { v -> vm.updateEdit { it.copy(intensity = v) } }, step = 0.01f,
+        enabled = e.transition != Transition.None || e.slowZoom || e.emphasisZoom)
+    Toggle("Zoom nas palavras de ênfase", e.emphasisZoom, { on -> vm.updateEdit { it.copy(emphasisZoom = on) } },
+        hint = "Aproxima rápido quando você enfatiza uma palavra (usa as legendas).")
+    Toggle("Aproximação lenta", e.slowZoom, { on -> vm.updateEdit { it.copy(slowZoom = on) } },
+        hint = "A câmera chega mais perto devagar durante a fala, e volta a cada corte.")
+    Toggle("Mirar no rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
+        hint = "Os zooms vão na direção do rosto em vez do centro.")
+}
+
+// ---------------------------------------------------------------- formato
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun FrameTool(vm: EditorViewModel, u: EditorUi) {
+    val e = u.edit
+    Text("Muda o formato do vídeo final. O corte acompanha o rosto.", style = Type.Small, modifier = Modifier.padding(bottom = 8.dp))
+    Frame.entries.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { f ->
+                val on = e.frame == f
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Palette.SignalDeep else Palette.Panel)
+                        .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
+                        .clickable { vm.updateEdit { it.copy(frame = f) } }.padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val a = f.aspect ?: u.media?.let { m -> if (m.displayHeight > 0) m.displayWidth.toFloat() / m.displayHeight else 1f } ?: 1f
+                    val h = 34f
+                    val w = (h * a).coerceIn(14f, 60f)
+                    Box(Modifier.size(w.dp, (w / a).coerceAtMost(40f).dp).clip(RoundedCornerShape(4.dp)).border(2.dp, if (on) Palette.Signal else Palette.TextDim, RoundedCornerShape(4.dp)))
+                    Spacer(Modifier.height(8.dp))
+                    Text(f.label, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text))
+                    Text(f.detail, style = Type.Small, maxLines = 1)
+                }
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Toggle("Seguir o rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
+        hint = "Detecta o rosto no aparelho e mantém a pessoa no quadro.")
+}

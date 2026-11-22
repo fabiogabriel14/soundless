@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import com.soundless.app.core.CleanSettings
 import com.soundless.app.core.MediaInfo
 import com.soundless.app.core.Monitor
+import com.soundless.app.core.SubLine
 import com.soundless.app.core.SubWord
 import com.soundless.app.core.TrimRange
 import com.soundless.app.engine.LiveState
@@ -31,13 +32,53 @@ object Whisper {
         fun onProgress(percent: Int)
     }
 
-    /** [alignmentHeads] = preset de alinhamento DTW do whisper.cpp (0 = desligado). */
-    @JvmStatic external fun nativeInit(modelPath: String, alignmentHeads: Int): Long
+    /**
+     * [alignmentHeads] = preset de alinhamento DTW do whisper.cpp (0 = desligado).
+     * [libDir] = pasta das .so: dali é carregada a variante de CPU mais rápida do aparelho.
+     */
+    @JvmStatic external fun nativeInit(modelPath: String, alignmentHeads: Int, libDir: String): Long
+    @JvmStatic external fun nativeSystemInfo(libDir: String): String
     @JvmStatic external fun nativeFree(ctx: Long)
     @JvmStatic external fun nativeAbort(ctx: Long)
     @JvmStatic external fun nativeTranscribe(
-        ctx: Long, pcm16k: FloatArray, language: String, threads: Int, prompt: String?, listener: ProgressListener?,
+        ctx: Long, pcm16k: FloatArray, language: String, threads: Int, prompt: String?,
+        translate: Boolean, words: Boolean, beam: Int, listener: ProgressListener?,
     ): ByteArray?
+
+    /** Resumo legível da aceleração em uso (ex.: "ARMv8.2 · dotprod · fp16 · 4 núcleos rápidos"). */
+    fun acceleration(context: Context): String = runCatching {
+        val info = nativeSystemInfo(context.applicationInfo.nativeLibraryDir)
+        val feats = mutableListOf<String>()
+        fun has(k: String) = Regex("\\b$k = 1\\b").containsMatchIn(info)
+        if (has("SME")) feats += "SME"
+        if (has("SVE2") || has("SVE")) feats += "SVE"
+        if (has("MATMUL_INT8")) feats += "i8mm"
+        if (has("DOTPROD")) feats += "dotprod"
+        if (has("FP16_VA")) feats += "fp16"
+        if (has("NEON")) feats += "NEON"
+        val cores = Cpu.fastCores()
+        (if (feats.isEmpty()) "CPU" else feats.joinToString(" · ")) + " · $cores núcleos rápidos"
+    }.getOrDefault("CPU")
+}
+
+/** Informações do processador para escolher quantas threads usar. */
+object Cpu {
+    /**
+     * Núcleos "rápidos" (performance/prime): os que chegam a pelo menos 75% da maior
+     * frequência do aparelho. Usar os núcleos econômicos junto costuma deixar o
+     * reconhecimento MAIS lento (as threads rápidas ficam esperando as lentas).
+     */
+    fun fastCores(): Int {
+        val n = Runtime.getRuntime().availableProcessors()
+        val freqs = (0 until n).mapNotNull { i ->
+            runCatching { File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq").readText().trim().toLong() }.getOrNull()
+        }
+        if (freqs.size < 2) return if (n >= 8) 4 else n.coerceIn(1, 4)
+        val max = freqs.max()
+        return freqs.count { it >= max * 0.75 }.coerceAtLeast(2)
+    }
+
+    fun whisperThreads(): Int = fastCores().coerceIn(2, 6)
 }
 
 /** Modelos de reconhecimento disponíveis (baixados sob demanda, uma única vez). */
@@ -51,9 +92,18 @@ enum class WhisperModel(
 ) {
     Base("ggml-base-q5_1.bin", "Rápido", "Bom para fala clara · 57 MB", 57, 6),
     Small("ggml-small-q5_1.bin", "Preciso", "Melhor em sotaques e ruído · 181 MB", 181, 8),
+    /** whisper large-v3-turbo: o mais preciso; mais lento em aparelhos simples. */
+    Turbo("ggml-large-v3-turbo-q5_0.bin", "Máximo", "O mais preciso, ideal para gírias e fala rápida · 547 MB", 547, 14),
     ;
 
     val url get() = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$file"
+}
+
+/** O que fazer com a língua das legendas. Whisper só traduz para o inglês. */
+enum class Translation(val label: String, val detail: String) {
+    None("Original", "Legenda na língua falada"),
+    English("Inglês", "Legenda traduzida para o inglês"),
+    Bilingual("Bilíngue", "Original + tradução em inglês embaixo"),
 }
 
 val Languages = listOf(
@@ -118,12 +168,23 @@ class ModelManager(private val context: Context) {
 }
 
 /**
- * Transcreve o áudio JÁ LIMPO (o reconhecimento erra muito menos sem ruído),
- * com tempo por palavra. Áudios longos são processados em blocos de 10 min.
+ * Transcreve o áudio JÁ LIMPO (o reconhecimento erra muito menos sem ruído), com tempo por palavra.
+ *
+ * Em vez de jogar o áudio inteiro no Whisper, detectamos onde há voz e montamos blocos de até
+ * ~28 s cortados nas pausas. Isso: (1) pula silêncios (mais rápido), (2) evita as "alucinações"
+ * típicas do Whisper em trechos sem fala e (3) não deixa o tempo das palavras escorregar em
+ * vídeos longos. Cada bloco recebe as últimas palavras do anterior como contexto.
  */
 @UnstableApi
 class Transcriber(private val context: Context) {
-    data class Result(val words: List<SubWord>, val language: String)
+    data class Result(
+        val words: List<SubWord>,
+        val language: String,
+        /** Tradução em inglês por frase (modo bilíngue). */
+        val translation: List<SubLine> = emptyList(),
+        /** Trechos com voz mas sem palavra reconhecida (é…, hum…, risos). */
+        val vocalizations: List<LongRange> = emptyList(),
+    )
 
     @Volatile private var ctx = 0L
 
@@ -134,6 +195,7 @@ class Transcriber(private val context: Context) {
         model: WhisperModel,
         modelFile: File,
         language: String,
+        translation: Translation = Translation.None,
         onPhase: (String, Float) -> Unit,
     ): Result = withContext(Dispatchers.Default) {
         // 1) áudio limpo em mono 16 kHz
@@ -148,33 +210,51 @@ class Transcriber(private val context: Context) {
         }
         val audio = pcm.toArray()
         currentCoroutineContext().ensureActive()
+        val aligner = SpeechAligner(audio, trim.startMs)
+        val chunks = aligner.chunks(maxMs = 28_000)
+        if (chunks.isEmpty()) return@withContext Result(emptyList(), language)
 
         // 2) reconhecimento
         onPhase("Carregando modelo", 0f)
-        val handle = Whisper.nativeInit(modelFile.absolutePath, model.alignmentHeads)
-        if (handle == 0L) error("Modelo corrompido. Apague e baixe de novo nas configurações.")
+        val handle = Whisper.nativeInit(modelFile.absolutePath, model.alignmentHeads, context.applicationInfo.nativeLibraryDir)
+        if (handle == 0L) error("Não consegui carregar o modelo. Apague e baixe de novo nas configurações.")
         ctx = handle
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8).let { if (it >= 8) 6 else it.coerceAtMost(4) }
-        val words = mutableListOf<SubWord>()
+        val threads = Cpu.whisperThreads()
+        val beam = if (model == WhisperModel.Turbo) 3 else 5
         var lang = language
+        val words = mutableListOf<SubWord>()
+        val lines = mutableListOf<SubLine>()
         try {
-            val chunk = 16_000 * 600
-            var off = 0
-            while (off < audio.size) {
-                if (!isActive) break
-                val end = minOf(audio.size, off + chunk)
-                val part = audio.copyOfRange(off, end)
-                val offMs = off / 16L + trim.startMs
-                val chunkIdx = off / chunk
-                val chunks = (audio.size + chunk - 1) / chunk
-                val prompt = words.takeLast(20).joinToString(" ") { it.text }.ifBlank { null }
-                val bytes = Whisper.nativeTranscribe(handle, part, lang, threads, prompt) { p ->
-                    onPhase("Transcrevendo", (chunkIdx + p / 100f) / chunks)
-                } ?: if (!isActive) break else error("O reconhecimento falhou.")
-                val parsed = parse(String(bytes, Charsets.UTF_8), offMs)
-                if (lang == "auto") lang = parsed.second
-                words += parsed.first
-                off = end
+            val passes = if (translation == Translation.Bilingual) 2 else 1
+            val total = chunks.sumOf { (it.last - it.first).toDouble() }.coerceAtLeast(1.0)
+            for (pass in 0 until passes) {
+                val translateThis = translation == Translation.English || pass == 1
+                val wordLevel = pass == 0
+                val label = if (pass == 1) "Traduzindo" else if (translateThis) "Transcrevendo e traduzindo" else "Transcrevendo"
+                var done = 0.0
+                var prevText = ""
+                for (r in chunks) {
+                    if (!isActive) break
+                    val a = ((r.first - trim.startMs) * 16).toInt().coerceIn(0, audio.size)
+                    val b = ((r.last - trim.startMs) * 16).toInt().coerceIn(a, audio.size)
+                    if (b - a < 16 * 200) { done += r.last - r.first; continue }
+                    val part = audio.copyOfRange(a, b)
+                    val prompt = Prompts.build(lang, prevText, verbatim = !translateThis)
+                    val span = (r.last - r.first).toDouble()
+                    val bytes = Whisper.nativeTranscribe(handle, part, lang, threads, prompt, translateThis, wordLevel, beam) { p ->
+                        onPhase(label, (((done + span * p / 100.0) / total) / passes + pass.toDouble() / passes).toFloat())
+                    } ?: if (!isActive) break else error("O reconhecimento falhou.")
+                    done += span
+                    val parsed = parse(String(bytes, Charsets.UTF_8), r.first)
+                    if (lang == "auto" && parsed.second != "auto") lang = parsed.second
+                    if (wordLevel) {
+                        words += parsed.first
+                        prevText = words.takeLast(24).joinToString(" ") { it.text }
+                    } else {
+                        parsed.first.forEach { lines += SubLine(it.text.trim(), it.startMs, it.endMs) }
+                        prevText = lines.takeLast(2).joinToString(" ") { it.text }
+                    }
+                }
             }
         } finally {
             ctx = 0L
@@ -182,7 +262,9 @@ class Transcriber(private val context: Context) {
         }
         currentCoroutineContext().ensureActive()
         onPhase("Sincronizando com a fala", 1f)
-        Result(SpeechAligner(audio, trim.startMs).refine(tidy(words)), lang)
+        val cleaned = Hallucinations.clean(tidy(words), aligner)
+        val refined = aligner.refine(cleaned)
+        Result(refined, lang, Hallucinations.cleanLines(lines), aligner.unworded(refined))
     }
 
     fun abort() {
@@ -228,6 +310,100 @@ class Transcriber(private val context: Context) {
 }
 
 /**
+ * Prompt inicial do Whisper. Um exemplo com "é…", "tipo", "né" faz o modelo transcrever a fala
+ * como ela é (com os vícios), em vez de "limpar" o texto: é isso que permite cortá-los depois.
+ */
+object Prompts {
+    private val verbatim = mapOf(
+        "pt" to "Então, é... tipo, eu acho que, hum, a gente vai começar, né? Ahn, beleza.",
+        "en" to "So, um, like, I think, uh, we're gonna start, you know? Hmm, okay.",
+        "es" to "Entonces, eh... o sea, yo creo que, este, vamos a empezar, ¿no? Bueno.",
+    )
+
+    fun build(lang: String, context: String, verbatim: Boolean): String? {
+        val style = if (verbatim) this.verbatim[lang] ?: this.verbatim["pt"].takeIf { lang == "auto" } else null
+        val parts = listOfNotNull(style, context.takeIf { it.isNotBlank() })
+        return parts.joinToString(" ").takeLast(600).ifBlank { null }
+    }
+}
+
+/** Limpa os erros típicos do Whisper: texto inventado no silêncio e frases repetidas em loop. */
+object Hallucinations {
+    private val phrases = listOf(
+        "legendas pela comunidade amara.org", "legendas pela comunidade amara org", "legendado por",
+        "obrigado por assistir", "obrigada por assistir", "inscreva-se no canal", "se inscreva no canal",
+        "não esqueça de se inscrever", "ative o sininho", "thanks for watching", "thank you for watching",
+        "subtitles by", "please subscribe", "transcrição e legendas", "tradução e legendas",
+    ).map { norm(it) }
+
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() || it == ' ' }.trim()
+
+    fun clean(words: List<SubWord>, aligner: SpeechAligner): List<SubWord> {
+        if (words.isEmpty()) return words
+        var out = words.filter { w ->
+            // palavra sem nenhuma voz embaixo e com baixa confiança: inventada
+            !(aligner.speechCoverage(w.startMs, w.endMs) == 0f && w.confidence < 0.5f)
+        }
+        out = dropPhrases(out, aligner)
+        out = collapseLoops(out)
+        return out
+    }
+
+    fun cleanLines(lines: List<SubLine>): List<SubLine> {
+        val out = mutableListOf<SubLine>()
+        for (l in lines) {
+            val n = norm(l.text)
+            if (n.isEmpty() || phrases.any { n.contains(it) }) continue
+            if (out.lastOrNull()?.let { norm(it.text) == n } == true) continue
+            out += l
+        }
+        return out
+    }
+
+    private fun dropPhrases(words: List<SubWord>, aligner: SpeechAligner): List<SubWord> {
+        val keep = BooleanArray(words.size) { true }
+        for (ph in phrases) {
+            val n = ph.split(' ').size
+            var i = 0
+            while (i + n <= words.size) {
+                val text = norm(words.subList(i, i + n).joinToString(" ") { it.text })
+                if (text == ph) {
+                    val cov = aligner.speechCoverage(words[i].startMs, words[i + n - 1].endMs)
+                    val conf = words.subList(i, i + n).map { it.confidence }.average()
+                    if (cov < 0.5f || conf < 0.6) for (k in i until i + n) keep[k] = false
+                    i += n
+                } else i++
+            }
+        }
+        return words.filterIndexed { i, _ -> keep[i] }
+    }
+
+    /**
+     * Remove repetições em loop ("e aí e aí e aí e aí…"): sequência de k palavras repetida
+     * 3+ vezes seguidas (5+ vezes para uma palavra só, já que "não não não" existe).
+     */
+    private fun collapseLoops(words: List<SubWord>): List<SubWord> {
+        val out = words.toMutableList()
+        var k = 6
+        while (k >= 1) {
+            var i = 0
+            val minReps = if (k == 1) 5 else 3
+            while (i + k * minReps <= out.size) {
+                val unit = (0 until k).map { norm(out[i + it].text) }
+                var reps = 1
+                while (i + (reps + 1) * k <= out.size && (0 until k).all { norm(out[i + reps * k + it].text) == unit[it] }) reps++
+                if (reps >= minReps && unit.any { it.isNotEmpty() }) {
+                    repeat((reps - 1) * k) { out.removeAt(i + k) }
+                }
+                i++
+            }
+            k--
+        }
+        return out
+    }
+}
+
+/**
  * Ajusta o tempo de cada palavra à energia real da voz no áudio limpo:
  * - se a palavra "começa" no silêncio, empurra o início até a voz começar;
  * - se a voz começa um pouco antes, puxa o início para trás (sem invadir a palavra anterior);
@@ -265,6 +441,84 @@ class SpeechAligner(audio16k: FloatArray, private val offsetMs: Long) {
     }
 
     private fun frame(ms: Long) = ((ms - offsetMs) / 10).toInt()
+
+    /** Fração (0..1) do intervalo que tem voz. */
+    fun speechCoverage(startMs: Long, endMs: Long): Float {
+        val a = frame(startMs).coerceIn(0, speech.size)
+        val b = frame(endMs).coerceIn(a, speech.size)
+        if (b <= a) return if (isSpeech(a)) 1f else 0f
+        var n = 0
+        for (f in a until b) if (speech[f]) n++
+        return n.toFloat() / (b - a)
+    }
+
+    /**
+     * Blocos para o reconhecimento: trechos com voz (com 250 ms de folga), unidos enquanto
+     * couberem em [maxMs]; um trecho de fala maior que isso é dividido no ponto mais baixo.
+     */
+    fun chunks(maxMs: Long): List<LongRange> {
+        if (speech.isEmpty()) return emptyList()
+        val pad = 25
+        val maxF = (maxMs / 10).toInt()
+        // regiões de voz (ignorando "estalos" menores que 120 ms)
+        val regions = mutableListOf<IntRange>()
+        var f = 0
+        while (f < speech.size) {
+            if (speech[f]) {
+                var g = f
+                while (g < speech.size && speech[g]) g++
+                if (g - f >= 12) regions += (f - pad).coerceAtLeast(0) until (g + pad).coerceAtMost(speech.size)
+                f = g
+            } else f++
+        }
+        if (regions.isEmpty()) return emptyList()
+        // divide regiões longas demais no ponto mais silencioso perto do limite
+        val split = mutableListOf<IntRange>()
+        for (r in regions) {
+            var s = r.first
+            while (r.last + 1 - s > maxF) {
+                val from = s + maxF * 2 / 3
+                val to = s + maxF
+                var cut = to
+                var low = Float.MAX_VALUE
+                for (k in from until to) if (db[k] < low) { low = db[k]; cut = k }
+                split += s until cut
+                s = cut
+            }
+            split += s..r.last
+        }
+        // junta regiões vizinhas enquanto couberem num bloco
+        val out = mutableListOf<IntRange>()
+        var cur = split.first()
+        for (r in split.drop(1)) {
+            if (r.last - cur.first <= maxF && r.first - cur.last < 300) cur = cur.first..maxOf(cur.last, r.last)
+            else { out += cur; cur = r }
+        }
+        out += cur
+        return out.map { ms(it.first)..ms(it.last + 1) }
+    }
+
+    /** Trechos com voz de 250 ms+ onde nenhuma palavra foi reconhecida (provável "é…", "hum…"). */
+    fun unworded(words: List<SubWord>): List<LongRange> {
+        if (speech.isEmpty()) return emptyList()
+        val covered = BooleanArray(speech.size)
+        for (w in words) {
+            val a = (frame(w.startMs) - 6).coerceIn(0, speech.size)
+            val b = (frame(w.endMs) + 6).coerceIn(a, speech.size)
+            for (k in a until b) covered[k] = true
+        }
+        val out = mutableListOf<LongRange>()
+        var f = 0
+        while (f < speech.size) {
+            if (speech[f] && !covered[f]) {
+                var g = f
+                while (g < speech.size && speech[g] && !covered[g]) g++
+                if (g - f >= 25 && g - f <= 300) out += ms(f)..ms(g)
+                f = g
+            } else f++
+        }
+        return out
+    }
     private fun ms(frame: Int) = offsetMs + frame * 10L
     private fun isSpeech(f: Int) = f in speech.indices && speech[f]
 

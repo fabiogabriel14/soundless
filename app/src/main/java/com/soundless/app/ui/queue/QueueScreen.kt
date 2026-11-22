@@ -64,7 +64,7 @@ fun QueueScreen(jobs: List<ExportJob>, queue: ExportQueue, onBack: () -> Unit) {
                 Icon(Ph.Stack, null, tint = Palette.TextFaint, modifier = Modifier.size(32.dp))
                 Spacer(Modifier.height(12.dp))
                 Text("Nenhuma exportação ainda", style = Type.Label)
-                Text("Exportações e lotes aparecem aqui e continuam mesmo com o app fechado.", style = Type.Small, modifier = Modifier.padding(top = 4.dp))
+                Text("Exportações aparecem aqui e continuam mesmo com o app fechado.", style = Type.Small, modifier = Modifier.padding(top = 4.dp))
             }
             return
         }
@@ -101,7 +101,7 @@ private fun JobCard(job: ExportJob, queue: ExportQueue) {
                 Text(job.title, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(r.options.format.label, r.presetName, r.options.loudness.lufs?.let { "${it.toInt()} LUFS" },
-                        if (r.options.silenceCut.enabled) "sem silêncios" else null).joinToString(" · "),
+                        r.keep?.takeIf { it.size > 1 }?.let { "${it.size - 1} cortes" }).joinToString(" · "),
                     style = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

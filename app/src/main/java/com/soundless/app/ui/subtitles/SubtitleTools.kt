@@ -88,6 +88,8 @@ class SubtitleHost(
 private enum class SubTool(val label: String, val icon: ImageVector) {
     Dynamic("Dinâmico", Ph.Lightning),
     Templates("Modelos", Ph.Stack),
+    Hook("Título", Ph.TextT),
+    Emoji("Emojis", Ph.Smiley),
     Text("Texto", Ph.PencilSimple),
     Font("Fonte", Ph.TextAa),
     Color("Cor", Ph.Palette),
@@ -115,7 +117,7 @@ fun SubtitleTools(
     val u by vm.ui.collectAsState()
     val doc = u.doc
     Column(modifier) {
-        if (doc == null || doc.isEmpty) {
+        if (doc == null || doc.words.isEmpty()) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (val ph = u.phase) {
                     is SubPhase.Working -> WorkingCard(ph, vm::cancel)
@@ -143,6 +145,8 @@ fun SubtitleTools(
             when (tool) {
                 SubTool.Dynamic -> DynamicTool(vm, doc, u.dynamicTheme, u.energy, u.dynamicApplied)
                 SubTool.Templates -> TemplatesTool(vm, doc)
+                SubTool.Hook -> HookTool(vm, doc)
+                SubTool.Emoji -> EmojiTool(vm, doc, selected, u.autoEmoji, host)
                 SubTool.Text -> TextTool(vm, doc, selected, positionMs, host)
                 SubTool.Font -> FontTool(vm, doc, selected, host)
                 SubTool.Color -> ColorTool(vm, doc, selected)
@@ -243,7 +247,9 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
             style = Type.Small, modifier = Modifier.padding(top = 6.dp),
         )
     }
-    Overline("Temas", Modifier.padding(top = 10.dp, bottom = 4.dp))
+    val emojiOn by vm.ui.collectAsState()
+    Toggle("Emojis automáticos", emojiOn.autoEmoji, { on -> vm.setAutoEmoji(on) }, hint = "Emoji que combina acima das palavras de destaque.")
+    Overline("${com.soundless.app.core.DynamicThemes.all.size} temas", Modifier.padding(top = 6.dp, bottom = 4.dp))
     com.soundless.app.core.DynamicThemes.all.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { th ->
@@ -585,6 +591,120 @@ private fun TimingTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?)
 // ---------------------------------------------------------------- peças
 
 @UnstableApi
+// ---------------------------------------------------------------- título de gancho
+
+@UnstableApi
+@Composable
+private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
+    val hook = doc.hook
+    Hint("Texto grande nos primeiros segundos para segurar quem está rolando o feed. Aparece no vídeo exportado.")
+    var text by remember(hook == null) { mutableStateOf(hook?.text ?: "") }
+    val focus = LocalFocusManager.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(
+            text,
+            { v -> text = v; vm.setHook { h -> if (v.isBlank()) h?.copy(text = "") else (h ?: com.soundless.app.core.HookTitle(v)).copy(text = v) } },
+            textStyle = Type.Title.copy(color = Palette.Text),
+            cursorBrush = SolidColor(Palette.Signal),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Palette.Bg)
+                .border(1.dp, Palette.LineStrong, RoundedCornerShape(10.dp)).padding(12.dp),
+            decorationBox = { inner ->
+                if (text.isEmpty()) Text("Ex.: 3 erros que todo mundo comete", style = Type.Title.copy(color = Palette.TextFaint))
+                inner()
+            },
+        )
+    }
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("Sugerir pela fala", false, {
+            val t = com.soundless.app.core.HookStyles.suggest(doc)
+            text = t
+            vm.setHook { h -> (h ?: com.soundless.app.core.HookTitle(t)).copy(text = t) }
+        }, icon = Ph.MagicWand)
+        if (hook != null) Chip("Remover", false, { text = ""; vm.setHook { null } }, icon = Ph.Trash)
+    }
+    val h = hook ?: com.soundless.app.core.HookTitle(text.ifBlank { "Seu título aqui" })
+    ParamFader("Na tela por", h.durationMs / 1000f, 1f..8f, 3f, { String.format(Locale.US, "%.1f s", it) },
+        { v -> vm.setHook { x -> (x ?: h).copy(durationMs = (v * 1000).toLong()) } }, step = 0.5f)
+    ParamFader("Altura", 1f - h.positionY, 0.05f..0.95f, 0.8f, { "${(it * 100).toInt()}%" },
+        { v -> vm.setHook { x -> (x ?: h).copy(positionY = 1f - v) } }, step = 0.01f)
+    Overline("${com.soundless.app.core.HookStyles.all.size} estilos", Modifier.padding(top = 8.dp, bottom = 4.dp))
+    com.soundless.app.core.HookStyles.all.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { st ->
+                val on = h.styleId == st.id
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                        .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
+                        .clickable { vm.setHook { x -> (x ?: h).copy(styleId = st.id, text = (x?.text ?: text).ifBlank { "Seu título aqui" }) } },
+                ) {
+                    Box(Modifier.fillMaxWidth().height(84.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                            drawIntoCanvas { c ->
+                                val sample = com.soundless.app.core.HookTitle(h.text.ifBlank { "Seu título aqui" }.take(28), st.id, 3000, 0.5f)
+                                val scale = 0.5f
+                                val nc = c.nativeCanvas
+                                nc.save()
+                                nc.scale(scale, scale)
+                                val vw = size.width / scale
+                                val vh = size.height / scale * 2.2f
+                                nc.translate(0f, (size.height / scale - vh) / 2f)
+                                vm.renderer.drawHook(nc, vw.toInt(), vh.toInt(), sample, 1500)
+                                nc.restore()
+                            }
+                        }
+                    }
+                    Text(st.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.padding(10.dp))
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- emojis
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@UnstableApi
+@Composable
+private fun EmojiTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, auto: Boolean, host: SubtitleHost) {
+    if (selected == null) {
+        Toggle("Emojis automáticos", auto, { on -> vm.setAutoEmoji(on) },
+            hint = "Escolhe um emoji que combina com as palavras de destaque (no máximo um por bloco).")
+        val withEmoji = doc.words.withIndex().filter { it.value.emoji != null }
+        Hint(if (withEmoji.isEmpty()) "Toque numa palavra no vídeo para colocar um emoji nela." else "${withEmoji.size} palavras com emoji. Toque numa para trocar:")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            withEmoji.take(60).forEach { (i, w) ->
+                Chip("${w.emoji} ${w.text.trim()}", false, { vm.select(i); host.seek(w.startMs + 10); host.pause() })
+            }
+        }
+        return
+    }
+    val w = doc.words[selected]
+    val suggestion = remember(w.text) { com.soundless.app.core.Emojis.forWord(w.text) }
+    Hint("Emoji acima de “${w.text.trim()}”. Aparece com um pop quando a palavra é dita.")
+    if (suggestion != null && suggestion != w.emoji) {
+        Chip("Sugerido: $suggestion", false, { vm.setEmoji(selected, suggestion) }, icon = Ph.MagicWand)
+        Spacer(Modifier.height(6.dp))
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.soundless.app.core.Emojis.picker.forEach { e ->
+            val on = w.emoji == e
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Palette.SignalDeep else Palette.Panel)
+                    .border(1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(10.dp))
+                    .clickable { vm.setEmoji(selected, if (on) null else e) },
+                contentAlignment = Alignment.Center,
+            ) { Text(e, style = Type.Title) }
+        }
+    }
+    if (w.emoji != null) {
+        Spacer(Modifier.height(8.dp))
+        Chip("Tirar emoji", false, { vm.setEmoji(selected, null) }, icon = Ph.X)
+    }
+}
+
 @Composable
 private fun WordActions(vm: SubtitlesViewModel, i: Int, text: String) {
     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -699,12 +819,29 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Languages.forEach { (code, name) -> Chip(name, language == code, { vm.setLanguage(code) }) }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         val auto by vm.ui.collectAsState()
+        Overline("Língua da legenda")
+        Segmented(
+            com.soundless.app.subtitles.Translation.entries.toList(), auto.translation, { it.label }, vm::setTranslation,
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+        Text(auto.translation.detail + if (auto.translation != com.soundless.app.subtitles.Translation.None) " (o Whisper traduz só para o inglês)." else ".",
+            style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(4.dp))
         Toggle("Gerar já no modo dinâmico", auto.autoDynamic, vm::setAutoDynamic,
             hint = "Palavras de ênfase com outra fonte, tamanho e posição, como nos vídeos virais. Dá para trocar depois.")
+        Toggle("Emojis automáticos", auto.autoEmoji, { on -> vm.setAutoEmoji(on) },
+            hint = "Um emoji que combina aparece acima das palavras de destaque.")
         Spacer(Modifier.height(8.dp))
         PrimaryButton(Ph.Subtitles, if (vm.models.isReady(model)) "Gerar legendas" else "Baixar modelo e gerar", onClick = onGenerate)
         Text("O modelo é baixado uma vez (precisa de internet só nessa hora).", style = Type.Small, modifier = Modifier.padding(top = 8.dp))
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val accel = remember { com.soundless.app.subtitles.Whisper.acceleration(ctx) }
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ph.Cpu, null, tint = Palette.TextFaint, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Aceleração: $accel", style = Type.Small)
+        }
     }
 }

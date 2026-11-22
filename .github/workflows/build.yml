@@ -77,6 +77,13 @@ jobs:
           cp app/build/outputs/apk/release/*.apk Soundless.apk
           cp app/build/outputs/bundle/release/*.aab Soundless.aab
 
+      - name: Conferir bibliotecas nativas no APK
+        run: |
+          unzip -l Soundless.apk | grep "lib/arm64-v8a/" | awk '{print $1, $4}'
+          for lib in libsoundless.so libsoundless_whisper.so libwhisper.so libggml.so libggml-base.so libggml-cpu-android_armv8.0_1.so libggml-cpu-android_armv8.2_1.so libc++_shared.so; do
+            unzip -l Soundless.apk | grep -q "lib/arm64-v8a/$lib" || { echo "FALTA no APK: $lib"; exit 1; }
+          done
+
       - uses: actions/upload-artifact@v4
         with:
           name: Soundless

@@ -1,14 +1,17 @@
 // Ponte JNI para o whisper.cpp: transcrição com tempo por palavra.
 // Saída: UTF-8, uma linha de cabeçalho "lang\t<código>" seguida de
 // "início_ms\tfim_ms\tconfiança\tinício_dtw_ms\ttexto" para cada palavra
-// (início_dtw_ms = -1 quando o alinhamento DTW não está disponível).
+// (ou para cada frase, no modo de frases da tradução).
+// início_dtw_ms = -1 quando o alinhamento DTW não está disponível.
 #include <jni.h>
 #include <android/log.h>
 #include <atomic>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 #include "whisper.h"
+#include "ggml-backend.h"
 
 #define TAG "SoundlessWhisper"
 
@@ -36,13 +39,34 @@ void quiet_log(enum ggml_log_level level, const char *text, void *) {
     if (level >= GGML_LOG_LEVEL_WARN) __android_log_print(ANDROID_LOG_WARN, TAG, "%s", text);
 }
 
+std::once_flag g_backends_once;
+
+// Carrega o núcleo de CPU mais rápido que este processador suporta
+// (dotprod, fp16, i8mm, SVE2/SME), escolhido pela pontuação de cada variante.
+void load_backends(const char *dir) {
+    std::call_once(g_backends_once, [dir] {
+        ggml_backend_load_all_from_path(dir);
+        if (ggml_backend_dev_count() == 0) ggml_backend_load_all();
+        __android_log_print(ANDROID_LOG_INFO, TAG, "%s", whisper_print_system_info());
+    });
+}
+
 }  // namespace
 
 extern "C" {
 
 JNIEXPORT jlong JNICALL
-Java_com_soundless_app_subtitles_Whisper_nativeInit(JNIEnv *env, jclass, jstring path, jint aheads) {
+Java_com_soundless_app_subtitles_Whisper_nativeInit(JNIEnv *env, jclass, jstring path, jint aheads, jstring libDir) {
     whisper_log_set(quiet_log, nullptr);
+    const char *dir = env->GetStringUTFChars(libDir, nullptr);
+    std::string d(dir);
+    env->ReleaseStringUTFChars(libDir, dir);
+    load_backends(d.c_str());
+    if (ggml_backend_dev_count() == 0) {
+        __android_log_print(ANDROID_LOG_ERROR, TAG, "nenhum backend de CPU carregado de %s", d.c_str());
+        return 0;
+    }
+
     const char *p = env->GetStringUTFChars(path, nullptr);
     whisper_context_params cp = whisper_context_default_params();
     cp.use_gpu = false;
@@ -59,6 +83,15 @@ Java_com_soundless_app_subtitles_Whisper_nativeInit(JNIEnv *env, jclass, jstring
     auto *c = new Ctx();
     c->w = w;
     return reinterpret_cast<jlong>(c);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_soundless_app_subtitles_Whisper_nativeSystemInfo(JNIEnv *env, jclass, jstring libDir) {
+    const char *dir = env->GetStringUTFChars(libDir, nullptr);
+    std::string d(dir);
+    env->ReleaseStringUTFChars(libDir, dir);
+    load_backends(d.c_str());
+    return env->NewStringUTF(whisper_print_system_info());
 }
 
 JNIEXPORT void JNICALL
@@ -78,7 +111,7 @@ Java_com_soundless_app_subtitles_Whisper_nativeAbort(JNIEnv *, jclass, jlong h) 
 JNIEXPORT jbyteArray JNICALL
 Java_com_soundless_app_subtitles_Whisper_nativeTranscribe(
         JNIEnv *env, jclass, jlong h, jfloatArray pcm, jstring lang, jint threads,
-        jstring prompt, jobject listener) {
+        jstring prompt, jboolean translate, jboolean words, jint beam, jobject listener) {
     auto *c = reinterpret_cast<Ctx *>(h);
     if (!c) return nullptr;
     c->abort.store(false);
@@ -97,18 +130,27 @@ Java_com_soundless_app_subtitles_Whisper_nativeTranscribe(
         env->ReleaseStringUTFChars(prompt, pp);
     }
 
-    whisper_full_params wp = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    // Beam search com recuo de temperatura: bem mais robusto que o "greedy"
+    // (menos palavras trocadas, menos repetições em loop).
+    whisper_full_params wp = whisper_full_default_params(beam > 1 ? WHISPER_SAMPLING_BEAM_SEARCH : WHISPER_SAMPLING_GREEDY);
+    if (beam > 1) {
+        wp.beam_search.beam_size = beam;
+        wp.greedy.best_of = beam;
+    }
     wp.n_threads = threads > 0 ? threads : 4;
     wp.language = language.c_str();
     wp.detect_language = false;
-    wp.translate = false;
+    wp.translate = translate;
+    wp.no_context = true;         // o contexto anterior vem pelo prompt, sob nosso controle
     wp.print_progress = false;
     wp.print_realtime = false;
     wp.print_special = false;
     wp.print_timestamps = false;
-    wp.token_timestamps = true;   // tempo por palavra
-    wp.max_len = 1;               // um segmento por palavra...
-    wp.split_on_word = true;      // ...sem quebrar palavras em pedaços
+    wp.token_timestamps = true;
+    if (words) {
+        wp.max_len = 1;           // um segmento por palavra...
+        wp.split_on_word = true;  // ...sem quebrar palavras em pedaços
+    }
     wp.suppress_blank = true;
     wp.suppress_nst = true;       // sem "[Música]", "(risos)" etc.
     if (!initial.empty()) wp.initial_prompt = initial.c_str();

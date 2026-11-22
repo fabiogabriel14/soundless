@@ -67,6 +67,49 @@ object Codec {
     }
 }
 
+/** Cortes/vídeo e música do projeto. */
+object EditCodec {
+    fun editToJson(e: com.soundless.app.core.VideoEdit) = JSONObject().apply {
+        put("pauses", e.pauses); put("minPause", e.minPauseMs); put("breath", e.breathMs); put("thr", e.thresholdDb.toDouble())
+        put("fillers", e.fillers); put("repeats", e.repeats); put("sounds", e.sounds)
+        put("keep", JSONArray().apply { e.keep.forEach { put(it) } })
+        put("transition", e.transition.name); put("intensity", e.intensity.toDouble())
+        put("slowZoom", e.slowZoom); put("emphZoom", e.emphasisZoom); put("face", e.followFace); put("frame", e.frame.name)
+    }
+
+    fun editFromJson(o: JSONObject?): com.soundless.app.core.VideoEdit {
+        val d = com.soundless.app.core.VideoEdit()
+        if (o == null) return d
+        val keep = o.optJSONArray("keep")
+        return com.soundless.app.core.VideoEdit(
+            pauses = o.optBoolean("pauses", d.pauses), minPauseMs = o.optInt("minPause", d.minPauseMs),
+            breathMs = o.optInt("breath", d.breathMs), thresholdDb = o.optDouble("thr", d.thresholdDb.toDouble()).toFloat(),
+            fillers = o.optBoolean("fillers", d.fillers), repeats = o.optBoolean("repeats", d.repeats), sounds = o.optBoolean("sounds", d.sounds),
+            keep = if (keep == null) emptySet() else (0 until keep.length()).map { keep.getLong(it) }.toSet(),
+            transition = runCatching { com.soundless.app.core.Transition.valueOf(o.optString("transition")) }.getOrDefault(d.transition),
+            intensity = o.optDouble("intensity", d.intensity.toDouble()).toFloat(),
+            slowZoom = o.optBoolean("slowZoom", d.slowZoom), emphasisZoom = o.optBoolean("emphZoom", d.emphasisZoom),
+            followFace = o.optBoolean("face", d.followFace),
+            frame = runCatching { com.soundless.app.core.Frame.valueOf(o.optString("frame")) }.getOrDefault(d.frame),
+        )
+    }
+
+    fun musicToJson(m: com.soundless.app.core.MusicSettings) = JSONObject().apply {
+        put("uri", m.uri ?: ""); put("name", m.name); put("vol", m.volumeDb.toDouble()); put("duck", m.duckDb.toDouble())
+        put("fi", m.fadeInMs); put("fo", m.fadeOutMs); put("start", m.startMs)
+    }
+
+    fun musicFromJson(o: JSONObject?): com.soundless.app.core.MusicSettings {
+        val d = com.soundless.app.core.MusicSettings()
+        if (o == null) return d
+        return com.soundless.app.core.MusicSettings(
+            uri = o.optString("uri").ifBlank { null }, name = o.optString("name"),
+            volumeDb = o.optDouble("vol", d.volumeDb.toDouble()).toFloat(), duckDb = o.optDouble("duck", d.duckDb.toDouble()).toFloat(),
+            fadeInMs = o.optInt("fi", d.fadeInMs), fadeOutMs = o.optInt("fo", d.fadeOutMs), startMs = o.optLong("start", 0),
+        )
+    }
+}
+
 /** Presets do usuário + qual preset abre por padrão. */
 class PresetStore(context: Context) {
     private val prefs = context.getSharedPreferences("presets", Context.MODE_PRIVATE)
@@ -124,6 +167,8 @@ data class Project(
     val settings: CleanSettings,
     val presetId: String?,
     val trim: TrimRange,
+    val edit: com.soundless.app.core.VideoEdit = com.soundless.app.core.VideoEdit(),
+    val music: com.soundless.app.core.MusicSettings = com.soundless.app.core.MusicSettings(),
 )
 
 class ProjectStore(context: Context) {
@@ -147,7 +192,8 @@ class ProjectStore(context: Context) {
             arr.put(
                 JSONObject().put("uri", it.uri.toString()).put("name", it.name).put("dur", it.durationMs)
                     .put("video", it.hasVideo).put("t", it.lastOpened).put("s", Codec.settingsToJson(it.settings))
-                    .put("preset", it.presetId ?: "").put("ts", it.trim.startMs).put("te", it.trim.endMs ?: -1L),
+                    .put("preset", it.presetId ?: "").put("ts", it.trim.startMs).put("te", it.trim.endMs ?: -1L)
+                    .put("edit", EditCodec.editToJson(it.edit)).put("music", EditCodec.musicToJson(it.music)),
             )
         }
         prefs.edit().putString("list", arr.toString()).apply()
@@ -163,6 +209,7 @@ class ProjectStore(context: Context) {
                 o.getLong("t"), Codec.settingsFromJson(o.getJSONObject("s")),
                 o.optString("preset").ifBlank { null },
                 TrimRange(o.optLong("ts", 0), o.optLong("te", -1).takeIf { it >= 0 }),
+                EditCodec.editFromJson(o.optJSONObject("edit")), EditCodec.musicFromJson(o.optJSONObject("music")),
             )
         }
     }.getOrDefault(emptyList())
@@ -193,6 +240,10 @@ class AppPrefs(context: Context) {
     var loopPreview: Boolean
         get() = prefs.getBoolean("loop", true)
         set(v) = prefs.edit().putBoolean("loop", v).apply()
+
+    var whisperModel: String
+        get() = prefs.getString("whisperModel", "Small") ?: "Small"
+        set(v) = prefs.edit().putString("whisperModel", v).apply()
 
     var onboarded: Boolean
         get() = prefs.getBoolean("onboarded", false)

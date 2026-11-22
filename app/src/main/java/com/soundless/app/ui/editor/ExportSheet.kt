@@ -117,29 +117,27 @@ fun ExportSheet(
             }
             Text(o.loudness.detail, style = Type.Small, modifier = Modifier.padding(top = 8.dp))
 
-            Spacer(Modifier.height(14.dp))
-            Toggle(
-                "Remover silêncios (jump cut)", o.silenceCut.enabled,
-                { vm.setExportOptions(o.copy(silenceCut = o.silenceCut.copy(enabled = it))) },
-                hint = "Corta pausas longas automaticamente. Ótimo para vídeos falados.",
-            )
-            if (o.silenceCut.enabled) {
-                val c = o.silenceCut
-                ParamFader(
-                    "Pausa mínima para cortar", c.minSilenceMs.toFloat(), 300f..2000f, 700f, { "${it.toInt()} ms" },
-                    { v -> vm.setExportOptions(o.copy(silenceCut = c.copy(minSilenceMs = v.toInt()))) }, step = 50f,
-                )
-                ParamFader(
-                    "Folga em volta da fala", c.paddingMs.toFloat(), 0f..500f, 150f, { "${it.toInt()} ms" },
-                    { v -> vm.setExportOptions(o.copy(silenceCut = c.copy(paddingMs = v.toInt()))) }, step = 10f,
-                )
-                ParamFader(
-                    "Limiar de silêncio", c.thresholdDb, -65f..-25f, -45f, { String.format(Locale.US, "%.0f dB", it) },
-                    { v -> vm.setExportOptions(o.copy(silenceCut = c.copy(thresholdDb = v))) }, step = 1f,
-                )
-                AnalysisCard(vm, u)
+            if (o.loudness != LoudnessTarget.Off) AnalysisCard(vm, u)
+
+            // resumo do que foi montado nas outras abas
+            val c = u.cuts
+            val parts = buildList {
+                val n = (c.keep?.size ?: 1) - 1
+                if (n > 0) add("$n cortes (−${ExportRunner.fmtSecs(c.removedMs)})")
+                if (media.hasVideo && o.format == ExportFormat.Mp4) {
+                    if (u.edit.transition != com.soundless.app.core.Transition.None) add(u.edit.transition.label.lowercase())
+                    if (u.edit.frame != com.soundless.app.core.Frame.Original) add("formato ${u.edit.frame.label}")
+                }
+                if (u.music.enabled && (o.format == ExportFormat.Mp4 || o.format == ExportFormat.M4a)) add("música com volume automático")
             }
-            if (o.loudness != LoudnessTarget.Off && !o.silenceCut.enabled) AnalysisCard(vm, u)
+            if (parts.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Info(Ph.Scissors, "Inclui: " + parts.joinToString(", ") + ".")
+            }
+            if (u.music.enabled && (o.format == ExportFormat.Wav || o.format == ExportFormat.Stems)) {
+                Info(Ph.Info, "A música de fundo não entra em WAV/stems.")
+            }
+
 
             val doc = su.doc
             if (doc != null && !doc.isEmpty) {
@@ -204,13 +202,6 @@ fun AnalysisCard(vm: EditorViewModel, u: EditorUi) {
                     Column(Modifier.weight(1f)) {
                         Overline("True peak")
                         Text(String.format(Locale.US, "%.1f dBTP", an.truePeakDb), style = Type.Value)
-                    }
-                    if (u.export.silenceCut.enabled) {
-                        Column(Modifier.weight(1f)) {
-                            Overline("Cortes")
-                            val segs = an.speechSegments(u.export.silenceCut, u.trim)
-                            Text("${(segs.size - 1).coerceAtLeast(0)} · −${ExportRunner.fmtSecs(an.removedMs(u.export.silenceCut, u.trim))}", style = Type.Value)
-                        }
                     }
                 }
                 u.export.loudness.lufs?.let { t ->

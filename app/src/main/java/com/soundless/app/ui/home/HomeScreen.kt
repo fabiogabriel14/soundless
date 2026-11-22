@@ -66,7 +66,6 @@ data class HomeActions(
     val pickVideo: () -> Unit,
     val pickAudio: () -> Unit,
     val record: () -> Unit,
-    val batch: () -> Unit,
     val openProject: (Project) -> Unit,
     val removeProject: (Project) -> Unit,
     val openQueue: () -> Unit,
@@ -108,7 +107,7 @@ fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile(Ph.Microphone, "Gravar", "Voz com prévia limpa", actions.record, Modifier.weight(1f))
-                Tile(Ph.Files, "Lote", "Vários arquivos de uma vez", actions.batch, Modifier.weight(1f))
+                Tile(Ph.Stack, "Exportações", if (activeJobs > 0) "$activeJobs em andamento" else "Fila e arquivos prontos", actions.openQueue, Modifier.weight(1f))
             }
             if (loading) Text("Abrindo arquivo…", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(28.dp))

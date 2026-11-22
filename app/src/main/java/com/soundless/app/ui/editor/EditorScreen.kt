@@ -91,6 +91,11 @@ fun EditorScreen(
     var tab by rememberSaveable { mutableStateOf(0) }
     BackHandler { if (su.selected != null) subs.select(null) else onBack() }
     LaunchedEffect(media.uri) { subs.attach(media) }
+    // as legendas alimentam os cortes de vícios, o zoom nas ênfases e o volume da música
+    LaunchedEffect(su.doc) { vm.onSubtitles(su.doc) }
+    val pickMusic = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) vm.setMusic(uri, displayName(vm, uri)) }
 
     var position by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
@@ -107,25 +112,15 @@ fun EditorScreen(
         when (u.monitor) { Monitor.Processed -> Palette.Signal; Monitor.Original -> Palette.Raw; Monitor.Removed -> Palette.Danger },
         label = "mode",
     )
-    val removed = remember(u.analysis, u.export.silenceCut, u.trim) {
-        val a = (u.analysis as? AnalysisState.Ready)?.analysis
-        if (a == null || !u.export.silenceCut.enabled) emptyList() else {
-            val keep = a.speechSegments(u.export.silenceCut, u.trim)
-            val gaps = mutableListOf<LongRange>()
-            var cursor = u.trim.startMs
-            keep.forEach { if (it.first > cursor) gaps += cursor..it.first; cursor = it.last }
-            val end = u.trim.end(media.durationMs)
-            if (end > cursor) gaps += cursor..end
-            gaps
-        }
-    }
+    val removed = u.cuts.gaps
 
-    val doc = su.doc
-    val editingSubs = tab == 1
+    val editingSubs = tab == 2
+    // fora da edição de legendas, as palavras cortadas (vícios) somem também da prévia
+    val doc = remember(su.doc, removed, editingSubs) { if (editingSubs) su.doc else su.doc?.without(removed) }
     val overlay: @Composable () -> Unit = {
         if (doc != null && !doc.isEmpty) {
             SubtitleOverlay(
-                subs.renderer, doc, position, if (editingSubs) su.selected else null,
+                subs.renderer, doc, position, if (editingSubs) su.selected else null, outputMs = vm.outputTime(position),
                 editing = if (editingSubs) OverlayEditing(
                     onTapWord = { i -> subs.select(i); if (i != null) vm.player.pause() },
                     onMove = { first, x, y -> subs.moveTo(first, x, y) },
@@ -148,7 +143,7 @@ fun EditorScreen(
         // ---------- área fixa ----------
         Column(Modifier.padding(horizontal = 12.dp)) {
             if (media.hasVideo) {
-                VideoStage(vm, media, u.monitor, modeColor, maxStage, overlay)
+                VideoStage(vm, media, u.monitor, modeColor, maxStage, u.edit.frame.aspect, overlay)
             } else if (editingSubs && doc != null && !doc.isEmpty) {
                 // áudio: prévia da legenda num quadro escuro
                 Box(Modifier.fillMaxWidth().height(min(maxStage, 200.dp)).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
@@ -167,21 +162,30 @@ fun EditorScreen(
                 if (!editingSubs) MeterStrip(vm, u.monitor, playing)
             }
         }
-        if (!keyboard) TabBar(tab, doc?.isEmpty == false) { tab = it }
+        if (!keyboard) TabBar(tab, su.doc?.isEmpty == false, u.cuts.keep != null || u.edit.movesVideo, u.music.enabled) { tab = it }
 
         // ---------- ferramentas (rolam) ----------
-        if (tab == 0) {
-            AudioTools(vm, u, playing, Modifier.weight(1f))
-        } else {
-            SubtitleTools(subs, media, subHost, position, Modifier.weight(1f), compact = keyboard)
+        when (tab) {
+            0 -> AudioTools(vm, u, playing, Modifier.weight(1f))
+            1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.weight(1f))
+            2 -> SubtitleTools(subs, media, subHost, position, Modifier.weight(1f), compact = keyboard)
+            else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f))
         }
     }
 }
 
+/** Nome do arquivo escolhido (para mostrar na aba Música). */
+@OptIn(UnstableApi::class)
+private fun displayName(vm: EditorViewModel, uri: android.net.Uri): String = runCatching {
+    vm.getApplication<android.app.Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    }
+}.getOrNull()?.substringBeforeLast('.') ?: "Música"
+
 @Composable
-private fun TabBar(tab: Int, hasSubs: Boolean, onTab: (Int) -> Unit) {
+private fun TabBar(tab: Int, hasSubs: Boolean, hasCuts: Boolean, hasMusic: Boolean, onTab: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
-        listOf("Áudio" to Ph.Waveform, "Legendas" to Ph.Subtitles).forEachIndexed { i, (label, icon) ->
+        listOf("Áudio" to Ph.Waveform, "Cortes" to Ph.Scissors, "Legendas" to Ph.Subtitles, "Música" to Ph.MusicNotes).forEachIndexed { i, (label, icon) ->
             val on = tab == i
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onTab(i) }.padding(top = 8.dp),
@@ -189,9 +193,9 @@ private fun TabBar(tab: Int, hasSubs: Boolean, onTab: (Int) -> Unit) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, null, tint = if (on) Palette.Text else Palette.TextFaint, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(label, style = Type.Label.copy(color = if (on) Palette.Text else Palette.TextFaint))
-                    if (i == 1 && hasSubs) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(label, style = Type.Label.copy(color = if (on) Palette.Text else Palette.TextFaint), maxLines = 1)
+                    if (i == 1 && hasCuts || i == 2 && hasSubs || i == 3 && hasMusic) {
                         Spacer(Modifier.width(6.dp))
                         Box(Modifier.size(6.dp).clip(CircleShape).background(Palette.Signal))
                     }
@@ -272,7 +276,7 @@ fun ModeBadge(monitor: Monitor, color: Color) {
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, modeColor: Color, maxHeight: Dp, overlay: @Composable () -> Unit) {
+private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, modeColor: Color, maxHeight: Dp, frameAspect: Float?, overlay: @Composable () -> Unit) {
     val initial = if (media.displayWidth > 0 && media.displayHeight > 0) media.displayWidth.toFloat() / media.displayHeight else 16f / 9f
     var aspect by remember(media.uri) { mutableFloatStateOf(initial) }
     DisposableEffect(vm.player) {
@@ -287,7 +291,8 @@ private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, 
         onDispose { vm.player.removeListener(l) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().height(maxHeight), contentAlignment = Alignment.Center) {
-        val a = aspect.coerceIn(0.4f, 2.5f)
+        // com outro formato (9:16, 1:1…) a prévia já mostra o quadro final
+        val a = (frameAspect ?: aspect).coerceIn(0.4f, 2.5f)
         // maior retângulo com a proporção do vídeo que cabe no espaço
         val w = min(maxWidth, maxHeight * a)
         val h = w / a

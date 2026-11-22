@@ -62,8 +62,6 @@ import com.soundless.app.ui.editor.ExportSheet
 import com.soundless.app.ui.home.HomeActions
 import com.soundless.app.ui.home.HomeScreen
 import com.soundless.app.ui.icons.Ph
-import com.soundless.app.ui.queue.Batch
-import com.soundless.app.ui.queue.BatchDialog
 import com.soundless.app.ui.queue.QueueScreen
 import com.soundless.app.ui.recorder.RecorderScreen
 import com.soundless.app.ui.settings.SettingsScreen
@@ -113,7 +111,6 @@ class MainActivity : ComponentActivity() {
 
         var route by remember { mutableStateOf(if (ui.media != null) Route.Editor else Route.Home) }
         var showExport by remember { mutableStateOf(false) }
-        var batch by remember { mutableStateOf<List<Uri>>(emptyList()) }
         var toast by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(wantQueue) { if (wantQueue) { route = Route.Queue; openQueueRequest.value = false } }
@@ -121,11 +118,7 @@ class MainActivity : ComponentActivity() {
         fun open(uri: Uri) = vm.open(uri, onOpened = { route = Route.Editor }, onError = { toast = it })
 
         LaunchedEffect(shared) {
-            when (shared.size) {
-                0 -> Unit
-                1 -> open(shared.first())
-                else -> batch = shared
-            }
+            shared.firstOrNull()?.let { open(it) }
             if (shared.isNotEmpty()) incoming.value = emptyList()
         }
         LaunchedEffect(error) { error?.let { toast = it; vm.clearError() } }
@@ -167,10 +160,6 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
-        val pickBatch = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            uris.forEach(::persist)
-            if (uris.isNotEmpty()) batch = uris
-        }
 
         Box(Modifier.fillMaxSize().background(Palette.Bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
             AnimatedContent(targetState = route, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "route") { r ->
@@ -186,7 +175,6 @@ class MainActivity : ComponentActivity() {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) route = Route.Recorder
                                 else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                             },
-                            batch = { pickBatch.launch(arrayOf("video/*", "audio/*")) },
                             openProject = { open(it.uri) },
                             removeProject = { container.projects.remove(it.uri) },
                             openQueue = { route = Route.Queue },
@@ -240,22 +228,6 @@ class MainActivity : ComponentActivity() {
 
         if (showExport && ui.media != null) {
             ExportSheet(vm, container.exportQueue.jobs, onOpenQueue = { showExport = false; route = Route.Queue }, onDismiss = { showExport = false }, subs = subs)
-        }
-        if (batch.isNotEmpty()) {
-            BatchDialog(container, batch.size, onConfirm = { preset, opts ->
-                val uris = batch
-                batch = emptyList()
-                askNotifications()
-                scope.launch {
-                    val (reqs, failed) = Batch.build(this@MainActivity, uris, preset, opts)
-                    if (reqs.isNotEmpty()) container.exportQueue.enqueue(reqs)
-                    toast = buildString {
-                        append("${reqs.size} arquivo(s) na fila")
-                        if (failed > 0) append(" · $failed não puderam ser lidos")
-                    }
-                    route = Route.Queue
-                }
-            }, onDismiss = { batch = emptyList() })
         }
     }
 

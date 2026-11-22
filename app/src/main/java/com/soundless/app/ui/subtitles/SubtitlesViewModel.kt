@@ -54,6 +54,9 @@ data class SubtitlesUi(
     val dynamicApplied: Boolean = false,
     /** Ao gerar legendas, já aplicar o modo dinâmico. */
     val autoDynamic: Boolean = true,
+    val translation: com.soundless.app.subtitles.Translation = com.soundless.app.subtitles.Translation.None,
+    /** Ao gerar (ou no modo dinâmico), colocar emojis nas palavras de destaque. */
+    val autoEmoji: Boolean = false,
 )
 
 @UnstableApi
@@ -64,7 +67,9 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     val renderer = SubtitleRenderer(c.fonts)
     private val transcriber = Transcriber(app)
 
-    private val _ui = MutableStateFlow(SubtitlesUi())
+    private val _ui = MutableStateFlow(
+        SubtitlesUi(model = runCatching { WhisperModel.valueOf(c.prefs.whisperModel) }.getOrDefault(WhisperModel.Small)),
+    )
     val ui: StateFlow<SubtitlesUi> = _ui.asStateFlow()
 
     val userFonts: StateFlow<List<FontEntry>> = c.fonts.user
@@ -87,7 +92,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(doc = doc, selected = null, phase = SubPhase.Idle, canUndo = false, canRedo = false, dynamicApplied = dyn) }
     }
 
-    fun setModel(m: WhisperModel) = _ui.update { it.copy(model = m) }
+    fun setModel(m: WhisperModel) { c.prefs.whisperModel = m.name; _ui.update { it.copy(model = m) } }
+    fun setTranslation(t: com.soundless.app.subtitles.Translation) = _ui.update { it.copy(translation = t) }
     fun setLanguage(l: String) = _ui.update { it.copy(language = l) }
     fun setBurn(b: Boolean) = _ui.update { it.copy(burn = b) }
     fun setSaveSrt(b: Boolean) = _ui.update { it.copy(saveSrt = b) }
@@ -103,7 +109,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${u.model.sizeMb} MB)", 0f)) }
                     models.download(u.model) { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${u.model.sizeMb} MB)", p)) } }
                 }
-                val res = transcriber.run(media, settings, trim, u.model, models.file(u.model), u.language) { label, p ->
+                val res = transcriber.run(media, settings, trim, u.model, models.file(u.model), u.language, u.translation) { label, p ->
                     _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
                 }
                 if (res.words.isEmpty()) {
@@ -111,11 +117,13 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val style = _ui.value.doc?.style ?: c.subtitles.lastStyle()
-                var doc = SubtitleDoc(res.words, style, res.language)
+                val lang = if (u.translation == com.soundless.app.subtitles.Translation.English) "en" else res.language
+                var doc = SubtitleDoc(res.words, style, lang, res.translation, res.vocalizations, _ui.value.doc?.hook)
                 val cur = _ui.value
                 if (cur.autoDynamic) {
                     doc = com.soundless.app.core.DynamicLayout.generate(doc, com.soundless.app.core.DynamicThemes.byId(cur.dynamicTheme), cur.energy)
                 }
+                if (cur.autoEmoji) doc = com.soundless.app.core.Emojis.auto(doc)
                 setDoc(doc, push = true)
                 _ui.update { it.copy(phase = SubPhase.Idle, dynamicApplied = cur.autoDynamic) }
             } catch (e: CancellationException) {
@@ -205,7 +213,9 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     fun applyDynamic(themeId: String = _ui.value.dynamicTheme, energy: com.soundless.app.core.Energy = _ui.value.energy) {
         val d = _ui.value.doc ?: return
         val theme = com.soundless.app.core.DynamicThemes.byId(themeId)
-        setDoc(com.soundless.app.core.DynamicLayout.generate(d, theme, energy))
+        var next = com.soundless.app.core.DynamicLayout.generate(d, theme, energy)
+        if (_ui.value.autoEmoji) next = com.soundless.app.core.Emojis.auto(com.soundless.app.core.Emojis.clear(next))
+        setDoc(next)
         _ui.update { it.copy(dynamicTheme = themeId, energy = energy, dynamicApplied = true, selected = null) }
     }
 
@@ -214,6 +224,23 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         val d = _ui.value.doc ?: return
         setDoc(com.soundless.app.core.DynamicLayout.clear(d))
         _ui.update { it.copy(dynamicApplied = false, selected = null) }
+    }
+
+    // ---------- emojis ----------
+
+    fun setAutoEmoji(on: Boolean) {
+        _ui.update { it.copy(autoEmoji = on) }
+        val d = _ui.value.doc ?: return
+        setDoc(if (on) com.soundless.app.core.Emojis.auto(d) else com.soundless.app.core.Emojis.clear(d))
+    }
+
+    fun setEmoji(i: Int, emoji: String?) = word(i, coalesce = false) { it.copy(emoji = emoji) }
+
+    // ---------- título de gancho ----------
+
+    fun setHook(transform: (com.soundless.app.core.HookTitle?) -> com.soundless.app.core.HookTitle?) {
+        val d = _ui.value.doc ?: SubtitleDoc(style = c.subtitles.lastStyle())
+        setDoc(d.copy(hook = transform(d.hook)), coalesce = true)
     }
 
     fun toggleLineBreak(i: Int) = word(i, coalesce = false) { it.copy(lineBreak = !it.lineBreak) }
