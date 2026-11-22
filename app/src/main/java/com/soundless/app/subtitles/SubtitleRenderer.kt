@@ -46,7 +46,21 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val enterScale: Float = 1f,
         /** Quantas letras mostrar (efeito digitando); null = todas. */
         val chars: Int? = null,
+        /** Posição da palavra dentro do bloco (para cores alternadas). */
+        val pos: Int = 0,
+        /** Palavra-chave escolhida pelo destaque automático. */
+        val emphasized: Boolean = false,
     )
+
+    // cache das palavras-chave por documento (o documento é imutável)
+    private var keyDoc: SubtitleDoc? = null
+    private var keySet: Set<Int> = emptySet()
+
+    private fun keywords(doc: SubtitleDoc, cues: List<Cue>): Set<Int> {
+        if (!doc.style.emphasis) return emptySet()
+        if (keyDoc !== doc) { keySet = com.soundless.app.core.Keywords.pick(doc, cues); keyDoc = doc }
+        return keySet
+    }
 
     fun draw(
         canvas: Canvas,
@@ -62,11 +76,13 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val base = st.sizePct / 100f * height
         val maxW = width * 0.88f
 
+        val keys = keywords(doc, cues)
         // mede cada palavra com o próprio estilo
-        val items = cue.wordIdx.map { i ->
+        val items = cue.wordIdx.mapIndexed { pos, i ->
             val w = doc.words[i]
             val ws = w.style
-            val text = if (st.uppercase) w.text.trim().uppercase() else w.text.trim()
+            val text = st.display(w.text.trim())
+            val emphasized = i in keys
             // o destaque entra um pouco antes do som: na tela, parece exatamente no tempo
             val t = timeMs + SubtitleDoc.WORD_LEAD_MS
             val next = doc.words.getOrNull(i + 1)
@@ -78,7 +94,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 val k = ((t - w.startMs) / 120f).coerceIn(0f, 1f)
                 1f + 0.14f * (1f - (1f - k) * (1f - k)) * (1f - ((t - w.startMs - 120) / 200f).coerceIn(0f, 1f) * 0.5f)
             } else 1f
-            val size = base * (ws.scale ?: 1f)
+            val size = base * (ws.scale ?: if (emphasized) st.emphasisScale else 1f)
             // efeitos de entrada (fade, subir, zoom, digitando)
             val since = (t - w.startMs).toFloat()
             val e = (since / ENTER_MS).coerceIn(0f, 1f)
@@ -99,7 +115,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             }
             configure(fill, ws.fontId ?: st.fontId, size, ws.bold == true, ws.italic == true, st.letterSpacing)
             val fm = fill.fontMetrics
-            Item(i, w, text, size, fill.measureText(text), -fm.ascent, fm.descent, active, visible, pop, alpha, dy, enter, chars)
+            Item(i, w, text, size, fill.measureText(text), -fm.ascent, fm.descent, active, visible, pop, alpha, dy, enter, chars, pos, emphasized)
         }
 
         // quebra em linhas: limite de palavras e de largura
@@ -133,10 +149,12 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             val baseline = top + asc
             var x = (px * width - lw / 2f).coerceAtMost(width - margin - lw).coerceAtLeast(margin)
 
-            if (st.box == SubBox.Line) {
-                val pad = base * 0.28f
+            if (st.box == SubBox.Line || st.box == SubBox.Pill) {
+                val pad = base * if (st.box == SubBox.Pill) 0.42f else 0.28f
                 boxPaint.color = st.boxColor
-                canvas.drawRoundRect(RectF(x - pad, top - pad * 0.5f, x + lw + pad, top + lineHeights[li] + pad * 0.5f), base * 0.2f, base * 0.2f, boxPaint)
+                val r = RectF(x - pad, top - pad * 0.45f, x + lw + pad, top + lineHeights[li] + pad * 0.45f)
+                val radius = if (st.box == SubBox.Pill) r.height() / 2f else base * 0.2f
+                canvas.drawRoundRect(r, radius, radius, boxPaint)
             }
             for (it in line) {
                 val rect = RectF(x, baseline - it.ascent, x + it.width, baseline + it.descent)
@@ -161,6 +179,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val ws = it.word.style
         val color = when {
             ws.color != null -> ws.color
+            it.emphasized -> st.emphasisColor
+            st.alternateColors -> if (it.pos % 2 == 1) st.activeColor else st.color
             st.animation.highlightsActive && it.active -> st.activeColor
             else -> st.color
         }
@@ -184,13 +204,15 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             configure(stroke, ws.fontId ?: st.fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
             stroke.strokeWidth = strokeW * (it.size / base)
             stroke.color = withAlpha(st.strokeColor, a)
-            if (st.shadow) stroke.setShadowLayer(base * 0.12f, 0f, base * 0.06f, withAlpha(0x99000000.toInt(), a)) else stroke.clearShadowLayer()
+            if (st.shadow && !st.glow) stroke.setShadowLayer(base * 0.12f, 0f, base * 0.06f, withAlpha(0x99000000.toInt(), a)) else stroke.clearShadowLayer()
             canvas.drawText(it.text, 0, n, x, baseline, stroke)
             fill.clearShadowLayer()
-        } else if (st.shadow && boxColor == null) {
-            fill.setShadowLayer(base * 0.14f, 0f, base * 0.05f, withAlpha(0xB3000000.toInt(), a))
-        } else {
-            fill.clearShadowLayer()
+        }
+        when {
+            // brilho neon: halo na cor da própria palavra
+            st.glow -> fill.setShadowLayer(it.size * 0.32f, 0f, 0f, withAlpha(color, a * 0.95f))
+            st.shadow && boxColor == null && strokeW <= 0f -> fill.setShadowLayer(base * 0.14f, 0f, base * 0.05f, withAlpha(0xB3000000.toInt(), a))
+            else -> fill.clearShadowLayer()
         }
         fill.color = withAlpha(color, a)
         canvas.drawText(it.text, 0, n, x, baseline, fill)

@@ -51,6 +51,7 @@ import com.soundless.app.core.SubAnimation
 import com.soundless.app.core.SubBox
 import com.soundless.app.core.SubtitleDoc
 import com.soundless.app.core.SubtitlePresets
+import com.soundless.app.core.TextCase
 import com.soundless.app.subtitles.Languages
 import com.soundless.app.subtitles.WhisperModel
 import com.soundless.app.ui.components.Chip
@@ -213,44 +214,54 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
 @Composable
 private fun TemplatesTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
     Hint("Aplica fonte, cores, contorno, posição e animação de uma vez. Palavras que você personalizou mantêm o próprio estilo.")
-    // miniaturas em duas colunas, desenhadas pelo mesmo renderizador da exportação
-    SubtitlePresets.all.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { (name, style) ->
-                val on = doc.style == style
-                val sample = remember(style) { SubtitlePresets.sample(style) }
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Palette.Panel)
-                        .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
-                        .clickable { vm.style { style } },
-                ) {
-                    Box(Modifier.fillMaxWidth().height(64.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
-                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                            drawIntoCanvas { c ->
-                                // desenha como num vídeo vertical "virtual" mais alto e centraliza
-                                // a faixa do meio na miniatura, para o texto ficar legível
-                                val scale = 0.5f
-                                val vw = size.width / scale
-                                val vh = size.height / scale * 2.6f
-                                val nc = c.nativeCanvas
-                                nc.save()
-                                nc.scale(scale, scale)
-                                nc.translate(0f, (size.height / scale - vh) / 2f)
-                                vm.renderer.draw(nc, vw.toInt(), vh.toInt(), sample, sample.cues(), 1300)
-                                nc.restore()
-                            }
-                        }
-                    }
-                    Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f), maxLines = 1)
-                        if (on) Icon(Ph.Check, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
-                    }
+    // miniaturas em duas colunas por categoria, desenhadas pelo mesmo renderizador da exportação
+    SubtitlePresets.categories.forEach { cat ->
+        Overline(cat, Modifier.padding(top = 12.dp, bottom = 4.dp))
+        SubtitlePresets.all.filter { it.category == cat }.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { p -> TemplateCard(vm, doc, p, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@UnstableApi
+@Composable
+private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundless.app.core.SubPreset, modifier: Modifier) {
+    val style = p.style
+    val on = doc.style == style
+    val sample = remember(style) { SubtitlePresets.sample(style) }
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Palette.Panel)
+            .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
+            .clickable { vm.style { style } },
+    ) {
+        Box(Modifier.fillMaxWidth().height(70.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                drawIntoCanvas { c ->
+                    // desenha como num vídeo vertical "virtual" mais alto e centraliza
+                    // a faixa do meio na miniatura, para o texto ficar legível
+                    val scale = 0.5f
+                    val vw = size.width / scale
+                    val vh = size.height / scale * 2.6f
+                    val nc = c.nativeCanvas
+                    nc.save()
+                    nc.scale(scale, scale)
+                    nc.translate(0f, (size.height / scale - vh) / 2f)
+                    vm.renderer.draw(nc, vw.toInt(), vh.toInt(), sample, sample.cues(), 1300)
+                    nc.restore()
                 }
             }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f), maxLines = 1)
+                if (on) Icon(Ph.Check, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
+            }
+            Text(p.note, style = Type.Small, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -333,7 +344,9 @@ private fun FontTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, h
         Hint("Segure uma fonte enviada por você para removê-la.")
         ParamFader("Tamanho", doc.style.sizePct, 2.5f..11f, 5.2f, { String.format(Locale.US, "%.1f%%", it) }, { v -> vm.style { it.copy(sizePct = v) } }, step = 0.1f)
         ParamFader("Espaço entre letras", doc.style.letterSpacing, -0.05f..0.3f, 0f, { String.format(Locale.US, "%+.2f", it) }, { v -> vm.style { it.copy(letterSpacing = v) } }, step = 0.01f, bipolar = true)
-        Toggle("Tudo em maiúsculas", doc.style.uppercase, { on -> vm.style { it.copy(uppercase = on) } })
+        LabeledRow("Letras") {
+            Segmented(TextCase.entries.toList(), doc.style.textCase, { it.label }, { c -> vm.style { it.withCase(c) } }, Modifier.fillMaxWidth())
+        }
     } else {
         val ws = word.style
         FontPicker(vm.fonts, user, ws.fontId, { id -> vm.wordStyle(selected) { it.copy(fontId = id) } }, host.pickFont, { vm.deleteFont(it.id) }, allowInherit = true)
@@ -353,9 +366,21 @@ private fun FontTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, h
 @Composable
 private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
     if (selected == null) {
-        LabeledRow("Texto") { ColorRow(doc.style.color, { c -> c?.let { col -> vm.style { it.copy(color = col) } } }) }
-        LabeledRow("Palavra sendo falada") { ColorRow(doc.style.activeColor, { c -> c?.let { col -> vm.style { it.copy(activeColor = col) } } }) }
-        Hint("A cor da palavra falada aparece com os efeitos Karaokê, Pop, Fade, Subir e Zoom (aba Estilo).")
+        val st = doc.style
+        LabeledRow("Texto") { ColorRow(st.color, { c -> c?.let { col -> vm.style { it.copy(color = col) } } }) }
+        LabeledRow(if (st.alternateColors) "Segunda cor (alternada)" else "Palavra sendo falada") {
+            ColorRow(st.activeColor, { c -> c?.let { col -> vm.style { it.copy(activeColor = col) } } })
+        }
+        Toggle("Cores alternadas", st.alternateColors, { on -> vm.style { it.copy(alternateColors = on) } },
+            hint = "Uma palavra em cada cor. Bom para clipes curtos e com música.")
+        Divider()
+        Toggle("Destacar palavras-chave", st.emphasis, { on -> vm.style { it.copy(emphasis = on) } },
+            hint = "Números, valores e palavras de peso ganham cor e tamanho sozinhos. Palavras que você editou mantêm o seu estilo.")
+        if (st.emphasis) {
+            LabeledRow("Cor das palavras-chave") { ColorRow(st.emphasisColor, { c -> c?.let { col -> vm.style { it.copy(emphasisColor = col) } } }) }
+            ParamFader("Tamanho das palavras-chave", st.emphasisScale, 1f..1.8f, 1.25f, { String.format(Locale.US, "%.0f%%", it * 100) },
+                { v -> vm.style { it.copy(emphasisScale = v) } }, step = 0.05f)
+        }
     } else {
         val ws = doc.words[selected].style
         LabeledRow("Cor desta palavra") { ColorRow(ws.color, { c -> vm.wordStyle(selected) { it.copy(color = c) } }, allowNone = true) }
@@ -379,8 +404,10 @@ private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
     ParamFader("Contorno", st.strokePct, 0f..30f, 14f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(strokePct = v) } }, step = 1f)
     if (st.strokePct >= 0.5f) LabeledRow("Cor do contorno") { ColorRow(st.strokeColor, { c -> c?.let { col -> vm.style { it.copy(strokeColor = col) } } }) }
     Toggle("Sombra", st.shadow, { on -> vm.style { it.copy(shadow = on) } })
+    Toggle("Brilho neon", st.glow, { on -> vm.style { it.copy(glow = on) } }, hint = "Halo na cor do texto. Fica melhor sem contorno.")
     LabeledRow("Caixa de fundo") {
         Segmented(SubBox.entries.toList(), st.box, { it.label }, { b -> vm.style { it.copy(box = b) } }, Modifier.fillMaxWidth())
+        Text(st.box.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
     }
     if (st.box != SubBox.None) {
         LabeledRow("Cor da caixa") {

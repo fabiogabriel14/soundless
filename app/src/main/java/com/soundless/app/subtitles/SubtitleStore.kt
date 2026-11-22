@@ -85,6 +85,8 @@ class SubtitleStore(context: Context) {
             put("box", s.box.name); put("boxColor", s.boxColor); put("x", s.positionX.toDouble()); put("y", s.positionY.toDouble())
             put("wpl", s.maxWordsPerLine); put("lines", s.maxLines); put("caps", s.uppercase)
             put("anim", s.animation.name); put("ls", s.letterSpacing.toDouble())
+            put("lower", s.lowercase); put("emph", s.emphasis); put("emphColor", s.emphasisColor)
+            put("emphScale", s.emphasisScale.toDouble()); put("glow", s.glow); put("alt", s.alternateColors)
         }
 
         fun styleFrom(o: JSONObject): SubtitleStyle {
@@ -106,6 +108,12 @@ class SubtitleStore(context: Context) {
                 uppercase = o.optBoolean("caps", d.uppercase),
                 animation = runCatching { SubAnimation.valueOf(o.optString("anim")) }.getOrDefault(d.animation),
                 letterSpacing = o.optDouble("ls", d.letterSpacing.toDouble()).toFloat(),
+                lowercase = o.optBoolean("lower", d.lowercase),
+                emphasis = o.optBoolean("emph", d.emphasis),
+                emphasisColor = o.optInt("emphColor", d.emphasisColor),
+                emphasisScale = o.optDouble("emphScale", d.emphasisScale.toDouble()).toFloat(),
+                glow = o.optBoolean("glow", d.glow),
+                alternateColors = o.optBoolean("alt", d.alternateColors),
             )
         }
 
@@ -137,7 +145,7 @@ object SrtWriter {
             val words = cue.wordIdx.map { doc.words[it] }
             val a = words.firstNotNullOfOrNull { map.map(it.startMs) } ?: return@forEach
             val b = words.lastOrNull()?.let { map.map(it.endMs - 1)?.plus(1) } ?: (a + 1000)
-            val text = words.joinToString(" ") { it.text.trim() }.let { if (doc.style.uppercase) it.uppercase() else it }
+            val text = doc.style.display(words.joinToString(" ") { it.text.trim() })
             sb.append(n++).append('\n')
                 .append(ts(a)).append(" --> ").append(ts(maxOf(b, a + 300))).append('\n')
                 .append(text).append("\n\n")
