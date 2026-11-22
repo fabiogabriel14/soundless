@@ -239,7 +239,7 @@ private fun TemplatesTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
                                 nc.save()
                                 nc.scale(scale, scale)
                                 nc.translate(0f, (size.height / scale - vh) / 2f)
-                                vm.renderer.draw(nc, vw.toInt(), vh.toInt(), sample, sample.cues(), 450)
+                                vm.renderer.draw(nc, vw.toInt(), vh.toInt(), sample, sample.cues(), 1300)
                                 nc.restore()
                             }
                         }
@@ -355,7 +355,7 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
     if (selected == null) {
         LabeledRow("Texto") { ColorRow(doc.style.color, { c -> c?.let { col -> vm.style { it.copy(color = col) } } }) }
         LabeledRow("Palavra sendo falada") { ColorRow(doc.style.activeColor, { c -> c?.let { col -> vm.style { it.copy(activeColor = col) } } }) }
-        Hint("A cor da palavra falada aparece com as animações Karaokê e Pop (aba Estilo).")
+        Hint("A cor da palavra falada aparece com os efeitos Karaokê, Pop, Fade, Subir e Zoom (aba Estilo).")
     } else {
         val ws = doc.words[selected].style
         LabeledRow("Cor desta palavra") { ColorRow(ws.color, { c -> vm.wordStyle(selected) { it.copy(color = c) } }, allowNone = true) }
@@ -364,13 +364,17 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
     }
 }
 
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @UnstableApi
 @Composable
 private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
     if (selected != null) AppliesToAll(vm)
     val st = doc.style
     LabeledRow("Animação") {
-        Segmented(SubAnimation.entries.toList(), st.animation, { it.label }, { a -> vm.style { it.copy(animation = a) } }, Modifier.fillMaxWidth())
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SubAnimation.entries.forEach { an -> Chip(an.label, st.animation == an, { vm.style { it.copy(animation = an) } }) }
+        }
+        Text(st.animation.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
     }
     ParamFader("Contorno", st.strokePct, 0f..30f, 14f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(strokePct = v) } }, step = 1f)
     if (st.strokePct >= 0.5f) LabeledRow("Cor do contorno") { ColorRow(st.strokeColor, { c -> c?.let { col -> vm.style { it.copy(strokeColor = col) } } }) }

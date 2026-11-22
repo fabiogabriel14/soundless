@@ -40,6 +40,12 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val active: Boolean,
         val visible: Boolean,
         val popScale: Float,
+        /** Efeito de entrada: opacidade, deslocamento vertical (px) e escala. */
+        val alpha: Float = 1f,
+        val dy: Float = 0f,
+        val enterScale: Float = 1f,
+        /** Quantas letras mostrar (efeito digitando); null = todas. */
+        val chars: Int? = null,
     )
 
     fun draw(
@@ -67,15 +73,33 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             // a palavra fica ativa até a próxima começar (sem "buracos" entre palavras)
             val activeEnd = if (next != null && next.startMs - w.endMs < 400) next.startMs else max(w.endMs, w.startMs + 80)
             val active = t >= w.startMs && t < activeEnd
-            val visible = st.animation != SubAnimation.Reveal || t >= w.startMs
+            val visible = !st.animation.revealsWords || t >= w.startMs
             val pop = if (st.animation == SubAnimation.Pop && active) {
                 val k = ((t - w.startMs) / 120f).coerceIn(0f, 1f)
                 1f + 0.14f * (1f - (1f - k) * (1f - k)) * (1f - ((t - w.startMs - 120) / 200f).coerceIn(0f, 1f) * 0.5f)
             } else 1f
             val size = base * (ws.scale ?: 1f)
+            // efeitos de entrada (fade, subir, zoom, digitando)
+            val since = (t - w.startMs).toFloat()
+            val e = (since / ENTER_MS).coerceIn(0f, 1f)
+            val easeOut = 1f - (1f - e) * (1f - e) * (1f - e)
+            var alpha = 1f
+            var dy = 0f
+            var enter = 1f
+            var chars: Int? = null
+            when (st.animation) {
+                SubAnimation.Fade -> alpha = easeOut
+                SubAnimation.Rise -> { alpha = easeOut; dy = (1f - easeOut) * size * 0.45f }
+                SubAnimation.Zoom -> { alpha = easeOut; enter = 0.55f + 0.45f * backOut(e) }
+                SubAnimation.Typewriter -> {
+                    val dur = (w.endMs - w.startMs).coerceIn(120, 450).toFloat()
+                    chars = kotlin.math.ceil(text.length * (since / dur).coerceIn(0f, 1f)).toInt().coerceIn(0, text.length)
+                }
+                else -> Unit
+            }
             configure(fill, ws.fontId ?: st.fontId, size, ws.bold == true, ws.italic == true, st.letterSpacing)
             val fm = fill.fontMetrics
-            Item(i, w, text, size, fill.measureText(text), -fm.ascent, fm.descent, active, visible, pop)
+            Item(i, w, text, size, fill.measureText(text), -fm.ascent, fm.descent, active, visible, pop, alpha, dy, enter, chars)
         }
 
         // quebra em linhas: limite de palavras e de largura
@@ -135,19 +159,23 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
     private fun drawWord(canvas: Canvas, it: Item, x: Float, baseline: Float, rect: RectF, doc: SubtitleDoc, strokeW: Float, base: Float) {
         val st = doc.style
         val ws = it.word.style
-        val karaoke = st.animation == SubAnimation.Karaoke || st.animation == SubAnimation.Pop
         val color = when {
             ws.color != null -> ws.color
-            karaoke && it.active -> st.activeColor
+            st.animation.highlightsActive && it.active -> st.activeColor
             else -> st.color
         }
+        val a = it.alpha.coerceIn(0f, 1f)
+        if (a <= 0.01f) return
         val save = canvas.save()
-        if (it.popScale != 1f) canvas.scale(it.popScale, it.popScale, rect.centerX(), rect.centerY())
+        if (it.dy != 0f) canvas.translate(0f, it.dy)
+        val sc = it.popScale * it.enterScale
+        if (sc != 1f) canvas.scale(sc, sc, rect.centerX(), rect.centerY())
+        val n = it.chars ?: it.text.length
 
         // caixa atrás da palavra: destaque próprio, ou a palavra ativa no modo "caixa na palavra"
         val boxColor = ws.highlight ?: if (st.box == SubBox.Word && it.active) st.boxColor else null
         if (boxColor != null) {
-            boxPaint.color = boxColor
+            boxPaint.color = withAlpha(boxColor, a)
             val px = base * 0.16f
             canvas.drawRoundRect(RectF(rect.left - px, rect.top - px * 0.3f, rect.right + px, rect.bottom + px * 0.3f), base * 0.16f, base * 0.16f, boxPaint)
         }
@@ -155,19 +183,36 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         if (strokeW > 0f && boxColor == null) {
             configure(stroke, ws.fontId ?: st.fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
             stroke.strokeWidth = strokeW * (it.size / base)
-            stroke.color = st.strokeColor
-            if (st.shadow) stroke.setShadowLayer(base * 0.12f, 0f, base * 0.06f, 0x99000000.toInt()) else stroke.clearShadowLayer()
-            canvas.drawText(it.text, x, baseline, stroke)
+            stroke.color = withAlpha(st.strokeColor, a)
+            if (st.shadow) stroke.setShadowLayer(base * 0.12f, 0f, base * 0.06f, withAlpha(0x99000000.toInt(), a)) else stroke.clearShadowLayer()
+            canvas.drawText(it.text, 0, n, x, baseline, stroke)
             fill.clearShadowLayer()
         } else if (st.shadow && boxColor == null) {
-            fill.setShadowLayer(base * 0.14f, 0f, base * 0.05f, 0xB3000000.toInt())
+            fill.setShadowLayer(base * 0.14f, 0f, base * 0.05f, withAlpha(0xB3000000.toInt(), a))
         } else {
             fill.clearShadowLayer()
         }
-        fill.color = color
-        canvas.drawText(it.text, x, baseline, fill)
+        fill.color = withAlpha(color, a)
+        canvas.drawText(it.text, 0, n, x, baseline, fill)
         fill.clearShadowLayer()
         canvas.restoreToCount(save)
+    }
+
+    private fun withAlpha(color: Int, a: Float): Int {
+        val base = (color ushr 24) and 0xFF
+        return (color and 0x00FFFFFF) or (((base * a).toInt().coerceIn(0, 255)) shl 24)
+    }
+
+    /** Curva com leve "passada do ponto" (efeito mola) para o zoom. */
+    private fun backOut(x: Float): Float {
+        val c1 = 1.70158f
+        val c3 = c1 + 1f
+        val p = x - 1f
+        return 1f + c3 * p * p * p + c1 * p * p
+    }
+
+    private companion object {
+        const val ENTER_MS = 220f
     }
 
     private fun configure(p: Paint, fontId: String, size: Float, bold: Boolean, italic: Boolean, spacing: Float) {

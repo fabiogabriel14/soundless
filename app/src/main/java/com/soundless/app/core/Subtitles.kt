@@ -34,11 +34,22 @@ data class SubWord(
     val posY: Float? = null,
 )
 
-enum class SubAnimation(val label: String) {
-    None("Nenhuma"),
-    Karaoke("Karaokê"),
-    Pop("Pop"),
-    Reveal("Palavra a palavra"),
+enum class SubAnimation(val label: String, val detail: String) {
+    None("Nenhuma", "Bloco inteiro aparece de uma vez"),
+    Karaoke("Karaokê", "Palavra falada muda de cor"),
+    Pop("Pop", "Palavra falada cresce e muda de cor"),
+    Fade("Fade", "Cada palavra surge suavemente quando é dita"),
+    Rise("Subir", "Palavras surgem em fade subindo"),
+    Zoom("Zoom", "Palavras surgem em fade crescendo"),
+    Typewriter("Digitando", "Letra por letra, como digitação"),
+    Reveal("Palavra a palavra", "Palavras aparecem sem efeito"),
+    ;
+
+    /** Estes efeitos escondem as palavras que ainda não foram ditas. */
+    val revealsWords get() = this == Fade || this == Rise || this == Zoom || this == Typewriter || this == Reveal
+
+    /** Estes efeitos pintam a palavra falada com a cor de destaque. */
+    val highlightsActive get() = this == Karaoke || this == Pop || this == Fade || this == Rise || this == Zoom
 }
 
 enum class SubBox(val label: String) { None("Sem caixa"), Line("Caixa na linha"), Word("Caixa na palavra ativa") }
@@ -166,12 +177,25 @@ object SubtitlePresets {
             strokePct = 0f, shadow = true, maxWordsPerLine = 8, positionY = 0.9f, letterSpacing = 0.02f,
         ),
         "Documentário" to SubtitleStyle(
-            fontId = "dm_serif", sizePct = 4.8f, uppercase = false, animation = SubAnimation.Reveal,
+            fontId = "dm_serif", sizePct = 4.8f, uppercase = false, animation = SubAnimation.Fade,
             strokePct = 0f, shadow = true, maxWordsPerLine = 6, positionY = 0.86f, activeColor = 0xFFFFFFFF.toInt(),
         ),
         "Minimal" to SubtitleStyle(
             fontId = "poppins_bold", sizePct = 4.4f, uppercase = false, strokePct = 0f, shadow = true,
-            animation = SubAnimation.Reveal, maxWordsPerLine = 5, activeColor = 0xFFFFFFFF.toInt(),
+            animation = SubAnimation.Fade, maxWordsPerLine = 5, activeColor = 0xFFFFFFFF.toInt(),
+        ),
+        "Suave" to SubtitleStyle(
+            fontId = "montserrat_bold", sizePct = 5.4f, uppercase = false, strokePct = 0f, shadow = true,
+            animation = SubAnimation.Rise, maxWordsPerLine = 4, activeColor = 0xFFFFD43B.toInt(),
+        ),
+        "Explosão" to SubtitleStyle(
+            fontId = "montserrat_black", sizePct = 6.8f, animation = SubAnimation.Zoom, maxWordsPerLine = 3,
+            activeColor = 0xFFFF8A3D.toInt(), strokePct = 16f, positionY = 0.6f,
+        ),
+        "Digitando" to SubtitleStyle(
+            fontId = "plex_mono", sizePct = 4.6f, uppercase = false, strokePct = 0f, shadow = true,
+            box = SubBox.Line, boxColor = 0xCC000000.toInt(), animation = SubAnimation.Typewriter,
+            maxWordsPerLine = 5, activeColor = 0xFFFFFFFF.toInt(),
         ),
         "Manuscrito" to SubtitleStyle(
             fontId = "marker", sizePct = 6f, uppercase = false, activeColor = 0xFFFF8A3D.toInt(),
