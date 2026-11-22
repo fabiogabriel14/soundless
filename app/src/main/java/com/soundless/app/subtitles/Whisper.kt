@@ -31,7 +31,8 @@ object Whisper {
         fun onProgress(percent: Int)
     }
 
-    @JvmStatic external fun nativeInit(modelPath: String): Long
+    /** [alignmentHeads] = preset de alinhamento DTW do whisper.cpp (0 = desligado). */
+    @JvmStatic external fun nativeInit(modelPath: String, alignmentHeads: Int): Long
     @JvmStatic external fun nativeFree(ctx: Long)
     @JvmStatic external fun nativeAbort(ctx: Long)
     @JvmStatic external fun nativeTranscribe(
@@ -40,9 +41,16 @@ object Whisper {
 }
 
 /** Modelos de reconhecimento disponíveis (baixados sob demanda, uma única vez). */
-enum class WhisperModel(val file: String, val label: String, val detail: String, val sizeMb: Int) {
-    Base("ggml-base-q5_1.bin", "Rápido", "Bom para fala clara · 57 MB", 57),
-    Small("ggml-small-q5_1.bin", "Preciso", "Melhor em sotaques e ruído · 181 MB", 181),
+enum class WhisperModel(
+    val file: String,
+    val label: String,
+    val detail: String,
+    val sizeMb: Int,
+    /** whisper_alignment_heads_preset: WHISPER_AHEADS_BASE = 6, WHISPER_AHEADS_SMALL = 8. */
+    val alignmentHeads: Int,
+) {
+    Base("ggml-base-q5_1.bin", "Rápido", "Bom para fala clara · 57 MB", 57, 6),
+    Small("ggml-small-q5_1.bin", "Preciso", "Melhor em sotaques e ruído · 181 MB", 181, 8),
     ;
 
     val url get() = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$file"
@@ -123,7 +131,8 @@ class Transcriber(private val context: Context) {
         media: MediaInfo,
         settings: CleanSettings,
         trim: TrimRange,
-        model: File,
+        model: WhisperModel,
+        modelFile: File,
         language: String,
         onPhase: (String, Float) -> Unit,
     ): Result = withContext(Dispatchers.Default) {
@@ -142,7 +151,7 @@ class Transcriber(private val context: Context) {
 
         // 2) reconhecimento
         onPhase("Carregando modelo", 0f)
-        val handle = Whisper.nativeInit(model.absolutePath)
+        val handle = Whisper.nativeInit(modelFile.absolutePath, model.alignmentHeads)
         if (handle == 0L) error("Modelo corrompido. Apague e baixe de novo nas configurações.")
         ctx = handle
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8).let { if (it >= 8) 6 else it.coerceAtMost(4) }
@@ -172,7 +181,8 @@ class Transcriber(private val context: Context) {
             Whisper.nativeFree(handle)
         }
         currentCoroutineContext().ensureActive()
-        Result(tidy(words), lang)
+        onPhase("Sincronizando com a fala", 1f)
+        Result(SpeechAligner(audio, trim.startMs).refine(tidy(words)), lang)
     }
 
     fun abort() {
@@ -187,10 +197,15 @@ class Transcriber(private val context: Context) {
             if (line.isBlank()) return@forEach
             val p = line.split('\t')
             if (p[0] == "lang") { lang = p.getOrElse(1) { "auto" }; return@forEach }
-            if (p.size < 4) return@forEach
-            val w = p.subList(3, p.size).joinToString("\t").trim()
+            if (p.size < 5) return@forEach
+            val w = p.subList(4, p.size).joinToString("\t").trim()
             if (w.isEmpty()) return@forEach
-            out += SubWord(w, p[0].toLong() + offMs, p[1].toLong() + offMs, confidence = p[2].toFloatOrNull() ?: 1f)
+            val t0 = p[0].toLong()
+            val t1 = p[1].toLong()
+            // DTW dá um início bem mais preciso; só aceitamos se for coerente com o segmento
+            val dtw = p[3].toLongOrNull() ?: -1
+            val start = if (dtw >= 0 && dtw in (t0 - 400)..(t1 + 100)) dtw else t0
+            out += SubWord(w, start + offMs, maxOf(t1, start + 60) + offMs, confidence = p[2].toFloatOrNull() ?: 1f)
         }
         return out to lang
     }
@@ -207,6 +222,83 @@ class Transcriber(private val context: Context) {
                 val start = if (prev != null) maxOf(w.startMs, prev.endMs) else w.startMs
                 out += w.copy(startMs = start, endMs = maxOf(w.endMs, start + 60))
             }
+        }
+        return out
+    }
+}
+
+/**
+ * Ajusta o tempo de cada palavra à energia real da voz no áudio limpo:
+ * - se a palavra "começa" no silêncio, empurra o início até a voz começar;
+ * - se a voz começa um pouco antes, puxa o início para trás (sem invadir a palavra anterior);
+ * - corta o fim que se estende pelo silêncio.
+ * Resultado: o destaque acompanha a fala, sem adiantar nem atrasar.
+ */
+class SpeechAligner(audio16k: FloatArray, private val offsetMs: Long) {
+    private val db: FloatArray
+    private val speech: BooleanArray
+
+    init {
+        val hop = 160 // 10 ms a 16 kHz
+        val n = audio16k.size / hop
+        db = FloatArray(n) { f ->
+            var e = 0.0
+            for (i in f * hop until (f + 1) * hop) e += audio16k[i] * audio16k[i]
+            (10 * kotlin.math.log10(e / hop + 1e-12)).toFloat()
+        }
+        val sorted = db.sortedArray()
+        val floor = if (n > 0) sorted[(n * 0.10).toInt().coerceIn(0, n - 1)] else -90f
+        val peak = if (n > 0) sorted[(n * 0.95).toInt().coerceIn(0, n - 1)] else -20f
+        val thr = floor + maxOf(8f, (peak - floor) * 0.25f)
+        val raw = BooleanArray(n) { db[it] > thr }
+        // fecha buracos curtos (até 40 ms) dentro da fala
+        speech = raw.copyOf()
+        var f = 0
+        while (f < n) {
+            if (!raw[f]) {
+                var g = f
+                while (g < n && !raw[g]) g++
+                if (f > 0 && g < n && g - f <= 4) for (k in f until g) speech[k] = true
+                f = g
+            } else f++
+        }
+    }
+
+    private fun frame(ms: Long) = ((ms - offsetMs) / 10).toInt()
+    private fun ms(frame: Int) = offsetMs + frame * 10L
+    private fun isSpeech(f: Int) = f in speech.indices && speech[f]
+
+    fun refine(words: List<SubWord>): List<SubWord> {
+        if (speech.isEmpty()) return words
+        val out = ArrayList<SubWord>(words.size)
+        for ((i, w) in words.withIndex()) {
+            val prevEnd = out.lastOrNull()?.endMs ?: offsetMs
+            val nextStart = words.getOrNull(i + 1)?.startMs ?: Long.MAX_VALUE
+            var s = frame(w.startMs)
+            var e = frame(w.endMs)
+            if (!isSpeech(s)) {
+                // começa no silêncio: avança até a voz (no máximo 400 ms e antes do fim da palavra)
+                val limit = minOf(e, s + 40)
+                var k = s
+                while (k <= limit && !isSpeech(k)) k++
+                if (k <= limit) s = k
+            } else {
+                // a voz começou um pouco antes: recua até o começo dela (até 120 ms)
+                var k = s
+                while (k > s - 12 && isSpeech(k - 1) && ms(k - 1) > prevEnd) k--
+                s = k
+            }
+            if (!isSpeech(e) && e > s) {
+                // fim no silêncio: recua até o último trecho com voz + 40 ms de cauda
+                var k = e
+                while (k > s && !isSpeech(k)) k--
+                e = minOf(e, k + 4)
+            }
+            var start = maxOf(ms(s), prevEnd)
+            var end = maxOf(ms(e), start + 80)
+            if (end > nextStart && nextStart > start + 40) end = nextStart
+            if (start >= end) { start = w.startMs.coerceAtLeast(prevEnd); end = maxOf(w.endMs, start + 80) }
+            out += w.copy(startMs = start, endMs = end)
         }
         return out
     }

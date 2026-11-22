@@ -1,6 +1,7 @@
 // Ponte JNI para o whisper.cpp: transcrição com tempo por palavra.
 // Saída: UTF-8, uma linha de cabeçalho "lang\t<código>" seguida de
-// "início_ms\tfim_ms\tconfiança\ttexto" para cada palavra.
+// "início_ms\tfim_ms\tconfiança\tinício_dtw_ms\ttexto" para cada palavra
+// (início_dtw_ms = -1 quando o alinhamento DTW não está disponível).
 #include <jni.h>
 #include <android/log.h>
 #include <atomic>
@@ -40,11 +41,18 @@ void quiet_log(enum ggml_log_level level, const char *text, void *) {
 extern "C" {
 
 JNIEXPORT jlong JNICALL
-Java_com_soundless_app_subtitles_Whisper_nativeInit(JNIEnv *env, jclass, jstring path) {
+Java_com_soundless_app_subtitles_Whisper_nativeInit(JNIEnv *env, jclass, jstring path, jint aheads) {
     whisper_log_set(quiet_log, nullptr);
     const char *p = env->GetStringUTFChars(path, nullptr);
     whisper_context_params cp = whisper_context_default_params();
     cp.use_gpu = false;
+    if (aheads > 0) {
+        // Alinhamento DTW: tempo de cada palavra bem mais preciso.
+        // Não funciona com flash attention, então ela é desligada.
+        cp.flash_attn = false;
+        cp.dtw_token_timestamps = true;
+        cp.dtw_aheads_preset = static_cast<whisper_alignment_heads_preset>(aheads);
+    }
     whisper_context *w = whisper_init_from_file_with_params(p, cp);
     env->ReleaseStringUTFChars(path, p);
     if (!w) return 0;
@@ -130,16 +138,19 @@ Java_com_soundless_app_subtitles_Whisper_nativeTranscribe(
         float p = 0.f;
         const int nt = whisper_full_n_tokens(c->w, i);
         int counted = 0;
+        int64_t dtw = -1;
         for (int k = 0; k < nt; ++k) {
             whisper_token_data td = whisper_full_get_token_data(c->w, i, k);
             if (td.id >= whisper_token_eot(c->w)) continue;  // tokens especiais
+            if (dtw < 0 && td.t_dtw >= 0) dtw = td.t_dtw * 10;  // 1º token de texto = início da palavra
             p += td.p;
             counted++;
         }
         if (counted > 0) p /= (float) counted;
         std::string t(text);
         for (char &ch : t) if (ch == '\t' || ch == '\n') ch = ' ';
-        out += std::to_string(t0) + "\t" + std::to_string(t1) + "\t" + std::to_string(p) + "\t" + t + "\n";
+        out += std::to_string(t0) + "\t" + std::to_string(t1) + "\t" + std::to_string(p) + "\t" +
+               std::to_string(dtw) + "\t" + t + "\n";
     }
 
     jbyteArray arr = env->NewByteArray((jsize) out.size());

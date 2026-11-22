@@ -61,11 +61,16 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             val w = doc.words[i]
             val ws = w.style
             val text = if (st.uppercase) w.text.trim().uppercase() else w.text.trim()
-            val active = timeMs >= w.startMs && timeMs < max(w.endMs, w.startMs + 80)
-            val visible = st.animation != SubAnimation.Reveal || timeMs >= w.startMs
+            // o destaque entra um pouco antes do som: na tela, parece exatamente no tempo
+            val t = timeMs + SubtitleDoc.WORD_LEAD_MS
+            val next = doc.words.getOrNull(i + 1)
+            // a palavra fica ativa até a próxima começar (sem "buracos" entre palavras)
+            val activeEnd = if (next != null && next.startMs - w.endMs < 400) next.startMs else max(w.endMs, w.startMs + 80)
+            val active = t >= w.startMs && t < activeEnd
+            val visible = st.animation != SubAnimation.Reveal || t >= w.startMs
             val pop = if (st.animation == SubAnimation.Pop && active) {
-                val t = ((timeMs - w.startMs) / 120f).coerceIn(0f, 1f)
-                1f + 0.14f * (1f - (1f - t) * (1f - t)) * (1f - ((timeMs - w.startMs - 120) / 200f).coerceIn(0f, 1f) * 0.5f)
+                val k = ((t - w.startMs) / 120f).coerceIn(0f, 1f)
+                1f + 0.14f * (1f - (1f - k) * (1f - k)) * (1f - ((t - w.startMs - 120) / 200f).coerceIn(0f, 1f) * 0.5f)
             } else 1f
             val size = base * (ws.scale ?: 1f)
             configure(fill, ws.fontId ?: st.fontId, size, ws.bold == true, ws.italic == true, st.letterSpacing)
@@ -92,7 +97,9 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val lineGap = base * 0.12f
         val lineHeights = lines.map { l -> l.maxOf { it.ascent + it.descent } }
         val totalH = lineHeights.sum() + lineGap * (lines.size - 1)
-        var top = (st.positionY * height - totalH / 2).coerceAtMost(height * 0.97f - totalH).coerceAtLeast(height * 0.03f)
+        val (px, py) = doc.cuePosition(cue)
+        var top = (py * height - totalH / 2).coerceAtMost(height * 0.97f - totalH).coerceAtLeast(height * 0.03f)
+        val margin = width * 0.04f
 
         val boxes = mutableListOf<WordBox>()
         val strokeW = base * st.strokePct / 100f
@@ -100,7 +107,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             val lw = line.sumOf { it.width.toDouble() }.toFloat() + space * (line.size - 1)
             val asc = line.maxOf { it.ascent }
             val baseline = top + asc
-            var x = (width - lw) / 2f
+            var x = (px * width - lw / 2f).coerceAtMost(width - margin - lw).coerceAtLeast(margin)
 
             if (st.box == SubBox.Line) {
                 val pad = base * 0.28f

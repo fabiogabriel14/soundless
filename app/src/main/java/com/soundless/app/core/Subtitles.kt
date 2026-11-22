@@ -26,6 +26,12 @@ data class SubWord(
     val breakAfter: Boolean = false,
     /** Confiança do reconhecimento (0..1); baixa = sublinhar para revisão. */
     val confidence: Float = 1f,
+    /**
+     * Posição própria do BLOCO que começa nesta palavra (centro, 0..1 da tela).
+     * null = usa a posição geral. Só vale na primeira palavra do bloco.
+     */
+    val posX: Float? = null,
+    val posY: Float? = null,
 )
 
 enum class SubAnimation(val label: String) {
@@ -50,7 +56,8 @@ data class SubtitleStyle(
     val shadow: Boolean = true,
     val box: SubBox = SubBox.None,
     val boxColor: Int = 0xCC000000.toInt(),
-    /** Posição vertical do centro do bloco (0 = topo, 1 = base). */
+    /** Posição do centro do bloco (0..1): X = horizontal, Y = vertical (0 = topo). */
+    val positionX: Float = 0.5f,
     val positionY: Float = 0.78f,
     val maxWordsPerLine: Int = 4,
     val maxLines: Int = 2,
@@ -88,14 +95,34 @@ data class SubtitleDoc(
             cur += i
         }
         flush()
-        // a legenda some no começo da próxima, ou 0,6 s depois da última palavra
+        // O bloco aparece um pouco ANTES da primeira palavra (o olho lê antes do ouvido
+        // ouvir: é o que dá a sensação de "sincronizado") e some no começo do próximo,
+        // ou 0,6 s depois da última palavra.
+        val starts = LongArray(out.size)
+        for (k in out.indices) {
+            val prevLastWord = out.getOrNull(k - 1)?.endMs ?: 0L
+            starts[k] = maxOf(prevLastWord, out[k].startMs - CUE_LEAD_MS, 0L)
+        }
         return out.mapIndexed { k, c ->
-            val next = out.getOrNull(k + 1)?.startMs ?: Long.MAX_VALUE
-            c.copy(endMs = minOf(c.endMs + 600, next))
+            val next = if (k + 1 < out.size) starts[k + 1] else Long.MAX_VALUE
+            c.copy(startMs = starts[k], endMs = minOf(c.endMs + 600, next))
         }
     }
 
+    companion object {
+        /** Antecedência com que o bloco aparece antes da 1ª palavra. */
+        const val CUE_LEAD_MS = 150L
+        /** Antecedência do destaque da palavra falada (compensa a percepção visual). */
+        const val WORD_LEAD_MS = 60L
+    }
+
     fun cueAt(ms: Long, cues: List<Cue> = cues()): Cue? = cues.firstOrNull { ms >= it.startMs && ms < it.endMs }
+
+    /** Centro efetivo (x, y) do bloco: posição própria ou a geral. */
+    fun cuePosition(cue: Cue): Pair<Float, Float> {
+        val w = words[cue.wordIdx.first()]
+        return (w.posX ?: style.positionX) to (w.posY ?: style.positionY)
+    }
 }
 
 /** Uma legenda na tela: índices das palavras em [SubtitleDoc.words]. */
@@ -105,21 +132,68 @@ data class Cue(val wordIdx: List<Int>, val startMs: Long, val endMs: Long)
 object SubtitlePresets {
     val all = listOf(
         "Viral" to SubtitleStyle(),
-        "Clássico" to SubtitleStyle(
-            fontId = "inter", sizePct = 4.2f, uppercase = false, animation = SubAnimation.None,
-            strokePct = 0f, box = SubBox.Line, boxColor = 0xB3000000.toInt(), maxWordsPerLine = 7, positionY = 0.86f,
+        "Impacto" to SubtitleStyle(
+            fontId = "anton", sizePct = 7f, activeColor = 0xFFA3E635.toInt(), strokePct = 16f,
+            animation = SubAnimation.Pop, maxWordsPerLine = 2, maxLines = 1, positionY = 0.62f,
+        ),
+        "Palavra única" to SubtitleStyle(
+            fontId = "montserrat_black", sizePct = 8f, maxWordsPerLine = 1, maxLines = 1, positionY = 0.5f,
+            animation = SubAnimation.Pop, activeColor = 0xFFFFFFFF.toInt(), strokePct = 12f,
         ),
         "Destaque" to SubtitleStyle(
             fontId = "anton", sizePct = 6.4f, box = SubBox.Word, boxColor = 0xFFFF3B5C.toInt(),
             activeColor = 0xFFFFFFFF.toInt(), animation = SubAnimation.Pop, maxWordsPerLine = 3, strokePct = 10f,
         ),
+        "Caixa rosa" to SubtitleStyle(
+            fontId = "poppins_black", sizePct = 5.6f, box = SubBox.Word, boxColor = 0xFFF472B6.toInt(),
+            activeColor = 0xFFFFFFFF.toInt(), animation = SubAnimation.Karaoke, uppercase = false, strokePct = 0f, shadow = false, maxWordsPerLine = 3,
+        ),
+        "Neon" to SubtitleStyle(
+            fontId = "bebas", sizePct = 7.2f, color = 0xFF5CE1E6.toInt(), activeColor = 0xFFF472B6.toInt(),
+            strokePct = 0f, shadow = true, animation = SubAnimation.Karaoke, letterSpacing = 0.06f, maxWordsPerLine = 3,
+        ),
+        "Notícia" to SubtitleStyle(
+            fontId = "archivo_black", sizePct = 4.6f, color = 0xFF111111.toInt(), activeColor = 0xFF111111.toInt(),
+            strokePct = 0f, shadow = false, box = SubBox.Line, boxColor = 0xFFFFD43B.toInt(),
+            animation = SubAnimation.None, maxWordsPerLine = 5, positionY = 0.84f,
+        ),
+        "Clássico" to SubtitleStyle(
+            fontId = "inter", sizePct = 4.2f, uppercase = false, animation = SubAnimation.None,
+            strokePct = 0f, box = SubBox.Line, boxColor = 0xB3000000.toInt(), maxWordsPerLine = 7, positionY = 0.86f,
+        ),
+        "Cinema" to SubtitleStyle(
+            fontId = "inter_regular", sizePct = 3.8f, uppercase = false, animation = SubAnimation.None,
+            strokePct = 0f, shadow = true, maxWordsPerLine = 8, positionY = 0.9f, letterSpacing = 0.02f,
+        ),
+        "Documentário" to SubtitleStyle(
+            fontId = "dm_serif", sizePct = 4.8f, uppercase = false, animation = SubAnimation.Reveal,
+            strokePct = 0f, shadow = true, maxWordsPerLine = 6, positionY = 0.86f, activeColor = 0xFFFFFFFF.toInt(),
+        ),
         "Minimal" to SubtitleStyle(
             fontId = "poppins_bold", sizePct = 4.4f, uppercase = false, strokePct = 0f, shadow = true,
             animation = SubAnimation.Reveal, maxWordsPerLine = 5, activeColor = 0xFFFFFFFF.toInt(),
         ),
+        "Manuscrito" to SubtitleStyle(
+            fontId = "marker", sizePct = 6f, uppercase = false, activeColor = 0xFFFF8A3D.toInt(),
+            strokePct = 12f, animation = SubAnimation.Pop, maxWordsPerLine = 3,
+        ),
+        "Gamer" to SubtitleStyle(
+            fontId = "lilita", sizePct = 6.6f, color = 0xFFFFFFFF.toInt(), activeColor = 0xFF5CE1E6.toInt(),
+            strokeColor = 0xFF2E1065.toInt(), strokePct = 20f, animation = SubAnimation.Pop, maxWordsPerLine = 3,
+        ),
         "Quadrinhos" to SubtitleStyle(
-            fontId = "bangers", sizePct = 6.6f, color = 0xFFFFFFFF.toInt(), activeColor = 0xFF5CE1E6.toInt(),
+            fontId = "bangers", sizePct = 6.6f, color = 0xFFFFFFFF.toInt(), activeColor = 0xFFFFD43B.toInt(),
             strokePct = 18f, animation = SubAnimation.Pop, maxWordsPerLine = 3, letterSpacing = 0.04f,
         ),
+        "Condensada" to SubtitleStyle(
+            fontId = "oswald", sizePct = 6f, activeColor = 0xFFFF8A3D.toInt(), strokePct = 12f,
+            animation = SubAnimation.Karaoke, maxWordsPerLine = 4, letterSpacing = 0.02f,
+        ),
     )
+
+    /** Frase de exemplo para as miniaturas dos estilos. */
+    fun sample(style: SubtitleStyle): SubtitleDoc {
+        val words = listOf("Assim", "fica", "sua", "legenda").mapIndexed { i, w -> SubWord(w, i * 400L, i * 400L + 380) }
+        return SubtitleDoc(words, style.copy(positionX = 0.5f, positionY = 0.5f, maxLines = 1, maxWordsPerLine = maxOf(2, style.maxWordsPerLine)))
+    }
 }

@@ -41,6 +41,8 @@ class SubtitleStore(context: Context) {
                     put(JSONObject().apply {
                         put("t", w.text); put("s", w.startMs); put("e", w.endMs); put("c", w.confidence.toDouble())
                         if (w.breakAfter) put("br", true)
+                        w.posX?.let { put("px", it.toDouble()) }
+                        w.posY?.let { put("py", it.toDouble()) }
                         if (!w.style.isEmpty) put("st", wordStyleJson(w.style))
                     })
                 }
@@ -56,6 +58,8 @@ class SubtitleStore(context: Context) {
                     style = w.optJSONObject("st")?.let(::wordStyleFrom) ?: WordStyle(),
                     breakAfter = w.optBoolean("br", false),
                     confidence = w.optDouble("c", 1.0).toFloat(),
+                    posX = if (w.has("px")) w.getDouble("px").toFloat() else null,
+                    posY = if (w.has("py")) w.getDouble("py").toFloat() else null,
                 )
             }
             return SubtitleDoc(words, styleFrom(o.optJSONObject("style") ?: JSONObject()), o.optString("lang", "auto"))
@@ -78,7 +82,7 @@ class SubtitleStore(context: Context) {
         fun styleJson(s: SubtitleStyle) = JSONObject().apply {
             put("font", s.fontId); put("size", s.sizePct.toDouble()); put("color", s.color); put("active", s.activeColor)
             put("stroke", s.strokePct.toDouble()); put("strokeColor", s.strokeColor); put("shadow", s.shadow)
-            put("box", s.box.name); put("boxColor", s.boxColor); put("y", s.positionY.toDouble())
+            put("box", s.box.name); put("boxColor", s.boxColor); put("x", s.positionX.toDouble()); put("y", s.positionY.toDouble())
             put("wpl", s.maxWordsPerLine); put("lines", s.maxLines); put("caps", s.uppercase)
             put("anim", s.animation.name); put("ls", s.letterSpacing.toDouble())
         }
@@ -95,6 +99,7 @@ class SubtitleStore(context: Context) {
                 shadow = o.optBoolean("shadow", d.shadow),
                 box = runCatching { SubBox.valueOf(o.optString("box")) }.getOrDefault(d.box),
                 boxColor = o.optInt("boxColor", d.boxColor),
+                positionX = o.optDouble("x", d.positionX.toDouble()).toFloat(),
                 positionY = o.optDouble("y", d.positionY.toDouble()).toFloat(),
                 maxWordsPerLine = o.optInt("wpl", d.maxWordsPerLine),
                 maxLines = o.optInt("lines", d.maxLines),

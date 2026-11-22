@@ -1,27 +1,26 @@
 package com.soundless.app.ui.editor
 
+import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,37 +32,46 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import com.soundless.app.core.MediaInfo
 import com.soundless.app.core.Monitor
 import com.soundless.app.ui.components.IconBtn
 import com.soundless.app.ui.components.LiveSpectrogram
 import com.soundless.app.ui.components.Overline
+import com.soundless.app.ui.components.SecondaryButton
+import com.soundless.app.ui.components.SegmentMeter
 import com.soundless.app.ui.components.Segmented
 import com.soundless.app.ui.components.Timeline
+import com.soundless.app.ui.components.Toggle
 import com.soundless.app.ui.icons.Ph
+import com.soundless.app.ui.subtitles.OverlayEditing
 import com.soundless.app.ui.subtitles.SubtitleHost
 import com.soundless.app.ui.subtitles.SubtitleOverlay
-import com.soundless.app.ui.subtitles.SubtitlesPanel
+import com.soundless.app.ui.subtitles.SubtitleTools
 import com.soundless.app.ui.subtitles.SubtitlesViewModel
-import androidx.compose.runtime.saveable.rememberSaveable
 import com.soundless.app.ui.theme.Palette
 import com.soundless.app.ui.theme.Type
 import java.util.Locale
 
+/**
+ * Editor: a prévia (vídeo, linha do tempo e transporte) fica FIXA no topo; só as
+ * ferramentas embaixo rolam. Assim qualquer ajuste é visto na hora.
+ */
 @OptIn(UnstableApi::class)
 @Composable
 fun EditorScreen(
@@ -80,15 +88,6 @@ fun EditorScreen(
     var tab by rememberSaveable { mutableStateOf(0) }
     BackHandler { if (su.selected != null) subs.select(null) else onBack() }
     LaunchedEffect(media.uri) { subs.attach(media) }
-    val doc = su.doc
-    val stageOverlay: @Composable (Long) -> Unit = { pos ->
-        if (doc != null && !doc.isEmpty) {
-            SubtitleOverlay(
-                subs.renderer, doc, pos, if (tab == 1) su.selected else null,
-                onTapWord = if (tab == 1) { i -> subs.select(i); if (i != null) vm.player.pause() } else null,
-            )
-        }
-    }
 
     var position by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
@@ -118,68 +117,65 @@ fun EditorScreen(
         }
     }
 
+    val doc = su.doc
+    val editingSubs = tab == 1
+    val overlay: @Composable () -> Unit = {
+        if (doc != null && !doc.isEmpty) {
+            SubtitleOverlay(
+                subs.renderer, doc, position, if (editingSubs) su.selected else null,
+                editing = if (editingSubs) OverlayEditing(
+                    onTapWord = { i -> subs.select(i); if (i != null) vm.player.pause() },
+                    onMove = { first, x, y -> subs.moveTo(first, x, y) },
+                    onMoveEnd = {},
+                ) else null,
+            )
+        }
+    }
+
+    // a prévia ocupa no máximo ~40% da altura da tela
+    val maxStage = (LocalConfiguration.current.screenHeightDp * 0.40f).dp
+
     Column(Modifier.fillMaxSize()) {
         EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                Spacer(Modifier.height(4.dp))
-                if (media.hasVideo) {
-                    VideoStage(vm, u.monitor, modeColor) { stageOverlay(position) }
-                    Spacer(Modifier.height(12.dp))
-                    Timeline(
-                        u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
-                        vm::seekTo, vm::setTrim, Modifier.fillMaxWidth().height(56.dp), removed,
-                    )
-                } else {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Palette.Panel)
-                            .border(1.dp, Palette.Line, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 14.dp, vertical = 16.dp),
-                    ) {
-                        ModeBadge(u.monitor, modeColor)
-                        Spacer(Modifier.height(12.dp))
-                        Timeline(
-                            u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
-                            vm::seekTo, vm::setTrim, Modifier.fillMaxWidth().height(128.dp), removed,
-                        )
-                        if (doc != null && !doc.isEmpty && tab == 1) {
-                            // áudio sem vídeo: prévia da legenda num quadro 16:9
-                            Spacer(Modifier.height(12.dp))
-                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
-                                stageOverlay(position)
-                            }
-                        }
-                    }
+
+        // ---------- área fixa ----------
+        Column(Modifier.padding(horizontal = 12.dp)) {
+            if (media.hasVideo) {
+                VideoStage(vm, media, u.monitor, modeColor, maxStage, overlay)
+            } else if (editingSubs && doc != null && !doc.isEmpty) {
+                // áudio: prévia da legenda num quadro escuro
+                Box(Modifier.fillMaxWidth().height(min(maxStage, 200.dp)).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+                    overlay()
+                    Box(Modifier.padding(8.dp)) { ModeBadge(u.monitor, modeColor) }
                 }
-                TimeRow(position, u.trim.startMs, u.trim.end(media.durationMs), media.durationMs)
-                Spacer(Modifier.height(10.dp))
-                TrimTools(
-                    trimmed = !u.trim.isFull(media.durationMs),
-                    loop = u.loop,
-                    onIn = vm::markIn, onOut = vm::markOut, onClear = vm::clearTrim, onLoop = vm::toggleLoop,
-                    onBack5 = { vm.nudge(-5000) }, onFwd5 = { vm.nudge(5000) },
-                )
-                Spacer(Modifier.height(14.dp))
-                Transport(playing, u.monitor, vm::togglePlay, vm::setMonitor)
-                Spacer(Modifier.height(14.dp))
-                MeterPanel(vm, u.monitor, playing, u.spectrogram, vm::toggleSpectrogram)
             }
-            TabBar(tab, doc?.isEmpty == false) { tab = it }
-            if (tab == 0) AudioPanels(vm, u) else SubtitlesPanel(subs, media, subHost, position)
+            Spacer(Modifier.height(8.dp))
+            Timeline(
+                u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
+                vm::seekTo, vm::setTrim,
+                Modifier.fillMaxWidth().height(if (media.hasVideo || editingSubs) 40.dp else 96.dp), removed,
+            )
+            Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor)
+            if (!editingSubs) MeterStrip(vm, u.monitor, playing)
+        }
+        TabBar(tab, doc?.isEmpty == false) { tab = it }
+
+        // ---------- ferramentas (rolam) ----------
+        if (tab == 0) {
+            AudioTools(vm, u, playing, Modifier.weight(1f))
+        } else {
+            SubtitleTools(subs, media, subHost, position, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
 private fun TabBar(tab: Int, hasSubs: Boolean, onTab: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
         listOf("Áudio" to Ph.Waveform, "Legendas" to Ph.Subtitles).forEachIndexed { i, (label, icon) ->
             val on = tab == i
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onTab(i) }.padding(top = 10.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onTab(i) }.padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -191,7 +187,7 @@ private fun TabBar(tab: Int, hasSubs: Boolean, onTab: (Int) -> Unit) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(Palette.Signal))
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) Palette.Signal else Palette.Line))
             }
         }
@@ -217,21 +213,16 @@ private fun EditorTopBar(
     onExport: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconBtn(Ph.ArrowLeft, "Voltar", onBack)
         Column(Modifier.weight(1f).padding(start = 2.dp, end = 6.dp)) {
             Text(media.name, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val ch = when (media.channels) { 1 -> "mono"; 2 -> "estéreo"; else -> "${media.channels} ch" }
-            Text(
-                "${fmtTime(media.durationMs)} · ${media.sampleRate / 1000} kHz · $ch",
-                style = Type.Value.copy(color = Palette.TextFaint, fontSize = Type.Small.fontSize),
-                maxLines = 1,
-            )
+            Text(fmtTime(media.durationMs), style = Type.Value.copy(color = Palette.TextFaint, fontSize = Type.Small.fontSize), maxLines = 1)
         }
-        IconBtn(Ph.ArrowUUpLeft, "Desfazer", onUndo, enabled = canUndo, size = 40.dp)
-        IconBtn(Ph.ArrowUUpRight, "Refazer", onRedo, enabled = canRedo, size = 40.dp)
+        IconBtn(Ph.ArrowUUpLeft, "Desfazer ajuste de áudio", onUndo, enabled = canUndo, size = 40.dp)
+        IconBtn(Ph.ArrowUUpRight, "Refazer ajuste de áudio", onRedo, enabled = canRedo, size = 40.dp)
         IconBtn(Ph.Stack, "Fila de exportação", onQueue, size = 40.dp)
         Spacer(Modifier.width(4.dp))
         Row(
@@ -265,10 +256,16 @@ fun ModeBadge(monitor: Monitor, color: Color) {
     }
 }
 
+/**
+ * Vídeo num TextureView com tamanho calculado por nós (proporção do vídeo dentro do
+ * espaço disponível). Diferente do PlayerView, não se redimensiona sozinho quando
+ * uma janela (como a de exportação) abre por cima.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoStage(vm: EditorViewModel, monitor: Monitor, modeColor: Color, overlay: @Composable () -> Unit) {
-    var aspect by remember { mutableFloatStateOf(16f / 9f) }
+private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, modeColor: Color, maxHeight: Dp, overlay: @Composable () -> Unit) {
+    val initial = if (media.displayWidth > 0 && media.displayHeight > 0) media.displayWidth.toFloat() / media.displayHeight else 16f / 9f
+    var aspect by remember(media.uri) { mutableFloatStateOf(initial) }
     DisposableEffect(vm.player) {
         val l = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -278,149 +275,146 @@ private fun VideoStage(vm: EditorViewModel, monitor: Monitor, modeColor: Color, 
             }
         }
         vm.player.addListener(l)
-        val vs = vm.player.videoSize
-        if (vs.width > 0 && vs.height > 0) aspect = vs.width * vs.pixelWidthHeightRatio / vs.height
         onDispose { vm.player.removeListener(l) }
     }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .heightIn(max = 380.dp)
-                .aspectRatio(aspect.coerceIn(0.5f, 2.4f))
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.Black),
-        ) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(maxHeight), contentAlignment = Alignment.Center) {
+        val a = aspect.coerceIn(0.4f, 2.5f)
+        // maior retângulo com a proporção do vídeo que cabe no espaço
+        val w = min(maxWidth, maxHeight * a)
+        val h = w / a
+        Box(Modifier.size(w, h).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
             AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setShutterBackgroundColor(android.graphics.Color.BLACK)
-                        player = vm.player
-                    }
-                },
-                update = { it.player = vm.player },
-                onRelease = { it.player = null },
+                factory = { ctx -> TextureView(ctx).also { vm.player.setVideoTextureView(it) } },
+                onRelease = { vm.player.clearVideoTextureView(it) },
                 modifier = Modifier.fillMaxSize(),
             )
             overlay()
-            Box(Modifier.padding(10.dp)) { ModeBadge(monitor, modeColor) }
+            Box(Modifier.padding(8.dp)) { ModeBadge(monitor, modeColor) }
         }
     }
 }
 
 @Composable
-private fun TimeRow(pos: Long, start: Long, end: Long, duration: Long) {
+private fun Transport(
+    playing: Boolean,
+    pos: Long,
+    u: EditorUi,
+    duration: Long,
+    onPlay: () -> Unit,
+    onLoop: () -> Unit,
+    onMonitor: (Monitor) -> Unit,
+) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(fmtTime(pos, tenths = true), style = Type.Value.copy(color = Palette.Text))
-        Spacer(Modifier.weight(1f))
-        val trimmed = start > 0 || end < duration
+        Box(
+            Modifier.size(46.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.width(76.dp)) {
+            Text(fmtTime(pos, tenths = true), style = Type.Value)
+            val end = u.trim.end(duration)
+            val trimmed = u.trim.startMs > 0 || end < duration
+            Text(
+                if (trimmed) "corte ${fmtTime(end - u.trim.startMs)}" else fmtTime(duration),
+                style = Type.Small.copy(color = if (trimmed) Palette.Signal else Palette.TextFaint),
+            )
+        }
+        IconBtn(Ph.Repeat, "Repetir", onLoop, active = u.loop, size = 38.dp)
+        Spacer(Modifier.width(6.dp))
+        Segmented(Monitor.entries.toList(), u.monitor, label = { it.label }, onSelect = onMonitor, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Linha compacta de medição sempre visível na aba Áudio. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun MeterStrip(vm: EditorViewModel, monitor: Monitor, playing: Boolean) {
+    val m = vm.live.meters
+    var red by remember { mutableFloatStateOf(0f) }
+    var out by remember { mutableFloatStateOf(-90f) }
+    var lufs by remember { mutableFloatStateOf(-70f) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos { }
+            red = m.reductionDb; out = m.outputDb; lufs = m.shortTermLufs; err = vm.live.engineError
+        }
+    }
+    err?.let {
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ph.WarningCircleFill, null, tint = Palette.Danger, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(it, style = Type.Small.copy(color = Palette.Text))
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            if (trimmed) "${fmtTime(start)} → ${fmtTime(end)} · ${fmtTime(end - start)}" else fmtTime(duration),
-            style = Type.Value.copy(color = if (trimmed) Palette.Signal else Palette.TextFaint),
+            if (monitor == Monitor.Processed && playing) String.format(Locale.US, "−%.1f dB ruído", red) else "— ruído",
+            style = Type.Value.copy(color = Palette.Signal, fontSize = Type.Small.fontSize), modifier = Modifier.width(98.dp),
+        )
+        SegmentMeter(((out + 60f) / 60f).coerceIn(0f, 1f), if (monitor == Monitor.Processed) Palette.Signal else Palette.Raw, Modifier.weight(1f), segments = 24)
+        Text(
+            if (lufs > -69f && playing) String.format(Locale.US, "%.0f LUFS", lufs) else "— LUFS",
+            style = Type.Value.copy(color = Palette.TextDim, fontSize = Type.Small.fontSize), modifier = Modifier.width(72.dp).padding(start = 8.dp),
         )
     }
 }
 
-@Composable
-private fun TrimTools(
-    trimmed: Boolean,
-    loop: Boolean,
-    onIn: () -> Unit,
-    onOut: () -> Unit,
-    onClear: () -> Unit,
-    onLoop: () -> Unit,
-    onBack5: () -> Unit,
-    onFwd5: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Palette.Panel)
-            .border(1.dp, Palette.Line, RoundedCornerShape(12.dp))
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ToolBtn("−5s", null, onBack5)
-        ToolBtn("Início", Ph.ArrowLineLeft, onIn)
-        ToolBtn("Fim", Ph.ArrowLineRight, onOut)
-        ToolBtn("+5s", null, onFwd5)
-        Spacer(Modifier.weight(1f))
-        if (trimmed) IconBtn(Ph.X, "Remover corte", onClear, size = 38.dp, tint = Palette.TextDim)
-        IconBtn(Ph.Repeat, "Repetir trecho", onLoop, active = loop, size = 38.dp)
-    }
-}
-
-@Composable
-private fun ToolBtn(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
-    Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, null, tint = Palette.TextDim, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
-        }
-        Text(label, style = Type.Label.copy(color = Palette.TextDim))
-    }
-}
-
-@Composable
-private fun Transport(playing: Boolean, monitor: Monitor, onPlay: () -> Unit, onMonitor: (Monitor) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(56.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = onPlay),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Overline("Ouvir", Modifier.padding(start = 2.dp, bottom = 4.dp))
-            Segmented(
-                Monitor.entries.toList(), monitor,
-                label = { it.label },
-                onSelect = onMonitor,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
+/** Ferramenta Corte: marcar início/fim no ponto atual, pular, limpar. */
 @OptIn(UnstableApi::class)
 @Composable
-private fun MeterPanel(vm: EditorViewModel, monitor: Monitor, playing: Boolean, spectro: Boolean, onSpectro: () -> Unit) {
+fun TrimTool(vm: EditorViewModel, u: EditorUi) {
+    val media = u.media ?: return
+    val end = u.trim.end(media.durationMs)
+    Text(
+        "Arraste as alças nas pontas da linha do tempo, ou use os botões no ponto em que o vídeo está.",
+        style = Type.Small, modifier = Modifier.padding(vertical = 6.dp),
+    )
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Overline("Início")
+            Text(fmtTime(u.trim.startMs, tenths = true), style = Type.Value)
+        }
+        Column(Modifier.weight(1f)) {
+            Overline("Fim")
+            Text(fmtTime(end, tenths = true), style = Type.Value)
+        }
+        Column(Modifier.weight(1f)) {
+            Overline("Duração")
+            Text(fmtTime(end - u.trim.startMs, tenths = true), style = Type.Value.copy(color = Palette.Signal))
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SecondaryButton(Ph.ArrowLineLeft, "Início aqui", Modifier.weight(1f), onClick = vm::markIn)
+        SecondaryButton(Ph.ArrowLineRight, "Fim aqui", Modifier.weight(1f), onClick = vm::markOut)
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SecondaryButton(null, "−5 s", Modifier.weight(1f)) { vm.nudge(-5000) }
+        SecondaryButton(null, "+5 s", Modifier.weight(1f)) { vm.nudge(5000) }
+        SecondaryButton(Ph.X, "Sem corte", Modifier.weight(1f), enabled = !u.trim.isFull(media.durationMs), onClick = vm::clearTrim)
+    }
+}
+
+/** Ferramenta Medidores: valores completos e espectrograma. */
+@OptIn(UnstableApi::class)
+@Composable
+fun MeterPanel(vm: EditorViewModel, monitor: Monitor, playing: Boolean, spectro: Boolean, onSpectro: () -> Unit) {
     val m = vm.live.meters
     var inDb by remember { mutableFloatStateOf(-90f) }
     var outDb by remember { mutableFloatStateOf(-90f) }
     var red by remember { mutableFloatStateOf(0f) }
     var gr by remember { mutableFloatStateOf(0f) }
     var lufs by remember { mutableFloatStateOf(-70f) }
-    var engineError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
             withFrameNanos { }
             inDb = m.inputDb; outDb = m.outputDb; red = m.reductionDb; gr = m.gainReductionDb; lufs = m.shortTermLufs
-            engineError = vm.live.engineError
         }
     }
     fun lvl(db: Float) = ((db + 60f) / 60f).coerceIn(0f, 1f)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Palette.Panel)
-            .border(1.dp, Palette.Line, RoundedCornerShape(14.dp))
-            .padding(14.dp),
-    ) {
-        engineError?.let {
-            Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ph.WarningCircleFill, null, tint = Palette.Danger, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(it, style = Type.Small.copy(color = Palette.Text))
-            }
-        }
+    Column(Modifier.padding(top = 6.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Stat("Ruído removido", if (monitor != Monitor.Processed) "—" else String.format(Locale.US, "%.1f", red), "dB", Palette.Signal, Modifier.weight(1f))
             Stat("Loudness (3 s)", if (lufs <= -69f || !playing) "—" else String.format(Locale.US, "%.1f", lufs), "LUFS", Palette.Text, Modifier.weight(1f))
@@ -431,18 +425,8 @@ private fun MeterPanel(vm: EditorViewModel, monitor: Monitor, playing: Boolean, 
         Spacer(Modifier.height(8.dp))
         MeterRow("OUT", lvl(outDb), if (monitor == Monitor.Processed) Palette.Signal else if (monitor == Monitor.Removed) Palette.Danger else Palette.Raw, outDb)
         Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onSpectro).padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Ph.ChartBar, null, tint = if (spectro) Palette.Signal else Palette.TextFaint, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(if (spectro) "Ocultar espectrograma" else "Mostrar espectrograma", style = Type.Small.copy(color = Palette.TextDim))
-        }
-        if (spectro) {
-            Spacer(Modifier.height(6.dp))
-            LiveSpectrogram(vm.live.specIn, vm.live.specOut, Modifier.fillMaxWidth())
-        }
+        Toggle("Espectrograma ao vivo", spectro, { onSpectro() }, hint = "Compare a entrada e a saída enquanto toca.")
+        if (spectro) LiveSpectrogram(vm.live.specIn, vm.live.specOut, Modifier.fillMaxWidth())
     }
 }
 
@@ -462,7 +446,7 @@ private fun Stat(label: String, value: String, unit: String, color: Color, modif
 private fun MeterRow(label: String, level: Float, color: Color, db: Float) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = Type.Overline, modifier = Modifier.width(34.dp))
-        com.soundless.app.ui.components.SegmentMeter(level, color, Modifier.weight(1f))
+        SegmentMeter(level, color, Modifier.weight(1f))
         Text(
             if (db <= -89f) "  −∞" else String.format(Locale.US, "%4.0f", db),
             style = Type.Value.copy(color = Palette.TextFaint),

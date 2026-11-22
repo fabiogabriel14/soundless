@@ -34,6 +34,9 @@ sealed interface SubPhase {
     data class Error(val message: String) : SubPhase
 }
 
+/** O que o arrasto na prévia move. */
+enum class MoveScope(val label: String) { All("Todas as legendas"), Block("Só este bloco") }
+
 data class SubtitlesUi(
     val doc: SubtitleDoc? = null,
     val selected: Int? = null,
@@ -44,6 +47,7 @@ data class SubtitlesUi(
     val saveSrt: Boolean = true,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    val moveScope: MoveScope = MoveScope.All,
 )
 
 @UnstableApi
@@ -92,7 +96,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${u.model.sizeMb} MB)", 0f)) }
                     models.download(u.model) { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${u.model.sizeMb} MB)", p)) } }
                 }
-                val res = transcriber.run(media, settings, trim, models.file(u.model), u.language) { label, p ->
+                val res = transcriber.run(media, settings, trim, u.model, models.file(u.model), u.language) { label, p ->
                     _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
                 }
                 if (res.words.isEmpty()) {
@@ -175,7 +179,43 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun wordStyle(i: Int, f: (WordStyle) -> WordStyle) = word(i) { it.copy(style = f(it.style)) }
-    fun wordText(i: Int, text: String) = word(i, coalesce = false) { it.copy(text = text.trim().ifBlank { it.text }, confidence = 1f) }
+    /** Aplica o texto enquanto o usuário digita (um único passo de desfazer por palavra). */
+    fun wordText(i: Int, text: String) {
+        if (text.isBlank()) return
+        word(i, coalesce = true) { it.copy(text = text, confidence = 1f) }
+    }
+
+    fun setMoveScope(m: MoveScope) = _ui.update { it.copy(moveScope = m) }
+
+    /**
+     * Move a legenda para o centro (x, y) em frações da tela. Com escopo "Todas",
+     * muda a posição geral; com "Só este bloco", só o bloco que começa em [firstWord].
+     */
+    fun moveTo(firstWord: Int, x: Float, y: Float) {
+        val d = _ui.value.doc ?: return
+        val cx = x.coerceIn(0.05f, 0.95f)
+        val cy = y.coerceIn(0.05f, 0.95f)
+        if (_ui.value.moveScope == MoveScope.All) {
+            setDoc(d.copy(style = d.style.copy(positionX = cx, positionY = cy)), coalesce = true)
+        } else {
+            word(firstWord) { it.copy(posX = cx, posY = cy) }
+        }
+    }
+
+    fun resetBlockPosition(firstWord: Int) = word(firstWord, coalesce = false) { it.copy(posX = null, posY = null) }
+
+    fun resetAllBlockPositions() {
+        val d = _ui.value.doc ?: return
+        setDoc(d.copy(words = d.words.map { it.copy(posX = null, posY = null) }))
+    }
+
+    /** Primeira palavra do bloco em que a palavra [i] está (ou do bloco no instante [ms]). */
+    fun blockStart(i: Int?, ms: Long): Int? {
+        val d = _ui.value.doc ?: return null
+        val cues = d.cues()
+        val cue = if (i != null) cues.firstOrNull { i in it.wordIdx } else d.cueAt(ms, cues)
+        return cue?.wordIdx?.first()
+    }
     fun toggleBreak(i: Int) = word(i, coalesce = false) { it.copy(breakAfter = !it.breakAfter) }
     fun resetWordStyle(i: Int) = word(i, coalesce = false) { it.copy(style = WordStyle()) }
 
