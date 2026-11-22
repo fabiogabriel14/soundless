@@ -40,6 +40,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
@@ -253,19 +255,46 @@ private fun EditorTopBar(
     }
 }
 
+/**
+ * Indicador discreto do que está tocando, sem texto: uma onda lisa (som limpo),
+ * uma onda áspera (original) ou a onda áspera riscada (só o ruído removido).
+ */
 @Composable
 fun ModeBadge(monitor: Monitor, color: Color) {
-    Row(
+    val desc = when (monitor) {
+        Monitor.Processed -> "Ouvindo o som limpo"
+        Monitor.Original -> "Ouvindo o original"
+        Monitor.Removed -> "Ouvindo só o ruído removido"
+    }
+    Box(
         Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Palette.Bg.copy(alpha = 0.75f))
-            .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(Palette.Bg.copy(alpha = 0.72f))
+            .border(1.dp, color.copy(alpha = 0.5f), CircleShape)
+            .semantics { contentDescription = desc },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(6.dp))
-        Text(monitor.label.uppercase(), style = Type.Overline.copy(color = color))
+        androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+            val w = size.width
+            val h = size.height
+            val mid = h / 2
+            val path = androidx.compose.ui.graphics.Path()
+            val steps = 28
+            for (i in 0..steps) {
+                val x = w * i / steps
+                val t = i / steps.toFloat()
+                val smooth = kotlin.math.sin(t * 2f * Math.PI.toFloat() * 1.5f) * h * 0.26f
+                // ruído: serrilhado determinístico por cima da onda
+                val rough = if (monitor == Monitor.Processed) 0f else (if (i % 2 == 0) 1f else -1f) * h * 0.14f * (0.6f + 0.4f * kotlin.math.sin(i * 1.7f))
+                val y = mid - smooth - rough
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            if (monitor == Monitor.Removed) {
+                drawLine(color, androidx.compose.ui.geometry.Offset(w * 0.1f, h * 0.9f), androidx.compose.ui.geometry.Offset(w * 0.9f, h * 0.1f), 1.8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
     }
 }
 

@@ -590,7 +590,6 @@ private fun TimingTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?)
 
 // ---------------------------------------------------------------- peças
 
-@UnstableApi
 // ---------------------------------------------------------------- título de gancho
 
 @UnstableApi
@@ -705,6 +704,7 @@ private fun EmojiTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
     }
 }
 
+@UnstableApi
 @Composable
 private fun WordActions(vm: SubtitlesViewModel, i: Int, text: String) {
     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
