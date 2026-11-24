@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -112,7 +113,7 @@ fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions
             if (loading) Text("Abrindo arquivo…", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Overline("Recentes", Modifier.weight(1f))
+                Overline("Projetos", Modifier.weight(1f))
                 if (recent.isNotEmpty()) Text("segure para remover", style = Type.Small)
             }
             Spacer(Modifier.height(8.dp))
@@ -123,7 +124,13 @@ fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions
                 )
             }
         }
-        items(recent, key = { it.uri.toString() }) { p -> RecentRow(p, actions) }
+        // grade de 2 colunas com miniatura grande
+        items(recent.chunked(2), key = { row -> row.joinToString { it.uri.toString() } }) { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { p -> ProjectCard(p, actions, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
         item { Spacer(Modifier.height(24.dp)) }
     }
 }
@@ -202,6 +209,65 @@ private fun RecentRow(p: Project, actions: HomeActions) {
     if (confirm) {
         ConfirmDialog(
             "Remover dos recentes?", "O arquivo original não é apagado. Só some desta lista, junto com os ajustes salvos.",
+            "Remover", danger = true, onConfirm = { actions.removeProject(p); confirm = false }, onDismiss = { confirm = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ProjectCard(p: Project, actions: HomeActions, modifier: Modifier) {
+    var confirm by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    var thumb by remember(p.uri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(p.uri) {
+        if (p.hasVideo) thumb = withContext(Dispatchers.IO) { runCatching { MediaProbe.thumbnail(ctx, p.uri) }.getOrNull() }
+    }
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(onClick = { actions.openProject(p) }, onLongClick = { confirm = true }),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(14.dp)).background(Palette.Panel)
+                .border(1.dp, Palette.Line, RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val t = thumb
+            if (t != null) {
+                Image(t.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(if (p.hasVideo) Ph.FilmStrip else Ph.Waveform, null, tint = Palette.TextFaint, modifier = Modifier.size(28.dp))
+            }
+            // duração
+            Text(
+                fmtTime(p.durationMs), style = Type.Small.copy(color = Palette.Text),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(6.dp))
+                    .background(Palette.Bg.copy(alpha = 0.75f)).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            // o que já foi feito no projeto
+            val feats = buildList {
+                if (p.edit.cutsAnything) add(Ph.Scissors)
+                if (p.edit.movesVideo) add(Ph.Sparkle)
+                if (p.music.enabled) add(Ph.MusicNotes)
+            }
+            if (feats.isNotEmpty()) {
+                Row(
+                    Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(6.dp))
+                        .background(Palette.Bg.copy(alpha = 0.75f)).padding(horizontal = 5.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) { feats.forEach { Icon(it, null, tint = Palette.Signal, modifier = Modifier.size(12.dp)) } }
+            }
+        }
+        Text(p.name, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 2.dp))
+        Text(
+            DateFormat.getDateInstance(DateFormat.SHORT).format(Date(p.lastOpened)),
+            style = Type.Small, modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+        )
+    }
+    if (confirm) {
+        ConfirmDialog(
+            "Remover dos projetos?", "O arquivo original não é apagado. Só some desta lista, junto com os ajustes salvos.",
             "Remover", danger = true, onConfirm = { actions.removeProject(p); confirm = false }, onDismiss = { confirm = false },
         )
     }

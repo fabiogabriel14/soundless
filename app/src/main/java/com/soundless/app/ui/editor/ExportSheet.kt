@@ -99,6 +99,25 @@ fun ExportSheet(
                 style = Type.Small, modifier = Modifier.padding(top = 2.dp),
             )
 
+            // o que vai no arquivo, antes das opções
+            Spacer(Modifier.height(14.dp))
+            Overline("Vai no arquivo")
+            Spacer(Modifier.height(8.dp))
+            val video = media.hasVideo && o.format == ExportFormat.Mp4
+            val withMusic = u.music.enabled && (o.format == ExportFormat.Mp4 || o.format == ExportFormat.M4a)
+            val presetName = vm.presets.all.firstOrNull { it.id == u.presetId }?.name ?: "ajustes próprios"
+            val cutsN = ((u.cuts.keep?.size ?: 1) - 1).coerceAtLeast(0)
+            val subsOn = su.doc?.isEmpty == false
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IncludeChip(Ph.SparkleFill, "Som limpo · $presetName", true)
+                IncludeChip(Ph.Scissors, if (cutsN > 0) "$cutsN cortes · −${ExportRunner.fmtSecs(u.cuts.removedMs)}" else "Sem cortes", cutsN > 0)
+                if (media.hasVideo) IncludeChip(Ph.Subtitles, if (subsOn) "Legendas" else "Sem legendas", subsOn && video)
+                if (video && u.edit.transition != com.soundless.app.core.Transition.None) IncludeChip(Ph.Sparkle, u.edit.transition.label, true)
+                if (video && u.edit.frame != com.soundless.app.core.Frame.Original) IncludeChip(Ph.FrameCorners, "Formato ${u.edit.frame.label}", true)
+                if (u.music.enabled) IncludeChip(Ph.MusicNotes, if (withMusic) "Música" else "Música (não em WAV)", withMusic)
+                if (u.settings.profileReduction > 0.01f && u.noiseLearned) IncludeChip(Ph.CrosshairSimple, "Ruído aprendido", true)
+            }
+
             Spacer(Modifier.height(18.dp))
             Overline("Formato")
             Spacer(Modifier.height(8.dp))
@@ -119,21 +138,6 @@ fun ExportSheet(
 
             if (o.loudness != LoudnessTarget.Off) AnalysisCard(vm, u)
 
-            // resumo do que foi montado nas outras abas
-            val c = u.cuts
-            val parts = buildList {
-                val n = (c.keep?.size ?: 1) - 1
-                if (n > 0) add("$n cortes (−${ExportRunner.fmtSecs(c.removedMs)})")
-                if (media.hasVideo && o.format == ExportFormat.Mp4) {
-                    if (u.edit.transition != com.soundless.app.core.Transition.None) add(u.edit.transition.label.lowercase())
-                    if (u.edit.frame != com.soundless.app.core.Frame.Original) add("formato ${u.edit.frame.label}")
-                }
-                if (u.music.enabled && (o.format == ExportFormat.Mp4 || o.format == ExportFormat.M4a)) add("música com volume automático")
-            }
-            if (parts.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Info(Ph.Scissors, "Inclui: " + parts.joinToString(", ") + ".")
-            }
             if (u.music.enabled && (o.format == ExportFormat.Wav || o.format == ExportFormat.Stems)) {
                 Info(Ph.Info, "A música de fundo não entra em WAV/stems.")
             }
@@ -284,5 +288,20 @@ fun JobProgress(job: ExportJob, onOpenQueue: () -> Unit, onClose: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             SecondaryButton(null, "Fechar", onClick = onClose)
         }
+    }
+}
+
+/** Item do resumo da exportação: aceso = vai no arquivo. */
+@Composable
+private fun IncludeChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, on: Boolean) {
+    Row(
+        Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) Palette.SignalDeep else Palette.Bg)
+            .border(1.dp, if (on) Palette.Signal.copy(alpha = 0.45f) else Palette.Line, RoundedCornerShape(9.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (on) Palette.Signal else Palette.TextFaint, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = Type.Small.copy(color = if (on) Palette.Text else Palette.TextFaint))
     }
 }

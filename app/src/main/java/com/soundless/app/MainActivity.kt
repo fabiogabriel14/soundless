@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
 
         var route by remember { mutableStateOf(if (ui.media != null) Route.Editor else Route.Home) }
+        var onboarded by remember { mutableStateOf(container.prefs.onboarded) }
         var showExport by remember { mutableStateOf(false) }
         var toast by remember { mutableStateOf<String?>(null) }
 
@@ -162,6 +163,10 @@ class MainActivity : ComponentActivity() {
         }
 
         Box(Modifier.fillMaxSize().background(Palette.Bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+            if (!onboarded && ui.media == null) {
+                com.soundless.app.ui.home.Onboarding { container.prefs.onboarded = true; onboarded = true }
+                return@Box
+            }
             AnimatedContent(targetState = route, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "route") { r ->
                 when (r) {
                     Route.Home -> HomeScreen(
