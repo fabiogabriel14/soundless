@@ -90,26 +90,61 @@ class VEditorViewModel(app: Application) : AndroidViewModel(app) {
     private var lastPush = 0L
     private val stabPaths = HashMap<String, StabPath>()
 
-    val player: CompositionPlayer = CompositionPlayer.Builder(app)
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        .build()
-
+    /**
+     * O CompositionPlayer só aceita uma composição por instância; por isso cada mudança
+     * que exige remontar a prévia cria um player novo e libera o anterior.
+     */
+    private var current: CompositionPlayer? = null
+    private var surface: android.view.SurfaceHolder? = null
     private var builtKey: Any? = null
     private var rebuildJob: Job? = null
     private var saveJob: Job? = null
+    private var recoveries = 0
 
-    init {
-        player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { _ui.update { it.copy(playing = isPlaying) } }
+    val isPlaying: Boolean get() = current?.isPlaying == true
+    fun pause() { current?.pause() }
+
+    fun attachSurface(h: android.view.SurfaceHolder) {
+        surface = h
+        current?.setVideoSurfaceHolder(h)
+    }
+
+    fun detachSurface(h: android.view.SurfaceHolder) {
+        if (surface === h) surface = null
+        current?.clearVideoSurfaceHolder(h)
+    }
+
+    private fun newPlayer(): CompositionPlayer {
+        val pl = CompositionPlayer.Builder(getApplication())
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .build()
+        pl.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (current === pl) _ui.update { it.copy(playing = isPlaying) } }
             override fun onPlayerError(error: PlaybackException) {
-                ErrorLog.record("Prévia do editor de vídeo", error, "Clipes: ${_ui.value.project.clips.size} · ${error.errorCodeName}")
-                _ui.update { it.copy(message = "A prévia parou (${error.errorCodeName}). O motivo ficou no registro de erros.") }
+                if (current !== pl) return
+                ErrorLog.record("Prévia do editor de vídeo", error, "Clipes: ${_ui.value.project.clips.size} · ${error.errorCodeName} · tentativa ${recoveries + 1}")
+                if (recoveries < 3) {
+                    // monta tudo de novo num player novo
+                    recoveries++
+                    builtKey = null
+                    rebuild(_ui.value.positionMs, immediate = true)
+                } else {
+                    _ui.update { it.copy(message = "A prévia parou (${error.errorCodeName}). O motivo ficou no registro de erros.") }
+                }
+                if (recoveries == 2) {
+                    _ui.update { it.copy(message = "Prévia em modo simples (sem efeitos) por causa de um erro. O motivo ficou no registro de erros.") }
+                }
             }
         })
+        return pl
+    }
+
+    init {
         viewModelScope.launch {
             while (isActive) {
                 delay(33)
-                if (player.isPlaying) _ui.update { it.copy(positionMs = player.currentPosition) }
+                val pl = current
+                if (pl != null && pl.isPlaying) _ui.update { it.copy(positionMs = pl.currentPosition) }
             }
         }
     }
@@ -146,6 +181,7 @@ class VEditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun load(p: VProject) {
         undo.clear(); redo.clear()
+        recoveries = 0
         stabPaths.clear()
         p.clips.filter { it.stabilize > 0 }.forEach { cl -> Stabilizer.cached(getApplication(), cl)?.let { stabPaths[cl.id] = it } }
         live.project = p
@@ -250,39 +286,58 @@ class VEditorViewModel(app: Application) : AndroidViewModel(app) {
         rebuildJob = viewModelScope.launch {
             if (!immediate) delay(180)
             builtKey = key
-            if (p.clips.isEmpty()) { player.stop(); return@launch }
-            val playing = player.isPlaying
-            val comp = runCatching { factory.build(p, live, 720, HashMap(stabPaths)) }.getOrElse { e ->
+            @Suppress("NAME_SHADOWING") val p = _ui.value.project
+            val old = current
+            val playing = old?.isPlaying == true
+            if (p.clips.isEmpty()) {
+                current = null
+                old?.let { o -> surface?.let { o.clearVideoSurfaceHolder(it) }; o.release() }
+                return@launch
+            }
+            val safe = recoveries >= 2
+            val comp = runCatching { factory.build(p, live, 720, HashMap(stabPaths), safe) }.getOrElse { e ->
                 ErrorLog.record("Montar a prévia do editor", e)
                 _ui.update { it.copy(message = "Não deu para montar a prévia: ${e.message}") }
                 return@launch
             }
             val pos = positionMs.coerceIn(0, (p.durationMs - 1).coerceAtLeast(0))
+            // libera o anterior antes de criar o novo (decodificadores são limitados)
+            current = null
+            old?.let { o -> surface?.let { o.clearVideoSurfaceHolder(it) }; o.release() }
+            val pl = newPlayer()
+            current = pl
             runCatching {
-                player.setComposition(comp, pos)
-                if (player.playbackState == Player.STATE_IDLE) player.prepare()
-                if (playing) player.play()
-            }.onFailure { ErrorLog.record("Prévia do editor (composição)", it) }
+                surface?.let { pl.setVideoSurfaceHolder(it) }
+                pl.setComposition(comp)
+                pl.prepare()
+                if (pos > 0) pl.seekTo(pos)
+                if (playing) pl.play()
+            }.onFailure { e ->
+                ErrorLog.record("Prévia do editor (composição)", e, "Clipes ${p.clips.size} · textos ${p.overlays.size} · áudios ${p.audios.size} · seguro=$safe")
+                if (!safe) { recoveries = 2; builtKey = null; rebuild(pos, immediate = true) }
+                else _ui.update { it.copy(message = "Não deu para montar a prévia. O motivo ficou no registro de erros.") }
+            }
         }
     }
 
     fun togglePlay() {
-        if (player.isPlaying) { player.pause(); return }
+        val pl = current ?: return
+        if (pl.isPlaying) { pl.pause(); return }
         val p = _ui.value.project
         if (_ui.value.positionMs >= p.durationMs - 50) seek(0)
-        player.play()
+        pl.play()
     }
 
     fun seek(ms: Long) {
         val d = _ui.value.project.durationMs
         val t = ms.coerceIn(0, (d - 1).coerceAtLeast(0))
         _ui.update { it.copy(positionMs = t) }
-        runCatching { player.seekTo(t) }
+        runCatching { current?.seekTo(t) }
     }
 
     fun setScrubbing(on: Boolean) {
-        if (on) player.pause()
-        runCatching { player.setScrubbingModeEnabled(on) }
+        if (on) current?.pause()
+        runCatching { current?.setScrubbingModeEnabled(on) }
     }
 
     fun select(s: Sel) {
@@ -646,7 +701,7 @@ class VEditorViewModel(app: Application) : AndroidViewModel(app) {
     fun export(height: Int) {
         val p = _ui.value.project
         if (p.clips.isEmpty()) return
-        player.pause()
+        current?.pause()
         val ctx = getApplication<Application>()
         val out = File(ctx.cacheDir, "export_${System.currentTimeMillis()}.mp4")
         val comp: Composition = runCatching { factory.build(p, LiveProject(p), height, HashMap(stabPaths)) }.getOrElse { e ->
@@ -704,6 +759,7 @@ class VEditorViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         transformer?.cancel()
-        player.release()
+        current?.release()
+        current = null
     }
 }

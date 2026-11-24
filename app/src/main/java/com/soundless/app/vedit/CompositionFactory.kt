@@ -29,7 +29,7 @@ import com.google.common.collect.ImmutableList
 class CompositionFactory(private val context: Context, private val draw: OverlayDraw) {
 
     /** [shortSide] = resolução (lado menor) da saída; menor na prévia para ficar leve. */
-    fun build(p: VProject, live: LiveProject, shortSide: Int, stabPaths: Map<String, StabPath>): Composition {
+    fun build(p: VProject, live: LiveProject, shortSide: Int, stabPaths: Map<String, StabPath>, safe: Boolean = false): Composition {
         val (cw, ch) = p.canvasSize(shortSide)
         val canvasAspect = cw.toFloat() / ch
         val starts = p.clipStarts()
@@ -37,7 +37,7 @@ class CompositionFactory(private val context: Context, private val draw: Overlay
         val main = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO))
         p.clips.forEachIndexed { i, c ->
             val next = p.clips.getOrNull(i + 1)
-            main.addItem(clipItem(p, c, starts[i], next, cw, ch, canvasAspect, stabPaths[c.id]))
+            main.addItem(clipItem(p, c, starts[i], next, cw, ch, canvasAspect, stabPaths[c.id], safe))
         }
         val sequences = mutableListOf(main.build())
 
@@ -62,7 +62,7 @@ class CompositionFactory(private val context: Context, private val draw: Overlay
         }
 
         val b = Composition.Builder(sequences)
-        if (p.overlays.isNotEmpty()) {
+        if (p.overlays.isNotEmpty() && !safe) {
             b.setEffects(Effects(emptyList(), listOf<Effect>(OverlayEffect(listOf<androidx.media3.effect.TextureOverlay>(CanvasOverlay(live, draw))))))
         }
         return b.build()
@@ -77,6 +77,7 @@ class CompositionFactory(private val context: Context, private val draw: Overlay
         ch: Int,
         canvasAspect: Float,
         stab: StabPath?,
+        safe: Boolean = false,
     ): EditedMediaItem {
         val uri = Uri.parse(c.uri)
         val mi = if (c.isImage) {
@@ -128,6 +129,12 @@ class CompositionFactory(private val context: Context, private val draw: Overlay
         }
 
         val gain = if (p.muteMain) 0f else c.volume
+        if (safe) {
+            // modo de segurança: só enquadramento padrão, sem efeitos próprios
+            val b = EditedMediaItem.Builder(mi).setEffects(Effects(emptyList(), listOf<Effect>(Presentation.createForWidthAndHeight(cw, ch, Presentation.LAYOUT_SCALE_TO_FIT))))
+            if (c.isImage) b.setDurationUs(c.durationMs * 1000).setFrameRate(p.fps)
+            return b.build()
+        }
         val audio = AudioChain.build(gain, c.fadeInMs, c.fadeOutMs, c.durationMs, c.denoise && c.hasAudio)
         val b = EditedMediaItem.Builder(mi).setEffects(Effects(audio, video))
         if (c.isImage) b.setDurationUs(c.durationMs * 1000).setFrameRate(p.fps)

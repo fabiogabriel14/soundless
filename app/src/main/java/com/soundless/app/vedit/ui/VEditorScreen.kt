@@ -110,7 +110,7 @@ fun VEditorScreen(vm: VEditorViewModel, onBack: () -> Unit) {
             else -> onBack()
         }
     }
-    DisposableEffect(Unit) { onDispose { vm.player.pause() } }
+    DisposableEffect(Unit) { onDispose { vm.pause() } }
 
     Column(Modifier.fillMaxSize().background(Palette.Bg)) {
         // topo: fechar · resolução · exportar
@@ -167,7 +167,7 @@ fun VEditorScreen(vm: VEditorViewModel, onBack: () -> Unit) {
                         moveOverlay = { id, d -> vm.moveOverlay(id, d) }, trimAudio = { id, s, d -> vm.trimAudio(id, s, d) },
                         moveAudio = { id, d -> vm.moveAudio(id, d) }, moveClip = vm::moveClip,
                         toggleMute = { vm.edit { it.copy(muteMain = !it.muteMain) } }, addMedia = { addMedia() },
-                        gestureStart = { if (vm.player.isPlaying) vm.player.pause() },
+                        gestureStart = { if (vm.isPlaying) vm.pause() },
                     )
                 },
             )
@@ -226,9 +226,9 @@ private fun Preview(vm: VEditorViewModel) {
             factory = { ctx ->
                 SurfaceView(ctx).apply {
                     holder.addCallback(object : SurfaceHolder.Callback {
-                        override fun surfaceCreated(h: SurfaceHolder) { vm.player.setVideoSurfaceHolder(h) }
+                        override fun surfaceCreated(h: SurfaceHolder) { vm.attachSurface(h) }
                         override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = Unit
-                        override fun surfaceDestroyed(h: SurfaceHolder) { vm.player.clearVideoSurfaceHolder(h) }
+                        override fun surfaceDestroyed(h: SurfaceHolder) { vm.detachSurface(h) }
                     })
                 }
             },

@@ -195,7 +195,7 @@ class MainActivity : ComponentActivity() {
                         ),
                         vprojects = vprojects,
                     )
-                    Route.VEditor -> com.soundless.app.vedit.ui.VEditorScreen(vedit, onBack = { vedit.player.pause(); route = Route.Home })
+                    Route.VEditor -> com.soundless.app.vedit.ui.VEditorScreen(vedit, onBack = { vedit.pause(); route = Route.Home })
                     Route.Editor -> if (ui.media != null) {
                         EditorScreen(
                             vm,
@@ -258,6 +258,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         vm.player.pause()
+        vedit.pause()
     }
 
     private fun handleIntent(intent: Intent?) {
