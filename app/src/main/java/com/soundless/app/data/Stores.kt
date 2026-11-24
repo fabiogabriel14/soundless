@@ -23,7 +23,7 @@ import java.util.UUID
 object Codec {
     fun settingsToJson(s: CleanSettings) = JSONObject().apply {
         put("engine", s.engine.name); put("reductionDb", s.reductionDb); put("mix", s.mix)
-        put("postFilter", s.postFilter); put("noiseFloorDb", s.noiseFloorDb); put("preserveDb", s.preserveDb)
+        put("postFilter", s.postFilter); put("noiseFloorDb", s.noiseFloorDb); put("preserveDb", s.preserveDb); put("profileReduction", s.profileReduction)
         put("dereverb", s.dereverb); put("roomT60", s.roomT60); put("stereo", s.stereo)
         put("highPassHz", s.highPassHz); put("gateDb", s.gateDb); put("deEss", s.deEss)
         put("lowDb", s.lowDb); put("mudDb", s.mudDb); put("presenceDb", s.presenceDb); put("airDb", s.airDb)
@@ -38,6 +38,7 @@ object Codec {
             reductionDb = f("reductionDb", d.reductionDb), mix = f("mix", d.mix),
             postFilter = f("postFilter", d.postFilter), noiseFloorDb = f("noiseFloorDb", d.noiseFloorDb),
             preserveDb = f("preserveDb", d.preserveDb), dereverb = f("dereverb", d.dereverb),
+            profileReduction = f("profileReduction", d.profileReduction),
             roomT60 = f("roomT60", d.roomT60), stereo = o.optBoolean("stereo", d.stereo),
             highPassHz = f("highPassHz", d.highPassHz), gateDb = f("gateDb", d.gateDb), deEss = f("deEss", d.deEss),
             lowDb = f("lowDb", d.lowDb), mudDb = f("mudDb", d.mudDb), presenceDb = f("presenceDb", d.presenceDb),
@@ -122,7 +123,7 @@ class PresetStore(context: Context) {
     private val _user = MutableStateFlow(load())
     val user: StateFlow<List<Preset>> = _user.asStateFlow()
 
-    val all: List<Preset> get() = BuiltInPresets.all + _user.value
+    val all: List<Preset> get() = BuiltInPresets.all + BuiltInPresets.noiseTypes + _user.value
 
     var defaultId: String
         get() = prefs.getString("default", BuiltInPresets.default.id) ?: BuiltInPresets.default.id
@@ -175,6 +176,8 @@ data class Project(
     val trim: TrimRange,
     val edit: com.soundless.app.core.VideoEdit = com.soundless.app.core.VideoEdit(),
     val music: com.soundless.app.core.MusicSettings = com.soundless.app.core.MusicSettings(),
+    /** Perfil do ruído específico aprendido neste projeto. */
+    val noiseProfile: FloatArray? = null,
 )
 
 class ProjectStore(context: Context) {
@@ -199,7 +202,8 @@ class ProjectStore(context: Context) {
                 JSONObject().put("uri", it.uri.toString()).put("name", it.name).put("dur", it.durationMs)
                     .put("video", it.hasVideo).put("t", it.lastOpened).put("s", Codec.settingsToJson(it.settings))
                     .put("preset", it.presetId ?: "").put("ts", it.trim.startMs).put("te", it.trim.endMs ?: -1L)
-                    .put("edit", EditCodec.editToJson(it.edit)).put("music", EditCodec.musicToJson(it.music)),
+                    .put("edit", EditCodec.editToJson(it.edit)).put("music", EditCodec.musicToJson(it.music))
+                    .apply { it.noiseProfile?.let { p -> put("np", JSONArray().apply { p.forEach { v -> put(v.toDouble()) } }) } },
             )
         }
         prefs.edit().putString("list", arr.toString()).apply()
@@ -216,6 +220,7 @@ class ProjectStore(context: Context) {
                 o.optString("preset").ifBlank { null },
                 TrimRange(o.optLong("ts", 0), o.optLong("te", -1).takeIf { it >= 0 }),
                 EditCodec.editFromJson(o.optJSONObject("edit")), EditCodec.musicFromJson(o.optJSONObject("music")),
+                o.optJSONArray("np")?.let { a -> FloatArray(a.length()) { i -> a.optDouble(i).toFloat() } },
             )
         }
     }.getOrDefault(emptyList())

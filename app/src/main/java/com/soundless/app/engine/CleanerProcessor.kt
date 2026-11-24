@@ -40,6 +40,8 @@ class LiveState(initial: CleanSettings, val live: Boolean) {
     /** Ganho de normalização de loudness (dB), aplicado antes do limitador. */
     @Volatile var extraGainDb: Float = 0f
     @Volatile var spectrumEnabled: Boolean = false
+    /** Perfil do ruído específico aprendido pelo usuário (ou null). */
+    @Volatile var noiseProfile: FloatArray? = null
     /** Preenchido se o motor de IA não pôde ser carregado (o áudio segue sem IA). */
     @Volatile var engineError: String? = null
 
@@ -74,6 +76,11 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
     private var inBuf = FloatArray(0)
     private var outBuf = FloatArray(0)
 
+    // ruído específico aprendido (subtração espectral antes da IA)
+    private var sub: SpectralSubtractor? = null
+    private var subOn = false
+    private var subBuf = FloatArray(0)
+
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT ||
             inputAudioFormat.sampleRate != NativeDenoiser.SAMPLE_RATE
@@ -94,6 +101,8 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
             post = PostChain(ch)
             meter = LoudnessMeter(ch)
         }
+        sub = SpectralSubtractor(ch)
+        subOn = false
         applied = null
         return AudioFormat(inputAudioFormat.sampleRate, ch, C.ENCODING_PCM_16BIT)
     }
@@ -111,8 +120,9 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
     }
 
     private fun ensure(frames: Int) {
-        val need = frames * ch
+        val need = (frames + NoiseProfile.N * 2) * ch
         if (inBuf.size < need) inBuf = FloatArray(need)
+        if (subBuf.size < need) subBuf = FloatArray(need)
         val cap = (frames + 8192) * ch
         if (outBuf.size < cap) outBuf = FloatArray(cap)
     }
@@ -158,19 +168,42 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
         }
         inputBuffer.position(inputBuffer.limit())
 
+        // ruído específico: só a parte que bate com o perfil aprendido sai
+        var feed = frames
+        val profile = state.noiseProfile
+        val strength = applied?.profileReduction ?: 0f
+        val wantSub = !raw && profile != null && strength > 0.01f
+        if (wantSub != subOn) { sub?.reset(); subOn = wantSub }
+        if (wantSub && profile != null) {
+            feed = sub!!.process(inBuf, frames, profile, strength, subBuf)
+            System.arraycopy(subBuf, 0, inBuf, 0, feed * ch)
+        }
+
         val n = if (handle != 0L) {
-            NativeDenoiser.nativeProcess(handle, inBuf, frames, outBuf, false)
+            NativeDenoiser.nativeProcess(handle, inBuf, feed, outBuf, false)
         } else {
-            System.arraycopy(inBuf, 0, outBuf, 0, frames * ch) // sem IA: segue o resto da cadeia
-            frames
+            System.arraycopy(inBuf, 0, outBuf, 0, feed * ch) // sem IA: segue o resto da cadeia
+            feed
         }
         emit(n, monitor, inE / (frames * ch).coerceAtLeast(1))
     }
 
     override fun onQueueEndOfStream() {
-        if (handle == 0L) return
         ensure(0)
-        val n = NativeDenoiser.nativeProcess(handle, inBuf, 0, outBuf, true)
+        var extra = 0
+        val profile = state.noiseProfile
+        if (subOn && profile != null) {
+            extra = sub!!.flush(profile, applied?.profileReduction ?: 0f, subBuf)
+            System.arraycopy(subBuf, 0, inBuf, 0, extra * ch)
+        }
+        if (handle == 0L) {
+            if (extra > 0) {
+                System.arraycopy(inBuf, 0, outBuf, 0, extra * ch)
+                emit(extra, appliedMonitor ?: Monitor.Processed, -1.0)
+            }
+            return
+        }
+        val n = NativeDenoiser.nativeProcess(handle, inBuf, extra, outBuf, true)
         emit(n, appliedMonitor ?: Monitor.Processed, -1.0)
     }
 
@@ -215,6 +248,7 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
+        sub?.reset()
         if (handle != 0L) NativeDenoiser.nativeReset(handle)
         hpf.reset()
         post.reset()

@@ -38,6 +38,7 @@ import com.soundless.app.core.CleanSettings
 import com.soundless.app.core.Engine
 import com.soundless.app.core.Preset
 import com.soundless.app.ui.components.AppDialog
+import com.soundless.app.ui.components.Chip
 import com.soundless.app.ui.components.ConfirmDialog
 import com.soundless.app.ui.components.Overline
 import com.soundless.app.ui.components.ParamFader
@@ -88,8 +89,16 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                 AudioTool.Presets -> {
                     Text("Comece por um modelo e ajuste o resto nas outras abas.", style = Type.Small, modifier = Modifier.padding(vertical = 6.dp))
                     PresetRow(vm, u.presetId, userPresets)
+                    Overline("Por tipo de ruído", Modifier.padding(top = 16.dp))
+                    NoiseTypeGrid(vm, u.presetId)
+                    Spacer(Modifier.height(12.dp))
+                    LearnNoiseCard(vm, u)
                 }
                 AudioTool.Noise -> {
+                    Spacer(Modifier.height(6.dp))
+                    LearnNoiseCard(vm, u)
+                    Spacer(Modifier.height(12.dp))
+                    Overline("Motor de IA")
                     Spacer(Modifier.height(6.dp))
                     Segmented(
                         Engine.entries.toList(), s.engine, label = { it.short },
@@ -172,6 +181,78 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
             Text(
                 "Toque duplo em qualquer controle volta ao padrão",
                 style = Type.Small, modifier = Modifier.padding(top = 14.dp, bottom = 24.dp).fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Modelos por tipo de barulho (furadeira, ventilador, trânsito…). */
+@OptIn(UnstableApi::class)
+@Composable
+private fun NoiseTypeGrid(vm: EditorViewModel, selected: String?) {
+    BuiltInPresets.noiseTypes.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { p ->
+                val on = p.id == selected
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) Palette.SignalDeep else Palette.Panel)
+                        .border(1.dp, if (on) Palette.Signal.copy(alpha = 0.55f) else Palette.Line, RoundedCornerShape(12.dp))
+                        .clickable { vm.applyPreset(p) }.padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(p.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (on) Icon(Ph.Check, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
+                    }
+                    Text(p.description, style = Type.Small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * Remove UM barulho específico: o usuário põe o cursor num trecho só com o barulho
+ * e o app aprende o som dele. Com "Só este ruído", a IA geral fica desligada e o
+ * resto do ambiente continua.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun LearnNoiseCard(vm: EditorViewModel, u: EditorUi) {
+    val s = u.settings
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel)
+            .border(1.dp, if (u.noiseLearned) Palette.Signal.copy(alpha = 0.5f) else Palette.Line, RoundedCornerShape(14.dp)).padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ph.CrosshairSimple, null, tint = Palette.Signal, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Tirar um barulho específico", style = Type.Label, modifier = Modifier.weight(1f))
+            if (u.noiseLearned) Text("aprendido", style = Type.Small.copy(color = Palette.Signal))
+        }
+        Text(
+            if (u.noiseLearned) "O app tira só o que soa igual ao barulho aprendido. Funciona melhor com barulhos constantes (furadeira, ventilador, motor, zumbido)."
+            else "Pare o vídeo num trecho de 2–3 s só com o barulho (furadeira, ventilador, zumbido…), sem fala, e toque em Aprender.",
+            style = Type.Small, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(
+                if (u.learningNoise) "Aprendendo…" else if (u.noiseLearned) "Aprender de novo aqui" else "Aprender este ruído",
+                false, { if (!u.learningNoise) vm.learnNoise() }, icon = Ph.CrosshairSimple,
+            )
+            if (u.noiseLearned) Chip("Esquecer", false, { vm.forgetNoise() }, icon = Ph.Trash)
+        }
+        if (u.noiseLearned) {
+            ParamFader(
+                "Quanto tirar", s.profileReduction, 0f..1f, 0.7f, { if (it < 0.02f) "desligado" else "${(it * 100).toInt()}%" },
+                { v -> vm.update { it.copy(profileReduction = v) } }, step = 0.01f,
+                hint = "Muito alto pode deixar a voz metálica nas frequências do barulho.",
+            )
+            Toggle(
+                "Só este ruído (manter o ambiente)", s.engine == Engine.Off,
+                { only -> vm.update { it.copy(engine = if (only) Engine.Off else Engine.DeepFilter) } },
+                hint = "Desliga a IA geral: sai só o barulho aprendido e o resto do som continua.",
             )
         }
     }

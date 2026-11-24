@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Estado da análise (loudness e silêncios) do resultado atual. */
@@ -86,6 +87,8 @@ data class EditorUi(
     val edit: com.soundless.app.core.VideoEdit = com.soundless.app.core.VideoEdit(),
     val music: com.soundless.app.core.MusicSettings = com.soundless.app.core.MusicSettings(),
     val cuts: CutsState = CutsState(),
+    val noiseLearned: Boolean = false,
+    val learningNoise: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean {
         if (other !is EditorUi) return false
@@ -93,7 +96,8 @@ data class EditorUi(
             presetId == other.presetId && monitor == other.monitor && trim == other.trim && loop == other.loop &&
             canUndo == other.canUndo && canRedo == other.canRedo && peaks === other.peaks &&
             analysis == other.analysis && export == other.export && spectrogram == other.spectrogram &&
-            edit == other.edit && music == other.music && cuts == other.cuts
+            edit == other.edit && music == other.music && cuts == other.cuts &&
+            noiseLearned == other.noiseLearned && learningNoise == other.learningNoise
     }
 
     override fun hashCode() = settings.hashCode() * 31 + trim.hashCode()
@@ -129,7 +133,47 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var analysisJob: Job? = null
     private var saveJob: Job? = null
 
+    // recuperação automática: um erro do decodificador (comum quando o aparelho
+    // disputa decodificadores) não pode deixar a prévia parada para sempre
+    private val errorTimes = ArrayDeque<Long>()
+
+    private val recovery = object : Player.Listener {
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            android.util.Log.w("Soundless", "Erro na prévia: ${error.errorCodeName}", error)
+            val now = android.os.SystemClock.elapsedRealtime()
+            while (errorTimes.isNotEmpty() && now - errorTimes.first() > 20_000) errorTimes.removeFirst()
+            errorTimes.addLast(now)
+            val media = _ui.value.media ?: return
+            val pos = livePos
+            val wasPlaying = livePlaying
+            // efeitos de vídeo falhando neste aparelho: desliga na prévia (a exportação continua com eles)
+            val effectsFault = effectsOn && (
+                error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
+                    errorTimes.size >= 2
+                )
+            if (errorTimes.size > 4) {
+                _error.value = "A prévia parou por um erro do aparelho. Feche e abra o vídeo de novo."
+                return
+            }
+            viewModelScope.launch {
+                delay(250)
+                if (effectsFault) {
+                    effectsBroken = true
+                    effectsOn = false
+                    runCatching { player.setVideoEffects(emptyList()) }
+                    _error.value = "Os efeitos de vídeo não rodam na prévia deste aparelho. A exportação sai com eles."
+                }
+                player.setMediaItem(androidx.media3.common.MediaItem.fromUri(media.uri))
+                player.prepare()
+                player.seekTo(pos)
+                if (wasPlaying) player.play()
+            }
+        }
+    }
+
     init {
+        player.addListener(recovery)
         live.spectrumEnabled = _ui.value.spectrogram
         // vigia o fim do trecho para repetir (loop) ou parar
         viewModelScope.launch {
@@ -178,6 +222,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         monitor = Monitor.Processed, trim = saved?.trim ?: TrimRange(),
                         peaks = null, analysis = AnalysisState.None, canUndo = false, canRedo = false,
                         edit = saved?.edit ?: com.soundless.app.core.VideoEdit(),
+                        noiseLearned = saved?.noiseProfile != null, learningNoise = false,
                         music = saved?.music?.takeIf { m -> m.uri == null || canRead(m.uri) } ?: com.soundless.app.core.MusicSettings(),
                         cuts = CutsState(),
                     )
@@ -186,6 +231,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 faceJob?.cancel()
                 doc = null
                 resetPreviewEffects(media)
+                live.noiseProfile = saved?.noiseProfile
+                // se o projeto já usa câmera virtual, liga os efeitos antes do primeiro prepare
+                val savedEdit = saved?.edit
+                if (media.hasVideo && !effectsBroken && !effectsOn && savedEdit?.movesVideo == true) {
+                    runCatching {
+                        player.setVideoEffects(newPreviewEffects(media, savedEdit.frame, null))
+                        effectsOn = true
+                        effectsFrame = savedEdit.frame
+                    }
+                }
                 PreviewPlayer.load(player, media.uri)
                 loadMusicPreview()
                 _ui.value.trim.startMs.takeIf { it > 0 }?.let { player.seekTo(it) }
@@ -258,7 +313,55 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             redo.clear()
         }
         lastPushAt = 0
-        commit(p.settings, p.id)
+        // o ruído específico aprendido é do vídeo, não do modelo: continua ligado
+        commit(p.settings.copy(profileReduction = cur.settings.profileReduction), p.id)
+    }
+
+    // ---------- ruído específico (aprendido) ----------
+
+    /**
+     * Aprende o ruído a partir de ~2,5 s em volta do cursor (deve ser um trecho SÓ com o
+     * barulho, sem fala) e liga a remoção dele.
+     */
+    fun learnNoise() {
+        val u = _ui.value
+        val media = u.media ?: return
+        val pos = player.currentPosition.coerceIn(0, media.durationMs)
+        val start = if (pos + 2500 <= media.durationMs) pos else (media.durationMs - 2500).coerceAtLeast(0)
+        val end = (start + 2500).coerceAtMost(media.durationMs)
+        _ui.update { it.copy(learningNoise = true) }
+        viewModelScope.launch {
+            val samples = com.soundless.app.media.FloatArrayBuilder()
+            val ok = runCatching {
+                com.soundless.app.media.HeavyWork.mutex.withLock {
+                    val st = LiveState(u.settings.copy(profileReduction = 0f), live = false).apply { monitor = Monitor.Original }
+                    com.soundless.app.media.OfflineRenderer.render(getApplication(), media, TrimRange(start, end), st, {}) { buf, frames, ch, _ ->
+                        for (f in 0 until frames) {
+                            var m = 0f
+                            for (k in 0 until ch) m += buf[f * ch + k]
+                            samples.add(m / ch)
+                        }
+                    }
+                }
+            }.isSuccess
+            val profile = if (ok) com.soundless.app.engine.NoiseProfile.learn(samples.toArray()) else null
+            _ui.update { it.copy(learningNoise = false) }
+            if (profile == null) {
+                _error.value = "Não consegui aprender o ruído. Coloque o cursor num trecho de 2–3 s só com o barulho."
+                return@launch
+            }
+            live.noiseProfile = profile
+            _ui.update { it.copy(noiseLearned = true) }
+            if (_ui.value.settings.profileReduction < 0.05f) update { it.copy(profileReduction = 0.7f) }
+            saveProject()
+        }
+    }
+
+    fun forgetNoise() {
+        live.noiseProfile = null
+        _ui.update { it.copy(noiseLearned = false) }
+        update { it.copy(profileReduction = 0f) }
+        saveProject()
     }
 
     fun savePreset(name: String): Preset {
@@ -355,8 +458,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(analysis = AnalysisState.Running(0f)) }
         analysisJob = viewModelScope.launch {
             runCatching {
-                Analyzer.analyze(getApplication(), media, u.settings, u.trim) { p ->
-                    _ui.update { it.copy(analysis = AnalysisState.Running(p)) }
+                com.soundless.app.media.HeavyWork.mutex.withLock {
+                    Analyzer.analyze(getApplication(), media, u.settings, u.trim, live.noiseProfile) { p ->
+                        _ui.update { it.copy(analysis = AnalysisState.Running(p)) }
+                    }
                 }
             }.onSuccess { a ->
                 _ui.update { it.copy(analysis = AnalysisState.Ready(a, stale = false)) }
@@ -404,7 +509,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 RenderRequest(
                     media, u.settings, opts, u.trim, preset, subs, burn && subs != null && media.hasVideo, srt && subs != null,
                     keep = keep, edit = if (media.hasVideo) u.edit else u.edit.copy(transition = com.soundless.app.core.Transition.None, slowZoom = false, emphasisZoom = false, frame = com.soundless.app.core.Frame.Original),
-                    motion = motion, music = u.music.takeIf { it.enabled },
+                    motion = motion, music = u.music.takeIf { it.enabled }, noiseProfile = live.noiseProfile,
                 ),
             ),
         ).first()
@@ -600,6 +705,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var effectsOn = false
+    /** Os efeitos de vídeo falharam na prévia deste aparelho: não tenta de novo. */
+    private var effectsBroken = false
     private var effectsFrame: com.soundless.app.core.Frame? = null
     private var previewMotion: com.soundless.app.media.MotionEffect? = null
     private var previewFlash: com.soundless.app.media.FlashEffect? = null
@@ -626,7 +733,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applyPreviewEffects(media: MediaInfo, edit: com.soundless.app.core.VideoEdit, plan: com.soundless.app.core.MotionPlan?) {
-        if (!media.hasVideo) return
+        if (!media.hasVideo || effectsBroken) return
         val need = edit.movesVideo
         if (!need && !effectsOn) return
         runCatching {
@@ -652,12 +759,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Pula os trechos cortados na prévia. Chamado pelo relógio da prévia. */
+    private var lastSkipAt = 0L
+
     private fun skipCutGaps() {
         val gaps = gapsNow
         if (gaps.isEmpty()) return
+        if (player.playbackState != Player.STATE_READY) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastSkipAt < 200) return
         val pos = player.currentPosition
         // 30 ms de antecipação: a busca leva um instante
         val g = gaps.firstOrNull { pos >= it.first - 30 && pos < it.last - 10 } ?: return
+        lastSkipAt = now
         player.seekTo(g.last)
     }
 
@@ -741,7 +854,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun saveProjectNow() {
         val u = _ui.value
         val m = u.media ?: return
-        c.projects.upsert(Project(m.uri, m.name, m.durationMs, m.hasVideo, System.currentTimeMillis(), u.settings, u.presetId, u.trim, u.edit, u.music))
+        c.projects.upsert(Project(m.uri, m.name, m.durationMs, m.hasVideo, System.currentTimeMillis(), u.settings, u.presetId, u.trim, u.edit, u.music, live.noiseProfile))
     }
 
     fun reportError(msg: String) { _error.value = msg }

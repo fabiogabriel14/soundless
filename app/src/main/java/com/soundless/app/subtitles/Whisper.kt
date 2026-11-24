@@ -16,6 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -203,11 +204,13 @@ class Transcriber(private val context: Context) {
         // 1) áudio limpo em mono 16 kHz
         val pcm = Pcm16k()
         val state = LiveState(settings.copy(stereo = false), live = false).apply { monitor = Monitor.Processed }
-        OfflineRenderer.render(context, media, trim, state, { onPhase("Limpando o áudio", it) }) { buf, frames, ch, _ ->
-            for (f in 0 until frames) {
-                var m = 0f
-                for (c in 0 until ch) m += buf[f * ch + c]
-                pcm.push(m / ch)
+        com.soundless.app.media.HeavyWork.mutex.withLock {
+            OfflineRenderer.render(context, media, trim, state, { onPhase("Limpando o áudio", it) }) { buf, frames, ch, _ ->
+                for (f in 0 until frames) {
+                    var m = 0f
+                    for (c in 0 until ch) m += buf[f * ch + c]
+                    pcm.push(m / ch)
+                }
             }
         }
         val audio = pcm.toArray()

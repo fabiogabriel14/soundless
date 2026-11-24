@@ -25,6 +25,8 @@ data class CleanSettings(
     val postFilter: Float = 0f,
     val noiseFloorDb: Float = -15f,
     val preserveDb: Float = 35f,
+    /** Força da remoção do ruído específico aprendido (0 = desligado). */
+    val profileReduction: Float = 0f,
     // Sala
     val dereverb: Float = 0f,
     val roomT60: Float = 0.6f,
@@ -107,6 +109,33 @@ object BuiltInPresets {
         ),
     )
     val default = all.first()
+
+    /**
+     * Por tipo de ruído: ajustes de IA, filtros e timbre pensados para cada barulho.
+     * Para tirar SÓ um barulho e manter o resto do ambiente, use "Aprender este ruído".
+     */
+    val noiseTypes = listOf(
+        Preset("nt_drill", "Furadeira e obra", "Barulho alto e agudo: IA forte e pós-filtro.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.04f, noiseFloorDb = -9f, highPassHz = 90f, gateDb = -55f, deEss = 20f, presenceDb = 2f, leveling = 40f), true),
+        Preset("nt_fan", "Ventilador e ar", "Chiado constante: IA forte sem estragar a voz.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.02f, highPassHz = 80f, airDb = -1f, presenceDb = 1.5f, leveling = 25f), true),
+        Preset("nt_traffic", "Trânsito e motor", "Ronco grave de carros, ônibus e motor.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.02f, highPassHz = 120f, lowDb = -2f, mudDb = -2.5f, presenceDb = 2f, leveling = 35f), true),
+        Preset("nt_wind", "Vento", "Estouros graves de vento no microfone.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.03f, highPassHz = 170f, lowDb = -4f, mudDb = -2f, presenceDb = 2.5f, leveling = 35f), true),
+        Preset("nt_rain", "Chuva", "Chiado de chuva e água.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.03f, highPassHz = 80f, deEss = 25f, airDb = -2.5f, presenceDb = 1.5f, leveling = 25f), true),
+        Preset("nt_keys", "Teclado e cliques", "Cliques curtos entre as palavras.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.045f, noiseFloorDb = -10f, highPassHz = 80f, gateDb = -50f, deEss = 30f, leveling = 25f), true),
+        Preset("nt_dog", "Cachorro e sons altos", "Latidos, buzinas e batidas.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.05f, noiseFloorDb = -8f, highPassHz = 90f, gateDb = -50f, leveling = 40f), true),
+        Preset("nt_crowd", "Multidão e restaurante", "Conversas e pratos ao fundo.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.035f, noiseFloorDb = -10f, preserveDb = 25f, highPassHz = 100f, mudDb = -2f, presenceDb = 3f, leveling = 35f), true),
+        Preset("nt_music", "Música ao fundo", "Tira música ambiente atrás da voz.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.05f, noiseFloorDb = -8f, highPassHz = 100f, presenceDb = 2f, leveling = 35f), true),
+        Preset("nt_hum", "Zumbido elétrico", "Hum de 50/60 Hz e chiado de cabo.",
+            CleanSettings(reductionDb = 100f, postFilter = 0.02f, highPassHz = 130f, lowDb = -3f, leveling = 25f), true),
+    )
 }
 
 /** Alvos de loudness por destino (integrated LUFS, true peak máx. −1 dBTP). */
@@ -238,6 +267,8 @@ data class RenderRequest(
     /** Câmera virtual (transições, zoom, enquadramento) ou null. */
     val motion: MotionPlan? = null,
     val music: MusicSettings? = null,
+    /** Perfil do ruído específico aprendido (ou null). */
+    val noiseProfile: FloatArray? = null,
 )
 
 /** Tamanho do vídeo final exibido, depois do enquadramento. */

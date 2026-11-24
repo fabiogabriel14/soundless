@@ -67,7 +67,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
         val needsAnalysis = opts.loudness.lufs != null || legacyCut || musicNeedsSpeech
         var analysis: Analysis? = null
         if (needsAnalysis) {
-            analysis = Analyzer.analyze(context, req.media, req.settings, req.trim) { onPhase(Phase("Analisando", it)) }
+            analysis = Analyzer.analyze(context, req.media, req.settings, req.trim, req.noiseProfile) { onPhase(Phase("Analisando", it)) }
         }
 
         // ganho de loudness (limitado a ±20 dB por segurança)
@@ -95,7 +95,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             ExportFormat.Mp4, ExportFormat.M4a -> {
                 val video = opts.format == ExportFormat.Mp4 && req.media.hasVideo
                 val out = File(work, "$base.${if (video) "mp4" else "m4a"}")
-                val state = LiveState(settings, live = false).apply { extraGainDb = gainDb }
+                val state = LiveState(settings, live = false).apply { extraGainDb = gainDb; noiseProfile = req.noiseProfile }
                 val burn = video && req.burnSubtitles && req.subtitles?.isEmpty == false
                 val label = if (burn) Phase("Processando e queimando legendas", 0f) else render
                 transform(req, segments, state, removeVideo = !video, out, burn, analysis) { onPhase(label.copy(progress = it)) }
@@ -147,6 +147,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
         val state = LiveState(settings, live = false).apply {
             this.monitor = monitor
             extraGainDb = gainDb
+            noiseProfile = req.noiseProfile
         }
         val startMs = req.trim.startMs
         val fadeFrames = 240L // 5 ms nas emendas, evita estalos

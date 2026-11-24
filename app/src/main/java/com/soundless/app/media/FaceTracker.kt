@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Encontra o rosto principal ao longo do vídeo com o detector do ML Kit (roda no aparelho,
@@ -19,9 +20,14 @@ import kotlinx.coroutines.withContext
  * ~0,4 s, pega o maior rosto e devolve o trajeto suavizado.
  */
 object FaceTracker {
-    suspend fun track(context: Context, uri: Uri, range: LongRange, onProgress: (Float) -> Unit): FaceTrack? = withContext(Dispatchers.IO) {
+    suspend fun track(context: Context, uri: Uri, range: LongRange, onProgress: (Float) -> Unit): FaceTrack? =
+        HeavyWork.mutex.withLock { trackLocked(context, uri, range, onProgress) }
+
+    private suspend fun trackLocked(context: Context, uri: Uri, range: LongRange, onProgress: (Float) -> Unit): FaceTrack? = withContext(Dispatchers.IO) {
         val len = (range.last - range.first).coerceAtLeast(1)
-        val step = maxOf(400L, len / 220)
+        // ~1 quadro a cada 0,7 s (no máximo 120): suficiente para seguir o rosto sem
+        // disputar o decodificador com a prévia
+        val step = maxOf(700L, len / 120)
         val detector = FaceDetection.getClient(
             FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)

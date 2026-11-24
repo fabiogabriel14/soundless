@@ -100,9 +100,10 @@ object Analyzer {
         media: MediaInfo,
         settings: CleanSettings,
         trim: TrimRange,
+        noiseProfile: FloatArray? = null,
         onProgress: (Float) -> Unit,
     ): Analysis {
-        val state = LiveState(settings, live = false)
+        val state = LiveState(settings, live = false).apply { this.noiseProfile = noiseProfile }
         var meter: LoudnessMeter? = null
         val frameDb = FloatArrayBuilder()
         var acc = 0.0
@@ -129,6 +130,15 @@ object Analyzer {
             durationMs = media.durationMs,
         )
     }
+}
+
+/**
+ * Só um decodificador pesado por vez além do player (análise, rosto, transcrição).
+ * Vários decodificadores de vídeo ao mesmo tempo fazem o aparelho tomar o
+ * decodificador do player, e a prévia trava.
+ */
+object HeavyWork {
+    val mutex = kotlinx.coroutines.sync.Mutex()
 }
 
 /** Lista crescente de floats sem boxing. */
