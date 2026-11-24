@@ -55,13 +55,18 @@ object MediaProbe {
                 }
             }
             if (!hasAudio) throw IllegalArgumentException("Este arquivo não tem faixa de áudio.")
-            if (rot == 0 && hasVideo) rot = runCatching {
+            // KEY_DURATION ausente nos formatos de faixa (ex.: MP4 com header corrompido):
+            // MMR lê a duração do container, que é mais confiável em arquivos fora do padrão.
+            if (dur == 0L || (rot == 0 && hasVideo)) runCatching {
                 val r = MediaMetadataRetriever()
                 try {
                     r.setDataSource(context, uri)
-                    r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                    if (dur == 0L)
+                        dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    if (rot == 0 && hasVideo)
+                        rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                 } finally { r.release() }
-            }.getOrDefault(0)
+            }
             return MediaInfo(uri, name, hasVideo, dur, sr, ch, w, h, size, rot)
         } finally {
             ex.release()

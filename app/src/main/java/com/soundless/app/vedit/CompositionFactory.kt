@@ -133,12 +133,18 @@ class CompositionFactory(private val context: Context, private val draw: Overlay
             // modo de segurança: só enquadramento padrão, sem efeitos próprios
             val b = EditedMediaItem.Builder(mi).setEffects(Effects(emptyList(), listOf<Effect>(Presentation.createForWidthAndHeight(cw, ch, Presentation.LAYOUT_SCALE_TO_FIT))))
             if (c.isImage) b.setDurationUs(c.durationMs * 1000).setFrameRate(p.fps)
+            // duração 0 causa IllegalStateException em CompositionPlayer.setComposition() no Media3 1.11+;
+            // setDurationUs() faz getPresentationDurationUs() retornar antes do checkState.
+            else if (c.durationMs > 0) b.setDurationUs(c.durationMs * 1000)
             return b.build()
         }
         val audio = AudioChain.build(gain, c.fadeInMs, c.fadeOutMs, c.durationMs, c.denoise && c.hasAudio)
         val b = EditedMediaItem.Builder(mi).setEffects(Effects(audio, video))
         if (c.isImage) b.setDurationUs(c.durationMs * 1000).setFrameRate(p.fps)
-        else if (c.speed != 1f) b.setSpeed(ConstantSpeed(c.speed))
+        else {
+            if (c.durationMs > 0) b.setDurationUs(c.durationMs * 1000)
+            if (c.speed != 1f) b.setSpeed(ConstantSpeed(c.speed))
+        }
         return b.build()
     }
 }
