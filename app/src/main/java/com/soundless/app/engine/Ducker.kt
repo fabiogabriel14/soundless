@@ -53,7 +53,7 @@ class DuckProcessor(private val envelope: DuckEnvelope) : BaseAudioProcessor() {
         /** Cadeia da música: 16-bit, 48 kHz, estéreo, com o volume automático. */
         fun chain(envelope: DuckEnvelope): List<AudioProcessor> = listOf(
             ToInt16PcmAudioProcessor(),
-            SonicAudioProcessor().apply { setOutputSampleRateHz(48_000) },
+            Resampler48k(),
             stereo(),
             DuckProcessor(envelope),
         )

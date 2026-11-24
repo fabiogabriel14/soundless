@@ -270,7 +270,7 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
         /** Cadeia completa: garante PCM 16-bit, reamostra para 48 kHz e limpa. */
         fun chain(state: LiveState): List<AudioProcessor> = listOf(
             ToInt16PcmAudioProcessor(),
-            SonicAudioProcessor().apply { setOutputSampleRateHz(NativeDenoiser.SAMPLE_RATE) },
+            Resampler48k(),
             CleanerProcessor(state),
         )
     }

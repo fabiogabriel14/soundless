@@ -172,10 +172,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     rebuildPlayer(null, media, resumeAt, wasPlaying)
                     _error.value = "Os efeitos de vídeo não rodam na prévia deste aparelho. A exportação sai com eles."
                 } else {
-                    player.setMediaItem(androidx.media3.common.MediaItem.fromUri(media.uri))
-                    player.prepare()
-                    player.seekTo(resumeAt)
-                    if (wasPlaying) player.play()
+                    // player novo: cadeia de áudio e decodificadores zerados
+                    rebuildPlayer(null, media, resumeAt, wasPlaying)
                 }
             }
         }
