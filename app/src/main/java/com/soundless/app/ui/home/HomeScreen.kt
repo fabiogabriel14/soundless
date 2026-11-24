@@ -71,10 +71,13 @@ data class HomeActions(
     val removeProject: (Project) -> Unit,
     val openQueue: () -> Unit,
     val openSettings: () -> Unit,
+    val newVideoProject: () -> Unit = {},
+    val openVProject: (String) -> Unit = {},
+    val removeVProject: (String) -> Unit = {},
 )
 
 @Composable
-fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions: HomeActions) {
+fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions: HomeActions, vprojects: List<com.soundless.app.vedit.VProject> = emptyList()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -101,6 +104,12 @@ fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions
             Spacer(Modifier.height(22.dp))
             HeroWave(Modifier.fillMaxWidth().height(70.dp))
             Spacer(Modifier.height(22.dp))
+            NewVideoProject(actions.newVideoProject)
+            if (vprojects.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                VProjectsRow(vprojects, actions)
+            }
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile(Ph.FilmStrip, "Vídeo", "MP4 · MOV · WebM", actions.pickVideo, Modifier.weight(1f))
                 Tile(Ph.MusicNotes, "Áudio", "MP3 · WAV · M4A", actions.pickAudio, Modifier.weight(1f))
@@ -290,5 +299,66 @@ private fun HeroWave(modifier: Modifier) {
             val h = amp * size.height
             drawRoundRect(lerp(Palette.TextFaint, Palette.Signal, clean), Offset(i * (bar + gap), mid - h / 2), Size(bar, h), CornerRadius(bar / 2))
         }
+    }
+}
+
+/** Entrada do editor de vídeo completo (linha do tempo estilo CapCut). */
+@Composable
+private fun NewVideoProject(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Palette.SignalDeep, Palette.Raised)))
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Signal), contentAlignment = Alignment.Center) {
+            Icon(Ph.Plus, null, tint = Palette.Bg, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Novo projeto de vídeo", style = Type.Title)
+            Text("Editor com linha do tempo: cortes, textos, música, filtros, transições e estabilização", style = Type.Small)
+        }
+        Icon(Ph.CaretRight, null, tint = Palette.Text, modifier = Modifier.size(18.dp))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VProjectsRow(list: List<com.soundless.app.vedit.VProject>, actions: HomeActions) {
+    var remove by remember { mutableStateOf<com.soundless.app.vedit.VProject?>(null) }
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(list, key = { it.id }) { p ->
+            val ctx = LocalContext.current
+            var thumb by remember(p.id) { mutableStateOf<Bitmap?>(null) }
+            LaunchedEffect(p.clips.firstOrNull()?.uri) {
+                val c = p.clips.firstOrNull() ?: return@LaunchedEffect
+                thumb = withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (c.isImage) ctx.contentResolver.openInputStream(android.net.Uri.parse(c.uri))?.use {
+                            android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })
+                        } else MediaProbe.thumbnail(ctx, android.net.Uri.parse(c.uri))
+                    }.getOrNull()
+                }
+            }
+            Column(
+                Modifier.width(118.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                    .combinedClickable(onClick = { actions.openVProject(p.id) }, onLongClick = { remove = p }),
+            ) {
+                Box(Modifier.fillMaxWidth().height(150.dp).background(Palette.Raised)) {
+                    thumb?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    Text(
+                        fmtTime(p.durationMs), style = Type.Small.copy(color = androidx.compose.ui.graphics.Color.White),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(4.dp))
+                            .background(androidx.compose.ui.graphics.Color(0x99000000)).padding(horizontal = 4.dp),
+                    )
+                }
+                Text(p.name, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
+            }
+        }
+    }
+    remove?.let { p ->
+        ConfirmDialog("Excluir projeto?", "\"${p.name}\" sai da lista. Os vídeos originais continuam na galeria.", "Excluir", danger = true,
+            onConfirm = { actions.removeVProject(p.id); remove = null }, onDismiss = { remove = null })
     }
 }

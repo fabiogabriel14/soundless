@@ -235,7 +235,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             }
             if (renderer != null && subs != null) {
                 video += OverlayEffect(
-                    ImmutableList.of(
+                    listOf<androidx.media3.effect.TextureOverlay>(
                         BurnOverlay(renderer, subs, seg.first, outW, outH, m.rotation, if (moves) orientation else null, outputStart),
                     ),
                 )

@@ -60,8 +60,8 @@ class DuckProcessor(private val envelope: DuckEnvelope) : BaseAudioProcessor() {
 
         /** Converte mono/estéreo para estéreo (as duas trilhas precisam do mesmo formato para mixar). */
         fun stereo(): ChannelMixingAudioProcessor = ChannelMixingAudioProcessor().apply {
-            putChannelMixingMatrix(ChannelMixingMatrix.create(1, 2))
-            putChannelMixingMatrix(ChannelMixingMatrix.create(2, 2))
+            putChannelMixingMatrix(ChannelMixingMatrix.createForConstantGain(1, 2))
+            putChannelMixingMatrix(ChannelMixingMatrix.createForConstantGain(2, 2))
         }
     }
 }
