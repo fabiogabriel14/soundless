@@ -57,6 +57,10 @@ data class SubtitlesUi(
     val translation: com.soundless.app.subtitles.Translation = com.soundless.app.subtitles.Translation.None,
     /** Ao gerar (ou no modo dinâmico), colocar emojis nas palavras de destaque. */
     val autoEmoji: Boolean = false,
+    val translateTo: String = "en",
+    val translateMode: com.soundless.app.subtitles.SubTranslator.Mode = com.soundless.app.subtitles.SubTranslator.Mode.Replace,
+    /** Aviso curto para mostrar nas ferramentas (ex.: resultado da tradução). */
+    val notice: String? = null,
     /** A ferramenta Título está aberta: o gancho fica sempre visível e parado na prévia. */
     val editingHook: Boolean = false,
 )
@@ -338,6 +342,52 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Desloca todas as legendas (corrige atraso/adiantamento). */
+    // ---------- tradução (no aparelho) ----------
+
+    fun setTranslateTarget(code: String) = _ui.update { it.copy(translateTo = code) }
+    fun setTranslateMode(m: com.soundless.app.subtitles.SubTranslator.Mode) = _ui.update { it.copy(translateMode = m) }
+
+    /** Traduz as legendas para [ui.translateTo]; dá para desfazer. */
+    fun translate() {
+        val d = _ui.value.doc ?: return
+        if (d.words.isEmpty()) return
+        val u = _ui.value
+        job?.cancel()
+        job = viewModelScope.launch {
+            _ui.update { it.copy(phase = SubPhase.Working("Preparando tradução", 0f), notice = null) }
+            try {
+                var next = com.soundless.app.subtitles.SubTranslator.translate(d, u.translateTo, u.translateMode) { label, p ->
+                    _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
+                }
+                // a legenda trocada de idioma ganha de novo o visual dinâmico, se estava em uso
+                if (u.translateMode == com.soundless.app.subtitles.SubTranslator.Mode.Replace && u.dynamicApplied) {
+                    next = com.soundless.app.core.DynamicLayout.generate(next, com.soundless.app.core.DynamicThemes.byId(u.dynamicTheme), u.energy)
+                    if (u.autoEmoji) next = com.soundless.app.core.Emojis.auto(next)
+                }
+                setDoc(next, push = true)
+                val lang = com.soundless.app.subtitles.SubTranslator.languages.firstOrNull { it.code == u.translateTo }?.label ?: u.translateTo
+                _ui.update { it.copy(phase = SubPhase.Idle, notice = "Traduzido para $lang. Use desfazer para voltar ao original.") }
+            } catch (e: CancellationException) {
+                _ui.update { it.copy(phase = SubPhase.Idle) }
+            } catch (e: Throwable) {
+                com.soundless.app.data.ErrorLog.record("Traduzir legendas", e, "De ${d.language} para ${u.translateTo} · ${u.translateMode}")
+                _ui.update {
+                    it.copy(
+                        phase = SubPhase.Idle,
+                        notice = e.message?.takeIf { m -> m.contains("idioma") } ?: "Não deu para traduzir. Verifique a internet na primeira vez (para baixar o idioma).",
+                    )
+                }
+            }
+        }
+    }
+
+    fun removeTranslation() {
+        val d = _ui.value.doc ?: return
+        setDoc(d.copy(translation = emptyList()), push = true)
+    }
+
+    fun clearNotice() = _ui.update { it.copy(notice = null) }
+
     fun shiftAll(deltaMs: Long) {
         val d = _ui.value.doc ?: return
         setDoc(d.copy(words = d.words.map { it.copy(startMs = (it.startMs + deltaMs).coerceAtLeast(0), endMs = (it.endMs + deltaMs).coerceAtLeast(40)) }), coalesce = true)

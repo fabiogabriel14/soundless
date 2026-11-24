@@ -89,6 +89,7 @@ private enum class SubTool(val label: String, val icon: ImageVector) {
     Dynamic("Dinâmico", Ph.Lightning),
     Templates("Modelos", Ph.Stack),
     Hook("Título", Ph.TextT),
+    Translate("Traduzir", Ph.Translate),
     Emoji("Emojis", Ph.Smiley),
     Text("Texto", Ph.PencilSimple),
     Font("Fonte", Ph.TextAa),
@@ -143,10 +144,23 @@ fun SubtitleTools(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             (u.phase as? SubPhase.Working)?.let { WorkingCard(it, vm::cancel) }
+            u.notice?.let { n ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.Panel)
+                        .clickable { vm.clearNotice() }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Ph.Info, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(n, style = Type.Small.copy(color = Palette.Text), modifier = Modifier.weight(1f))
+                    Icon(Ph.X, "Fechar", tint = Palette.TextFaint, modifier = Modifier.size(14.dp))
+                }
+            }
             when (tool) {
                 SubTool.Dynamic -> DynamicTool(vm, doc, u.dynamicTheme, u.energy, u.dynamicApplied)
                 SubTool.Templates -> TemplatesTool(vm, doc)
                 SubTool.Hook -> HookTool(vm, doc)
+                SubTool.Translate -> TranslateTool(vm, doc, u)
                 SubTool.Emoji -> EmojiTool(vm, doc, selected, u.autoEmoji, host)
                 SubTool.Text -> TextTool(vm, doc, selected, positionMs, host)
                 SubTool.Font -> FontTool(vm, doc, selected, host)
@@ -663,6 +677,46 @@ private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
+    }
+}
+
+// ---------------------------------------------------------------- tradução
+
+@UnstableApi
+@Composable
+private fun TranslateTool(vm: SubtitlesViewModel, doc: SubtitleDoc, u: SubtitlesUi) {
+    val busy = u.phase is SubPhase.Working
+    Hint("Traduz as legendas no próprio celular. Cada idioma é baixado uma vez (~30 MB); depois funciona sem internet.")
+    Overline("Para qual idioma", Modifier.padding(top = 4.dp))
+    com.soundless.app.subtitles.SubTranslator.languages.filter { it.code != doc.language }.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            row.forEach { l ->
+                val on = u.translateTo == l.code
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) Palette.SignalDeep else Palette.Panel)
+                        .border(1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(10.dp))
+                        .clickable { vm.setTranslateTarget(l.code) }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(l.flag, style = Type.Label)
+                    Spacer(Modifier.width(6.dp))
+                    Text(l.label, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), maxLines = 1)
+                }
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    LabeledRow("Como mostrar") {
+        Segmented(
+            com.soundless.app.subtitles.SubTranslator.Mode.entries.toList(), u.translateMode, { it.label }, vm::setTranslateMode,
+            Modifier.fillMaxWidth(),
+        )
+    }
+    Text(u.translateMode.detail + ".", style = Type.Small, modifier = Modifier.padding(bottom = 8.dp))
+    PrimaryButton(Ph.Translate, if (busy) "Traduzindo…" else "Traduzir", enabled = !busy, onClick = { vm.translate() })
+    if (doc.translation.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        Chip("Tirar a linha traduzida", false, { vm.removeTranslation() }, icon = Ph.X)
     }
 }
 
