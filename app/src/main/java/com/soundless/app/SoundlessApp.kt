@@ -21,7 +21,6 @@ class AppContainer(context: Context) {
     val subtitles = SubtitleStore(context)
     val models = ModelManager(context)
     val exportQueue = ExportQueue(context, fonts)
-    val vprojects = com.soundless.app.vedit.VProjectStore(context)
 }
 
 @UnstableApi

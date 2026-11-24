@@ -74,13 +74,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-enum class Route { Home, Editor, Queue, Recorder, Settings, VEditor }
+enum class Route { Home, Editor, Queue, Recorder, Settings }
 
 @UnstableApi
 class MainActivity : ComponentActivity() {
     private val vm: EditorViewModel by viewModels()
     private val subs: SubtitlesViewModel by viewModels()
-    private val vedit: com.soundless.app.vedit.VEditorViewModel by viewModels()
     private val container get() = (application as SoundlessApp).container
     private val recorder by lazy { Recorder(applicationContext) }
 
@@ -105,7 +104,6 @@ class MainActivity : ComponentActivity() {
         val ui by vm.ui.collectAsState()
         val jobs by container.exportQueue.jobs.collectAsState()
         val recent by container.projects.recent.collectAsState()
-        val vprojects by container.vprojects.all.collectAsState()
         val error by vm.error.collectAsState()
         val shared by incoming.collectAsState()
         val wantQueue by openQueueRequest.collectAsState()
@@ -128,7 +126,7 @@ class MainActivity : ComponentActivity() {
 
         // tela ligada enquanto edita
         DisposableEffect(route) {
-            if ((route == Route.Editor || route == Route.VEditor) && container.prefs.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (route == Route.Editor && container.prefs.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onDispose { }
         }
@@ -145,9 +143,6 @@ class MainActivity : ComponentActivity() {
 
         val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             uri?.let { persist(it); open(it) }
-        }
-        val pickProjectMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
-            if (uris.isNotEmpty()) vedit.create(uris) { route = Route.VEditor }
         }
         val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let { persist(it); open(it) }
@@ -189,13 +184,8 @@ class MainActivity : ComponentActivity() {
                             removeProject = { container.projects.remove(it.uri) },
                             openQueue = { route = Route.Queue },
                             openSettings = { route = Route.Settings },
-                            newVideoProject = { pickProjectMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-                            openVProject = { id -> vedit.open(id); route = Route.VEditor },
-                            removeVProject = { id -> container.vprojects.delete(id) },
                         ),
-                        vprojects = vprojects,
                     )
-                    Route.VEditor -> com.soundless.app.vedit.ui.VEditorScreen(vedit, onBack = { vedit.pause(); route = Route.Home })
                     Route.Editor -> if (ui.media != null) {
                         EditorScreen(
                             vm,
@@ -258,7 +248,6 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         vm.player.pause()
-        vedit.pause()
     }
 
     private fun handleIntent(intent: Intent?) {

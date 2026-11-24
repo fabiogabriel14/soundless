@@ -235,7 +235,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             }
             if (renderer != null && subs != null) {
                 video += OverlayEffect(
-                    listOf<androidx.media3.effect.TextureOverlay>(
+                    ImmutableList.of(
                         BurnOverlay(renderer, subs, seg.first, outW, outH, m.rotation, if (moves) orientation else null, outputStart),
                     ),
                 )
@@ -247,7 +247,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 .setEffects(Effects(audio, video))
                 .build()
         }
-        val sequences = mutableListOf(EditedMediaItemSequence.Builder(setOf(androidx.media3.common.C.TRACK_TYPE_AUDIO, androidx.media3.common.C.TRACK_TYPE_VIDEO).let { if (removeVideo) setOf(androidx.media3.common.C.TRACK_TYPE_AUDIO) else it }).addItems(items).build())
+        val sequences = mutableListOf(EditedMediaItemSequence(items))
         req.music?.takeIf { it.enabled }?.let { music ->
             val total = segments.sumOf { it.last - it.first }
             val speech = com.soundless.app.core.DuckEnvelope.speechTimeline(segments, analysis, req.subtitles?.words)
@@ -260,7 +260,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 .setRemoveVideo(true)
                 .setEffects(Effects(com.soundless.app.engine.DuckProcessor.chain(env), emptyList()))
                 .build()
-            sequences += EditedMediaItemSequence.Builder(setOf(androidx.media3.common.C.TRACK_TYPE_AUDIO)).addItem(edited).setIsLooping(true).build()
+            sequences += EditedMediaItemSequence(listOf(edited), /* isLooping= */ true)
         }
         val composition = Composition.Builder(sequences).build()
 

@@ -25,10 +25,10 @@ object PreviewPlayer {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
-                enableAudioOutputPlaybackParams: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink = DefaultAudioSink.Builder(context)
                 .setAudioProcessors(CleanerProcessor.chain(state).toTypedArray())
-                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                 .build()
         }
         // se o decodificador principal falhar ao iniciar, tenta outro (ex.: o de software)
