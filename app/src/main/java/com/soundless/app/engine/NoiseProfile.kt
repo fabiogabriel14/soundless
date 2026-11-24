@@ -34,7 +34,7 @@ object NoiseProfile {
         var start = 0
         while (start + N <= samples.size) {
             for (i in 0 until N) { re[i] = samples[start + i] * window[i]; im[i] = 0f }
-            Fft.transform(re, im, inverse = false)
+            RadixFft.transform(re, im, inverse = false)
             for (k in 0 until BINS) acc[k] += (re[k] * re[k] + im[k] * im[k]).toDouble()
             frames++
             start += HOP
@@ -45,7 +45,7 @@ object NoiseProfile {
 }
 
 /** FFT complexa radix-2 in-place (tamanho potência de 2). */
-object Fft {
+object RadixFft {
     private val cache = HashMap<Int, Pair<FloatArray, FloatArray>>()
 
     private fun twiddles(n: Int): Pair<FloatArray, FloatArray> = synchronized(cache) {
@@ -183,7 +183,7 @@ class SpectralSubtractor(private val ch: Int) {
                 re[i + hop] = x[i] * w[i + hop]
             }
             im.fill(0f)
-            Fft.transform(re, im, inverse = false)
+            RadixFft.transform(re, im, inverse = false)
             // ganho por faixa: tira a energia que bate com o perfil do ruído
             for (k in 0 until bins) {
                 val p = re[k] * re[k] + im[k] * im[k] + 1e-12f
@@ -205,7 +205,7 @@ class SpectralSubtractor(private val ch: Int) {
                 re[k] *= g; im[k] *= g
                 if (k in 1 until bins - 1) { re[n - k] *= g; im[n - k] *= g }
             }
-            Fft.transform(re, im, inverse = true)
+            RadixFft.transform(re, im, inverse = true)
             val t = tail[c]
             val o = outHop[c]
             for (i in 0 until hop) {
