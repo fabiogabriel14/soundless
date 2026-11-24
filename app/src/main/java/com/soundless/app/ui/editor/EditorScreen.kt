@@ -293,7 +293,8 @@ fun ModeBadge(monitor: Monitor, color: Color) {
 private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, modeColor: Color, maxHeight: Dp, frameAspect: Float?, overlay: @Composable () -> Unit) {
     val initial = if (media.displayWidth > 0 && media.displayHeight > 0) media.displayWidth.toFloat() / media.displayHeight else 16f / 9f
     var aspect by remember(media.uri) { mutableFloatStateOf(initial) }
-    DisposableEffect(vm.player) {
+    val player by vm.playerFlow.collectAsState()
+    DisposableEffect(player) {
         val l = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
@@ -301,8 +302,8 @@ private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, 
                 }
             }
         }
-        vm.player.addListener(l)
-        onDispose { vm.player.removeListener(l) }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().height(maxHeight), contentAlignment = Alignment.Center) {
         // com outro formato (9:16, 1:1…) a prévia já mostra o quadro final
@@ -311,11 +312,14 @@ private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, 
         val w = min(maxWidth, maxHeight * a)
         val h = w / a
         Box(Modifier.size(w, h).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
-            AndroidView(
-                factory = { ctx -> TextureView(ctx).also { vm.player.setVideoTextureView(it) } },
-                onRelease = { vm.player.clearVideoTextureView(it) },
-                modifier = Modifier.fillMaxSize(),
-            )
+            // um TextureView por player: quando o player é trocado, a prévia religa sozinha
+            androidx.compose.runtime.key(player) {
+                AndroidView(
+                    factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
+                    onRelease = { runCatching { player.clearVideoTextureView(it) } },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             overlay()
             Box(Modifier.padding(8.dp)) { ModeBadge(monitor, modeColor) }
         }

@@ -93,6 +93,13 @@ class ExportQueue(private val context: Context, fonts: com.soundless.app.subtitl
                     } catch (e: CancellationException) {
                         set(next.id, JobStatus.Cancelled)
                     } catch (e: Throwable) {
+                        val r = next.request
+                        com.soundless.app.data.ErrorLog.record(
+                            "Exportação", e,
+                            "Arquivo: ${r.media.name} · formato ${r.options.format} · ${r.media.width}x${r.media.height} rot ${r.media.rotation}" +
+                                " · cortes ${(r.keep?.size ?: 1) - 1} · legendas queimadas ${r.burnSubtitles}" +
+                                " · efeitos ${r.edit.transition}/${r.edit.frame} · música ${r.music != null}",
+                        )
                         set(next.id, JobStatus.Failed(e.message ?: e.javaClass.simpleName))
                     }
                 }

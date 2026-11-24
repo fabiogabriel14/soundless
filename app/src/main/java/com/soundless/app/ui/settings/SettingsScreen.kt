@@ -130,6 +130,57 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit, extra: @Composable () ->
                 cleared?.let { Text(it, style = Type.Small, modifier = Modifier.padding(bottom = 6.dp)) }
             }
 
+            Card("Registro de erros") {
+                val count by com.soundless.app.data.ErrorLog.count.collectAsState()
+                var expanded by remember { mutableStateOf(false) }
+                var confirmLog by remember { mutableStateOf(false) }
+                val ctx = LocalContext.current
+                Text(
+                    if (count == 0) "Nenhum erro registrado. Quando algo falhar (prévia, legendas, exportação), o motivo exato fica salvo aqui — só no seu aparelho."
+                    else "$count ${if (count == 1) "erro registrado" else "erros registrados"}. Copie ou compartilhe para mandar para o suporte.",
+                    style = Type.Small,
+                )
+                if (count > 0) {
+                    FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chip(if (expanded) "Esconder" else "Ver", expanded, { expanded = !expanded }, icon = Ph.Info)
+                        Chip("Copiar", false, {
+                            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Soundless · erros", com.soundless.app.data.ErrorLog.report()))
+                            android.widget.Toast.makeText(ctx, "Registro copiado", android.widget.Toast.LENGTH_SHORT).show()
+                        }, icon = Ph.Copy)
+                        Chip("Enviar", false, {
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_SUBJECT, "Soundless · registro de erros")
+                                putExtra(android.content.Intent.EXTRA_TEXT, com.soundless.app.data.ErrorLog.report())
+                            }
+                            ctx.startActivity(android.content.Intent.createChooser(send, "Enviar registro"))
+                        }, icon = Ph.ShareNetwork)
+                        Chip("Limpar", false, { confirmLog = true }, icon = Ph.Trash)
+                    }
+                    if (expanded) {
+                        val entries = remember(count) { com.soundless.app.data.ErrorLog.entries().takeLast(15).reversed() }
+                        entries.forEach { e ->
+                            Text(
+                                e, style = Type.Small.copy(fontFamily = Type.Value.fontFamily),
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(8.dp))
+                                    .background(Palette.Bg).padding(10.dp),
+                            )
+                        }
+                    }
+                }
+                if (confirmLog) {
+                    ConfirmDialog(
+                        title = "Limpar registro de erros?",
+                        body = "Os detalhes dos erros serão apagados.",
+                        confirm = "Limpar",
+                        danger = true,
+                        onConfirm = { com.soundless.app.data.ErrorLog.clear(); confirmLog = false; expanded = false },
+                        onDismiss = { confirmLog = false },
+                    )
+                }
+            }
+
             Card("Privacidade") {
                 Row(verticalAlignment = Alignment.Top) {
                     androidx.compose.material3.Icon(Ph.ShieldCheck, null, tint = Palette.Ok, modifier = Modifier.padding(top = 2.dp))

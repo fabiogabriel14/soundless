@@ -107,7 +107,10 @@ data class EditorUi(
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val c = (app as SoundlessApp).container
     val live = LiveState(c.presets.defaultPreset().settings, live = true)
-    val player: ExoPlayer = PreviewPlayer.create(app, live)
+    /** O player pode ser trocado por um novo (para sair de um erro ou desligar efeitos de vídeo). */
+    private val _player = MutableStateFlow(PreviewPlayer.create(app, live))
+    val playerFlow: StateFlow<ExoPlayer> = _player.asStateFlow()
+    val player: ExoPlayer get() = _player.value
     val presets = c.presets
 
     private val _ui = MutableStateFlow(
@@ -137,39 +140,116 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // disputa decodificadores) não pode deixar a prévia parada para sempre
     private val errorTimes = ArrayDeque<Long>()
 
+    private var lastErrorPos = -1L
+
     private val recovery = object : Player.Listener {
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-            android.util.Log.w("Soundless", "Erro na prévia: ${error.errorCodeName}", error)
+            val media = _ui.value.media
+            val pos = livePos
+            val wasPlaying = livePlaying
+            com.soundless.app.data.ErrorLog.record("Prévia parou", error, playerDetail(error, pos, wasPlaying))
             val now = android.os.SystemClock.elapsedRealtime()
             while (errorTimes.isNotEmpty() && now - errorTimes.first() > 20_000) errorTimes.removeFirst()
             errorTimes.addLast(now)
-            val media = _ui.value.media ?: return
-            val pos = livePos
-            val wasPlaying = livePlaying
-            // efeitos de vídeo falhando neste aparelho: desliga na prévia (a exportação continua com eles)
-            val effectsFault = effectsOn && (
-                error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED ||
-                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
-                    errorTimes.size >= 2
-                )
+            if (media == null) return
             if (errorTimes.size > 4) {
-                _error.value = "A prévia parou por um erro do aparelho. Feche e abra o vídeo de novo."
+                _error.value = "A prévia parou (${error.errorCodeName}). O motivo ficou salvo em Configurações › Registro de erros."
                 return
             }
+            // erro sempre no mesmo ponto: provavelmente um pedaço danificado do arquivo, pula ele
+            val samePlace = lastErrorPos >= 0 && kotlin.math.abs(pos - lastErrorPos) < 1500
+            lastErrorPos = pos
+            val resumeAt = if (samePlace) (pos + 700).coerceAtMost(media.durationMs) else pos
             viewModelScope.launch {
                 delay(250)
-                if (effectsFault) {
+                if (effectsOn) {
+                    // efeitos de vídeo na prévia são o suspeito: player novo, sem eles
                     effectsBroken = true
                     effectsOn = false
-                    runCatching { player.setVideoEffects(emptyList()) }
+                    effectsFrame = null
+                    previewMotion = null
+                    previewFlash = null
+                    rebuildPlayer(null, media, resumeAt, wasPlaying)
                     _error.value = "Os efeitos de vídeo não rodam na prévia deste aparelho. A exportação sai com eles."
+                } else {
+                    player.setMediaItem(androidx.media3.common.MediaItem.fromUri(media.uri))
+                    player.prepare()
+                    player.seekTo(resumeAt)
+                    if (wasPlaying) player.play()
                 }
-                player.setMediaItem(androidx.media3.common.MediaItem.fromUri(media.uri))
-                player.prepare()
-                player.seekTo(pos)
-                if (wasPlaying) player.play()
             }
         }
+    }
+
+    /** Detalhes do erro da prévia para o registro: código, arquivo, decodificador e estado do editor. */
+    private fun playerDetail(error: androidx.media3.common.PlaybackException, pos: Long, playing: Boolean): String = buildString {
+        val u = _ui.value
+        val m = u.media
+        append("Código: ").append(error.errorCodeName).append(" (").append(error.errorCode).append(")\n")
+        (error as? androidx.media3.exoplayer.ExoPlaybackException)?.let { e ->
+            val type = when (e.type) {
+                androidx.media3.exoplayer.ExoPlaybackException.TYPE_SOURCE -> "leitura do arquivo"
+                androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER -> "decodificação/saída"
+                androidx.media3.exoplayer.ExoPlaybackException.TYPE_REMOTE -> "remoto"
+                else -> "inesperado"
+            }
+            append("Tipo: ").append(type)
+            e.rendererName?.let { append(" · componente: ").append(it) }
+            e.rendererFormat?.let { f ->
+                append("\nFormato: ").append(f.sampleMimeType ?: "?")
+                f.codecs?.let { append(" (").append(it).append(")") }
+                if (f.width > 0) append(" ").append(f.width).append("x").append(f.height)
+                if (f.sampleRate > 0) append(" ").append(f.sampleRate).append(" Hz")
+                if (f.channelCount > 0) append(" ").append(f.channelCount).append(" canais")
+            }
+            append('\n')
+        }
+        // decodificador exato que falhou
+        var c: Throwable? = error
+        while (c != null) {
+            when (c) {
+                is androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException ->
+                    append("Decodificador: ").append(c.codecInfo?.name ?: "?").append(" · ").append(c.diagnosticInfo ?: "").append('\n')
+                is androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException ->
+                    append("Falha ao iniciar decodificador ").append(c.codecInfo?.name ?: "?").append(" para ").append(c.mimeType).append(" · ").append(c.diagnosticInfo ?: "").append('\n')
+                is androidx.media3.exoplayer.audio.AudioSink.InitializationException ->
+                    append("Saída de áudio não iniciou (estado ").append(c.audioTrackState).append(") formato ").append(c.format).append('\n')
+                is androidx.media3.exoplayer.audio.AudioSink.WriteException ->
+                    append("Falha ao escrever áudio (código ").append(c.errorCode).append(")\n")
+                is androidx.media3.common.audio.AudioProcessor.UnhandledAudioFormatException ->
+                    append("Formato de áudio não suportado pela cadeia: ").append(c.inputAudioFormat).append('\n')
+            }
+            c = c.cause
+        }
+        if (m != null) {
+            append("Arquivo: ").append(m.name).append(" · ").append(m.durationMs / 1000.0).append(" s · ")
+            if (m.hasVideo) append(m.width).append("x").append(m.height).append(" rot ").append(m.rotation).append(" · ")
+            append(m.sampleRate).append(" Hz ").append(m.channels).append(" canais · ").append(m.sizeBytes / 1024).append(" KB\n")
+        }
+        append("Posição: ").append(pos / 1000.0).append(" s · tocando: ").append(if (playing) "sim" else "não").append('\n')
+        append("Motor: ").append(u.settings.engine.short)
+        append(" · ruído aprendido: ").append(if (live.noiseProfile != null) "sim" else "não")
+        append(" · efeitos de vídeo: ").append(if (effectsOn) "ligados" else "desligados")
+        append(" · cortes: ").append(((u.cuts.keep?.size ?: 1) - 1).coerceAtLeast(0))
+        append(" · música: ").append(if (u.music.enabled) "sim" else "não")
+        live.engineError?.let { append("\nIA: ").append(it) }
+    }
+
+    /** Troca o player por um novo (o antigo é liberado). [effects] = efeitos de vídeo desde o início. */
+    private fun rebuildPlayer(effects: List<androidx.media3.common.Effect>?, media: MediaInfo?, pos: Long, play: Boolean) {
+        val old = player
+        old.removeListener(recovery)
+        val p = PreviewPlayer.create(getApplication(), live)
+        p.addListener(recovery)
+        if (effects != null) p.setVideoEffects(effects)
+        _player.value = p
+        if (media != null) {
+            p.setMediaItem(androidx.media3.common.MediaItem.fromUri(media.uri))
+            p.prepare()
+            p.seekTo(pos)
+            if (play) p.play()
+        }
+        runCatching { old.release() }
     }
 
     init {
@@ -230,11 +310,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 faceTrack = null
                 faceJob?.cancel()
                 doc = null
-                resetPreviewEffects(media)
                 live.noiseProfile = saved?.noiseProfile
+                errorTimes.clear()
+                lastErrorPos = -1
+                // player limpo a cada vídeo: efeitos de vídeo do projeto anterior não "vazam"
+                previewMotion = null
+                previewFlash = null
+                effectsFrame = null
+                if (effectsOn) { rebuildPlayer(null, null, 0, false); effectsOn = false }
                 // se o projeto já usa câmera virtual, liga os efeitos antes do primeiro prepare
                 val savedEdit = saved?.edit
-                if (media.hasVideo && !effectsBroken && !effectsOn && savedEdit?.movesVideo == true) {
+                if (media.hasVideo && !effectsBroken && savedEdit?.movesVideo == true) {
                     runCatching {
                         player.setVideoEffects(newPreviewEffects(media, savedEdit.frame, null))
                         effectsOn = true
@@ -345,6 +431,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }.isSuccess
             val profile = if (ok) com.soundless.app.engine.NoiseProfile.learn(samples.toArray()) else null
+            if (!ok) com.soundless.app.data.ErrorLog.record("Aprender ruído", null, "Falha ao ler o trecho do áudio", withSystemLog = true)
             _ui.update { it.copy(learningNoise = false) }
             if (profile == null) {
                 _error.value = "Não consegui aprender o ruído. Coloque o cursor num trecho de 2–3 s só com o barulho."
@@ -468,6 +555,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 recompute()
             }.onFailure { e ->
                 if (e !is kotlinx.coroutines.CancellationException) {
+                    com.soundless.app.data.ErrorLog.record("Análise do áudio", e)
                     _ui.update { it.copy(analysis = AnalysisState.Failed(e.message ?: "Falha na análise")) }
                 }
             }
@@ -711,17 +799,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var previewMotion: com.soundless.app.media.MotionEffect? = null
     private var previewFlash: com.soundless.app.media.FlashEffect? = null
 
-    private fun resetPreviewEffects(media: MediaInfo) {
-        previewMotion = null
-        previewFlash = null
-        effectsFrame = null
-        if (effectsOn) {
-            // o pipeline de efeitos continua ligado: troca por efeitos neutros deste arquivo
-            runCatching { player.setVideoEffects(newPreviewEffects(media, com.soundless.app.core.Frame.Original, null)) }
-            effectsFrame = com.soundless.app.core.Frame.Original
-        }
-    }
-
     private fun newPreviewEffects(media: MediaInfo, frame: com.soundless.app.core.Frame, plan: com.soundless.app.core.MotionPlan?): List<androidx.media3.common.Effect> {
         val m = com.soundless.app.media.MotionEffect(
             plan, com.soundless.app.media.ClipClock(null, livePosition), media.displayWidth, media.displayHeight, media.rotation, frame.aspect,
@@ -735,25 +812,34 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun applyPreviewEffects(media: MediaInfo, edit: com.soundless.app.core.VideoEdit, plan: com.soundless.app.core.MotionPlan?) {
         if (!media.hasVideo || effectsBroken) return
         val need = edit.movesVideo
-        if (!need && !effectsOn) return
         runCatching {
-            if (!effectsOn) {
-                // os efeitos de vídeo precisam ser ligados antes do prepare: recarrega mantendo a posição
-                val pos = player.currentPosition
-                val playing = player.isPlaying
-                player.setVideoEffects(newPreviewEffects(media, edit.frame, plan))
-                player.setMediaItem(androidx.media3.common.MediaItem.fromUri(media.uri))
-                player.prepare()
-                player.seekTo(pos)
-                if (playing) player.play()
-                effectsOn = true
-                effectsFrame = edit.frame
-            } else if (effectsFrame != edit.frame || previewMotion == null) {
+            when {
+                // sem efeitos: player novo, sem o processamento de vídeo extra (mais leve e estável)
+                !need && effectsOn -> {
+                    effectsOn = false
+                    effectsFrame = null
+                    previewMotion = null
+                    previewFlash = null
+                    rebuildPlayer(null, media, player.currentPosition, player.isPlaying)
+                    return
+                }
+                !need -> return
+                // liga os efeitos: precisam estar no player desde o prepare
+                !effectsOn -> {
+                    rebuildPlayer(newPreviewEffects(media, edit.frame, plan), media, player.currentPosition, player.isPlaying)
+                    effectsOn = true
+                    effectsFrame = edit.frame
+                }
                 // formato mudou: novos efeitos (o tamanho do quadro de saída muda)
-                player.setVideoEffects(newPreviewEffects(media, edit.frame, plan))
-                effectsFrame = edit.frame
+                effectsFrame != edit.frame || previewMotion == null -> {
+                    player.setVideoEffects(newPreviewEffects(media, edit.frame, plan))
+                    effectsFrame = edit.frame
+                }
             }
-        }.onFailure { _error.value = "A prévia dos efeitos de vídeo não funcionou neste aparelho. A exportação continua com eles." }
+        }.onFailure {
+            com.soundless.app.data.ErrorLog.record("Ligar efeitos de vídeo na prévia", it)
+            _error.value = "A prévia dos efeitos de vídeo não funcionou neste aparelho. A exportação continua com eles."
+        }
         previewMotion?.plan = plan
         previewFlash?.plan = plan
     }

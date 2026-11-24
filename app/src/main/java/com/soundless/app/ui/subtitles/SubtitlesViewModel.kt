@@ -131,6 +131,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 _ui.update { it.copy(phase = SubPhase.Idle) }
             } catch (e: Throwable) {
+                com.soundless.app.data.ErrorLog.record("Gerar legendas", e, "Modelo ${_ui.value.model.name} · língua ${_ui.value.language}")
                 _ui.update { it.copy(phase = SubPhase.Error(e.message ?: "Falha ao gerar legendas")) }
             }
         }

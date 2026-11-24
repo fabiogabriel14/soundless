@@ -30,6 +30,7 @@ class SoundlessApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.soundless.app.data.ErrorLog.init(this)
         container = AppContainer(this)
     }
 }

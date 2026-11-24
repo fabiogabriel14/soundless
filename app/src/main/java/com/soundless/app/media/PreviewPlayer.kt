@@ -31,6 +31,8 @@ object PreviewPlayer {
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                 .build()
         }
+        // se o decodificador principal falhar ao iniciar, tenta outro (ex.: o de software)
+        renderers.setEnableDecoderFallback(true)
         return ExoPlayer.Builder(context, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
