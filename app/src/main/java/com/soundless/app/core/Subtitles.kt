@@ -150,6 +150,32 @@ data class SubtitleDoc(
     /** Frase traduzida para o instante [ms]. */
     fun translationAt(ms: Long): SubLine? = translation.firstOrNull { ms >= it.startMs - CUE_LEAD_MS && ms < it.endMs + 300 }
 
+    /** Intervalo da fala de um bloco (da 1ª à última palavra). */
+    fun speechOf(cue: Cue): LongRange = words[cue.wordIdx.first()].startMs..words[cue.wordIdx.last()].endMs
+
+    /**
+     * Tradução mostrada junto com o bloco: a que mais se sobrepõe à fala dele. Assim a
+     * tradução nunca "vaza" para o bloco vizinho.
+     */
+    fun translationIndexFor(cue: Cue): Int? {
+        if (translation.isEmpty()) return null
+        val sp = speechOf(cue)
+        var best = -1
+        var bestOv = 0L
+        translation.forEachIndexed { i, l ->
+            val ov = minOf(sp.last, l.endMs) - maxOf(sp.first, l.startMs)
+            if (ov > bestOv) { bestOv = ov; best = i }
+        }
+        return best.takeIf { it >= 0 }
+    }
+
+    /** Blocos (índices em [cues]) em que cada tradução aparece. */
+    fun translationCues(cues: List<Cue> = cues()): Map<Int, List<Int>> {
+        val out = HashMap<Int, MutableList<Int>>()
+        cues.forEachIndexed { k, c -> translationIndexFor(c)?.let { out.getOrPut(it) { mutableListOf() } += k } }
+        return out
+    }
+
     /** Sem as palavras que caem em trechos cortados do vídeo. */
     fun without(removed: List<LongRange>): SubtitleDoc {
         if (removed.isEmpty()) return this

@@ -160,7 +160,7 @@ fun SubtitleTools(
                 SubTool.Dynamic -> DynamicTool(vm, doc, u.dynamicTheme, u.energy, u.dynamicApplied)
                 SubTool.Templates -> TemplatesTool(vm, doc)
                 SubTool.Hook -> HookTool(vm, doc)
-                SubTool.Translate -> TranslateTool(vm, doc, u)
+                SubTool.Translate -> TranslateTool(vm, doc, u, host)
                 SubTool.Emoji -> EmojiTool(vm, doc, selected, u.autoEmoji, host)
                 SubTool.Text -> TextTool(vm, doc, selected, positionMs, host)
                 SubTool.Font -> FontTool(vm, doc, selected, host)
@@ -684,7 +684,7 @@ private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
 
 @UnstableApi
 @Composable
-private fun TranslateTool(vm: SubtitlesViewModel, doc: SubtitleDoc, u: SubtitlesUi) {
+private fun TranslateTool(vm: SubtitlesViewModel, doc: SubtitleDoc, u: SubtitlesUi, host: SubtitleHost) {
     val busy = u.phase is SubPhase.Working
     Hint("Traduz as legendas no próprio celular. Cada idioma é baixado uma vez (~30 MB); depois funciona sem internet.")
     Overline("Para qual idioma", Modifier.padding(top = 4.dp))
@@ -717,6 +717,69 @@ private fun TranslateTool(vm: SubtitlesViewModel, doc: SubtitleDoc, u: Subtitles
     if (doc.translation.isNotEmpty()) {
         Spacer(Modifier.height(8.dp))
         Chip("Tirar a linha traduzida", false, { vm.removeTranslation() }, icon = Ph.X)
+        TranslationSync(vm, doc, host)
+    }
+}
+
+/**
+ * Lista das frases traduzidas com o trecho original em que cada uma aparece. Se a
+ * tradução cair na frase errada, dá para movê-la para a anterior ou a próxima, ou
+ * esticar/encolher o começo e o fim, bloco a bloco.
+ */
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@UnstableApi
+@Composable
+private fun TranslationSync(vm: SubtitlesViewModel, doc: SubtitleDoc, host: SubtitleHost) {
+    var sel by remember { mutableStateOf<Int?>(null) }
+    var editing by remember { mutableStateOf<Int?>(null) }
+    val cues = remember(doc) { doc.cues() }
+    val owned = remember(doc, cues) { doc.translationCues(cues) }
+    Overline("Sincronizar a tradução", Modifier.padding(top = 18.dp))
+    Hint("Toque numa frase para ouvir. Se a tradução aparece junto da frase errada, mova para a anterior ou a próxima.")
+    doc.translation.forEachIndexed { i, line ->
+        val on = sel == i
+        val ks = owned[i].orEmpty()
+        val original = ks.joinToString(" ") { k -> cues[k].wordIdx.joinToString(" ") { doc.words[it].text.trim() } }
+        Column(
+            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp))
+                .background(if (on) Palette.SignalDeep else Palette.Panel)
+                .border(1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(10.dp))
+                .clickable {
+                    sel = if (on) null else i
+                    val start = ks.firstOrNull()?.let { cues[it].startMs } ?: line.startMs
+                    host.seek(start + 10)
+                }
+                .padding(10.dp),
+        ) {
+            Text(line.text.ifBlank { "(vazia)" }, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text))
+            Text(
+                if (original.isBlank()) "Sem frase: mova para uma frase." else "↳ $original",
+                style = Type.Small.copy(color = if (original.isBlank()) Palette.Danger else Palette.TextDim),
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            if (on) {
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("◀ Frase anterior", false, { sel = vm.moveTranslation(i, 0, -1) })
+                    Chip("Próxima frase ▶", false, { sel = vm.moveTranslation(i, 0, 1) })
+                }
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("Começo ◀", false, { sel = vm.moveTranslation(i, 1, -1) })
+                    Chip("Começo ▶", false, { sel = vm.moveTranslation(i, 1, 1) })
+                    Chip("Fim ◀", false, { sel = vm.moveTranslation(i, 2, -1) })
+                    Chip("Fim ▶", false, { sel = vm.moveTranslation(i, 2, 1) })
+                }
+                Spacer(Modifier.height(6.dp))
+                Chip("Editar texto", false, { editing = i }, icon = Ph.PencilSimple)
+            }
+        }
+    }
+    editing?.let { i ->
+        com.soundless.app.ui.components.TextInputDialog(
+            "Tradução", doc.translation.getOrNull(i)?.text ?: "", "Salvar",
+            onConfirm = { t -> vm.editTranslation(i, t); editing = null }, onDismiss = { editing = null },
+        )
     }
 }
 

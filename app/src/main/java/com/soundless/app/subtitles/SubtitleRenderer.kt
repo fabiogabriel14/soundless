@@ -90,7 +90,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         var bottom: Float? = null
         var blockTop: Float? = null
         val boxes = if (cue != null) drawBlock(canvas, width, height, doc, cues, cue, timeMs, selected) { t, b -> blockTop = t; bottom = b } else emptyList()
-        doc.translationAt(timeMs)?.let { line -> drawTranslation(canvas, width, height, doc, line.text, blockTop, bottom) }
+        cue?.let { doc.translationIndexFor(it) }?.let { i -> drawTranslation(canvas, width, height, doc, doc.translation[i].text, blockTop, bottom) }
         return boxes
     }
 

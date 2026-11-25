@@ -390,7 +390,62 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun shiftAll(deltaMs: Long) {
         val d = _ui.value.doc ?: return
-        setDoc(d.copy(words = d.words.map { it.copy(startMs = (it.startMs + deltaMs).coerceAtLeast(0), endMs = (it.endMs + deltaMs).coerceAtLeast(40)) }), coalesce = true)
+        setDoc(
+            d.copy(
+                words = d.words.map { it.copy(startMs = (it.startMs + deltaMs).coerceAtLeast(0), endMs = (it.endMs + deltaMs).coerceAtLeast(40)) },
+                // a tradução acompanha o atraso/adiantamento
+                translation = d.translation.map { it.copy(startMs = (it.startMs + deltaMs).coerceAtLeast(0), endMs = (it.endMs + deltaMs).coerceAtLeast(40)) },
+            ),
+            coalesce = true,
+        )
+    }
+
+    /**
+     * Move uma linha traduzida de bloco em bloco. [edge]: 0 = a linha toda, 1 = só o
+     * começo, 2 = só o fim; [dir] = −1 (frase anterior) ou +1 (próxima). As traduções
+     * vizinhas cedem o espaço.
+     */
+    fun moveTranslation(i: Int, edge: Int, dir: Int): Int {
+        val d = _ui.value.doc ?: return i
+        val line = d.translation.getOrNull(i) ?: return i
+        val cues = d.cues()
+        if (cues.isEmpty()) return i
+        val owned = d.translationCues(cues)[i]
+        var a: Int
+        var b: Int
+        if (owned.isNullOrEmpty()) {
+            val mid = (line.startMs + line.endMs) / 2
+            val k = cues.indices.minBy { kotlin.math.abs((cues[it].startMs + cues[it].endMs) / 2 - mid) }
+            a = k; b = k
+        } else {
+            a = owned.min(); b = owned.max()
+        }
+        when (edge) {
+            0 -> { if (a + dir !in cues.indices || b + dir !in cues.indices) return i; a += dir; b += dir }
+            1 -> { a = (a + dir).coerceIn(0, b) }
+            else -> { b = (b + dir).coerceIn(a, cues.lastIndex) }
+        }
+        val ns = d.speechOf(cues[a]).first
+        val ne = d.speechOf(cues[b]).last
+        val moved = line.copy(startMs = ns, endMs = ne)
+        val others = d.translation.mapIndexedNotNull { j, l ->
+            if (j == i) null
+            else when {
+                l.endMs <= ns || l.startMs >= ne -> l
+                l.startMs >= ns && l.endMs <= ne -> l.copy(endMs = l.startMs) // ficou sem frase
+                l.startMs < ns -> l.copy(endMs = ns)
+                else -> l.copy(startMs = ne)
+            }
+        }
+        val list = (others + moved).sortedBy { it.startMs }
+        setDoc(d.copy(translation = list))
+        return list.indexOfFirst { it === moved }
+    }
+
+    fun editTranslation(i: Int, text: String) {
+        val d = _ui.value.doc ?: return
+        val l = d.translation.getOrNull(i) ?: return
+        setDoc(d.copy(translation = d.translation.toMutableList().also { it[i] = l.copy(text = text.trim()) }))
     }
 
     /** Busca e substitui em todo o texto. Retorna quantas palavras mudaram. */
