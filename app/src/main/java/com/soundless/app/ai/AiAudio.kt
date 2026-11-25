@@ -238,7 +238,7 @@ class AiAudioEngine(private val context: Context) {
     }
 
     private fun keyOf(m: MediaInfo): String {
-        val raw = "${m.uri}|${m.sizeBytes}|${m.durationMs}"
+        val raw = "v2|${m.uri}|${m.sizeBytes}|${m.durationMs}"
         val md = java.security.MessageDigest.getInstance("SHA-1").digest(raw.toByteArray())
         return md.take(8).joinToString("") { "%02x".format(it) }
     }
@@ -295,6 +295,12 @@ class AiAudioEngine(private val context: Context) {
                     }
                 }
                 job.ensureActive()
+                // confere se o áudio foi lido inteiro (evita gerar um arquivo vazio)
+                val got = native.length() / 4.0 / rate * 1000
+                if (m.durationMs > 2000 && got < m.durationMs * 0.5) {
+                    native.delete()
+                    error("Não consegui ler o áudio deste arquivo (${(got / 1000).toInt()} s de ${m.durationMs / 1000} s).")
+                }
                 if (rate == 48000) native.renameTo(src48) else {
                     background { resample(native, 2, rate, 48000, src48, "Preparando o áudio", onPhase, cancelled) }
                     native.delete()

@@ -42,6 +42,8 @@ object AudioDecoder {
             val mime = fmt.getString(MediaFormat.KEY_MIME)!!
             codec = MediaCodec.createDecoderByType(mime).apply { configure(fmt, null, null, 0); start() }
 
+            // sem estouro quando endUs = Long.MAX_VALUE (arquivo inteiro)
+            val inputLimitUs = if (endUs > Long.MAX_VALUE - 200_000) Long.MAX_VALUE else endUs + 100_000
             var pcm = PcmFormat(fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE), fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT), false)
             var formatSent = false
             val info = MediaCodec.BufferInfo()
@@ -54,7 +56,7 @@ object AudioDecoder {
                     if (idx >= 0) {
                         val buf = codec.getInputBuffer(idx)!!
                         val size = ex.readSampleData(buf, 0)
-                        if (size < 0 || ex.sampleTime > endUs + 100_000) {
+                        if (size < 0 || ex.sampleTime > inputLimitUs) {
                             codec.queueInputBuffer(idx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
