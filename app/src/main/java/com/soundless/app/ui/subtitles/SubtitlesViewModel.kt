@@ -74,7 +74,15 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     private val transcriber = Transcriber(app)
 
     private val _ui = MutableStateFlow(
-        SubtitlesUi(model = runCatching { WhisperModel.valueOf(c.prefs.whisperModel) }.getOrDefault(WhisperModel.Small)),
+        SubtitlesUi(model = run {
+            // uma vez: passa a usar o Parakeet (muito mais rápido e esquenta menos)
+            val prefs = app.getSharedPreferences("asr_migration", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("parakeet", false)) {
+                prefs.edit().putBoolean("parakeet", true).apply()
+                c.prefs.whisperModel = WhisperModel.Parakeet.name
+            }
+            runCatching { WhisperModel.valueOf(c.prefs.whisperModel) }.getOrDefault(WhisperModel.Parakeet)
+        }),
     )
     val ui: StateFlow<SubtitlesUi> = _ui.asStateFlow()
 
@@ -111,11 +119,15 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         val u = _ui.value
         job = viewModelScope.launch {
             try {
-                if (!models.isReady(u.model)) {
-                    _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${u.model.sizeMb} MB)", 0f)) }
-                    models.download(u.model) { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${u.model.sizeMb} MB)", p)) } }
+                // o Parakeet cobre 25 línguas europeias; nas outras (ex.: japonês) usa o Whisper
+                val model = if (u.model.isParakeet && u.language !in com.soundless.app.subtitles.ParakeetAsr.languages) {
+                    listOf(WhisperModel.Small, WhisperModel.Turbo, WhisperModel.Base).firstOrNull { models.isReady(it) } ?: WhisperModel.Small
+                } else u.model
+                if (!models.isReady(model)) {
+                    _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", 0f)) }
+                    models.download(model) { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", p)) } }
                 }
-                val res = transcriber.run(media, settings, trim, u.model, models.file(u.model), u.language, u.translation) { label, p ->
+                val res = transcriber.run(media, settings, trim, model, models.file(model), u.language, if (model.isParakeet) com.soundless.app.subtitles.Translation.None else u.translation) { label, p ->
                     _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
                 }
                 if (res.words.isEmpty()) {
@@ -130,6 +142,16 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     doc = com.soundless.app.core.DynamicLayout.generate(doc, com.soundless.app.core.DynamicThemes.byId(cur.dynamicTheme), cur.energy)
                 }
                 if (cur.autoEmoji) doc = com.soundless.app.core.Emojis.auto(doc)
+                // o Parakeet não traduz: a tradução para o inglês sai do tradutor do aparelho
+                if (model.isParakeet && u.translation != com.soundless.app.subtitles.Translation.None) {
+                    val mode = if (u.translation == com.soundless.app.subtitles.Translation.English) com.soundless.app.subtitles.SubTranslator.Mode.Replace
+                    else com.soundless.app.subtitles.SubTranslator.Mode.Bilingual
+                    doc = runCatching {
+                        com.soundless.app.subtitles.SubTranslator.translate(doc.copy(language = res.language), "en", mode) { label, p ->
+                            _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
+                        }
+                    }.getOrElse { doc }
+                }
                 setDoc(doc, push = true)
                 _ui.update { it.copy(phase = SubPhase.Idle, dynamicApplied = cur.autoDynamic) }
             } catch (e: CancellationException) {

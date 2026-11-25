@@ -918,8 +918,8 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
         )
         Spacer(Modifier.height(14.dp))
         Overline("Modelo")
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WhisperModel.entries.forEach { m ->
+        WhisperModel.entries.chunked(2).forEach { pair -> Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pair.forEach { m ->
                 val ready = vm.models.isReady(m)
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
@@ -934,7 +934,7 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
                     Text(if (ready) "Baixado · pronto" else m.detail, style = Type.Small)
                 }
             }
-        }
+        } }
         Spacer(Modifier.height(12.dp))
         Overline("Idioma da fala")
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

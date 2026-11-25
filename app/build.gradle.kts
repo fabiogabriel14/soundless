@@ -125,6 +125,8 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     // IA de áudio no aparelho: voz de estúdio (DPDFNet) e separação voz/música (UVR MDX-Net)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
+    // plano B do download do Parakeet (pacote .tar.bz2)
+    implementation("org.apache.commons:commons-compress:1.26.2")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

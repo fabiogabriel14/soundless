@@ -93,6 +93,8 @@ enum class WhisperModel(
     /** whisper_alignment_heads_preset: WHISPER_AHEADS_BASE = 6, WHISPER_AHEADS_SMALL = 8. */
     val alignmentHeads: Int,
 ) {
+    /** NVIDIA Parakeet TDT v3 (ONNX): várias vezes mais rápido que o Whisper; 25 línguas europeias. */
+    Parakeet("parakeet-tdt-0.6b-v3", "Recomendado", "Rápido, preciso e esquenta pouco · português, inglês, espanhol e mais 22 línguas · 670 MB", 670, 0),
     Base("ggml-base-q5_1.bin", "Rápido", "Bom para fala clara · 57 MB", 57, 6),
     Small("ggml-small-q5_1.bin", "Preciso", "Melhor em sotaques e ruído · 181 MB", 181, 8),
     /** whisper large-v3-turbo: o mais preciso; mais lento em aparelhos simples. */
@@ -100,6 +102,7 @@ enum class WhisperModel(
     ;
 
     val url get() = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$file"
+    val isParakeet get() = this == Parakeet
 }
 
 /** O que fazer com a língua das legendas. Whisper só traduz para o inglês. */
@@ -117,13 +120,71 @@ val Languages = listOf(
 class ModelManager(private val context: Context) {
     private val dir = File(context.filesDir, "models").apply { mkdirs() }
     fun file(m: WhisperModel) = File(dir, m.file)
-    fun isReady(m: WhisperModel) = file(m).let { it.exists() && it.length() > m.sizeMb * 900_000L }
-    fun delete(m: WhisperModel) = file(m).delete()
+    fun isReady(m: WhisperModel): Boolean {
+        if (m.isParakeet) {
+            val d = file(m)
+            return ParakeetAsr.files.all { File(d, it).exists() } && File(d, "encoder.int8.onnx").length() > 600_000_000L
+        }
+        return file(m).let { it.exists() && it.length() > m.sizeMb * 900_000L }
+    }
+    fun delete(m: WhisperModel) = file(m).deleteRecursively()
 
     /** Baixa o modelo com progresso (0..1). Retoma de onde parou se já houver parte baixada. */
     suspend fun download(m: WhisperModel, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        val part = File(dir, m.file + ".part")
-        var url = URL(m.url)
+        if (m.isParakeet) downloadParakeet(onProgress) else fetch(URL(m.url), file(m), onProgress)
+    }
+
+    private suspend fun downloadParakeet(onProgress: (Float) -> Unit) {
+        val d = file(WhisperModel.Parakeet).apply { mkdirs() }
+        val repo = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/"
+        // pesos aproximados (MB) para a barra andar de forma contínua
+        val sizes = mapOf("encoder.int8.onnx" to 652f, "decoder.int8.onnx" to 12f, "joiner.int8.onnx" to 6.4f, "tokens.txt" to 0.1f)
+        val total = sizes.values.sum()
+        try {
+            var before = 0f
+            for (f in ParakeetAsr.files) {
+                val w = sizes.getValue(f)
+                val dest = File(d, f)
+                if (!dest.exists()) fetch(URL(repo + f), dest) { p -> onProgress((before + w * p) / total) }
+                before += w
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // plano B: pacote oficial do sherpa-onnx no GitHub (tar.bz2)
+            val tar = File(dir, "parakeet.tar.bz2")
+            fetch(URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"), tar) { p -> onProgress(p * 0.85f) }
+            try {
+                org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(java.io.BufferedInputStream(tar.inputStream(), 1 shl 16)).use { bz ->
+                    org.apache.commons.compress.archivers.tar.TarArchiveInputStream(bz).use { ti ->
+                        var entry = ti.nextEntry
+                        val buf = ByteArray(1 shl 16)
+                        while (entry != null) {
+                            currentCoroutineContext().ensureActive()
+                            val name = entry.name.substringAfterLast('/')
+                            if (!entry.isDirectory && name in ParakeetAsr.files) {
+                                val part = File(d, "$name.part")
+                                java.io.FileOutputStream(part).use { out ->
+                                    while (true) { val n = ti.read(buf); if (n < 0) break; out.write(buf, 0, n) }
+                                }
+                                part.renameTo(File(d, name))
+                                onProgress(0.85f + 0.15f * ParakeetAsr.files.count { File(d, it).exists() } / ParakeetAsr.files.size)
+                            }
+                            entry = ti.nextEntry
+                        }
+                    }
+                }
+            } finally {
+                tar.delete()
+            }
+        }
+        if (!isReady(WhisperModel.Parakeet)) error("O download do modelo ficou incompleto. Tente de novo.")
+        onProgress(1f)
+    }
+
+    private suspend fun fetch(start: URL, dest: File, onProgress: (Float) -> Unit) {
+        val part = File(dest.parentFile, dest.name + ".part")
+        var url = start
         var conn: HttpURLConnection
         var redirects = 0
         while (true) {
@@ -133,7 +194,7 @@ class ModelManager(private val context: Context) {
             conn.readTimeout = 30_000
             if (part.exists()) conn.setRequestProperty("Range", "bytes=${part.length()}-")
             val code = conn.responseCode
-            if (code in 300..399 && redirects++ < 6) {
+            if (code in 300..399 && redirects++ < 8) {
                 url = URL(url, conn.getHeaderField("Location"))
                 conn.disconnect()
                 continue
@@ -162,7 +223,7 @@ class ModelManager(private val context: Context) {
                     }
                 }
             }
-            if (!part.renameTo(file(m))) error("Não consegui salvar o modelo.")
+            if (!part.renameTo(dest)) error("Não consegui salvar o modelo.")
             onProgress(1f)
         } finally {
             conn.disconnect()
@@ -220,12 +281,42 @@ class Transcriber(private val context: Context) {
         if (chunks.isEmpty()) return@withContext Result(emptyList(), language)
 
         // 2) reconhecimento
+        if (model.isParakeet) {
+            onPhase("Carregando modelo", 0f)
+            val asr = ParakeetAsr(modelFile, Cpu.whisperThreads())
+            val words = mutableListOf<SubWord>()
+            try {
+                val total = chunks.sumOf { (it.last - it.first).toDouble() }.coerceAtLeast(1.0)
+                var done = 0.0
+                for (r in chunks) {
+                    currentCoroutineContext().ensureActive()
+                    val a = ((r.first - trim.startMs) * 16).toInt().coerceIn(0, audio.size)
+                    val b = ((r.last - trim.startMs) * 16).toInt().coerceIn(a, audio.size)
+                    val span = (r.last - r.first).toDouble()
+                    if (b - a >= 16 * 200) {
+                        val job = currentCoroutineContext()
+                        words += asr.transcribe(audio.copyOfRange(a, b), r.first) { !job.isActive }
+                    }
+                    done += span
+                    onPhase("Transcrevendo", (done / total).toFloat())
+                }
+            } finally {
+                asr.close()
+            }
+            currentCoroutineContext().ensureActive()
+            onPhase("Sincronizando com a fala", 1f)
+            val cleaned = Hallucinations.clean(tidy(words), aligner)
+            val refined = aligner.refine(cleaned)
+            return@withContext Result(refined, if (language == "auto") "auto" else language, emptyList(), aligner.unworded(refined))
+        }
         onPhase("Carregando modelo", 0f)
         val handle = Whisper.nativeInit(modelFile.absolutePath, model.alignmentHeads, context.applicationInfo.nativeLibraryDir)
         if (handle == 0L) error("Não consegui carregar o modelo. Apague e baixe de novo nas configurações.")
         ctx = handle
         val threads = Cpu.whisperThreads()
-        val beam = if (model == WhisperModel.Turbo) 3 else 5
+        // busca gulosa no Turbo (o decodificador dele é bom o bastante) e feixe curto nos outros:
+        // várias vezes mais rápido e esquenta bem menos, com perda mínima de precisão
+        val beam = when (model) { WhisperModel.Turbo -> 1; WhisperModel.Small -> 2; else -> 3 }
         var lang = language
         val words = mutableListOf<SubWord>()
         val lines = mutableListOf<SubLine>()
@@ -235,7 +326,7 @@ class Transcriber(private val context: Context) {
             // O Whisper só avisa o progresso ao fim de cada bloco de ~30 s. Para a barra andar
             // de verdade, estimamos o tempo de cada bloco pela velocidade medida nos anteriores
             // (o primeiro usa uma estimativa pelo modelo) e avançamos suavemente até o aviso real.
-            var msPerMs = when (model) { WhisperModel.Base -> 0.18; WhisperModel.Small -> 0.55; WhisperModel.Turbo -> 1.6 } *
+            var msPerMs = when (model) { WhisperModel.Base -> 0.15; WhisperModel.Small -> 0.4; WhisperModel.Turbo -> 0.9; WhisperModel.Parakeet -> 0.2 } *
                 (4.0 / threads).coerceIn(0.6, 2.0) * (if (translation == Translation.None) 1.0 else 1.1)
             var measured = false
             var shown = 0f
