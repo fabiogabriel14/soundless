@@ -63,6 +63,12 @@ data class SubtitlesUi(
     val notice: String? = null,
     /** A ferramenta Título está aberta: o gancho fica sempre visível e parado na prévia. */
     val editingHook: Boolean = false,
+    /** Só áudio: vídeo com letra (fundo + legendas). */
+    val lyric: com.soundless.app.core.LyricVideo = com.soundless.app.core.LyricVideo(),
+    /** Música: separa a voz antes de transcrever (letras). null = automático (só áudio). */
+    val musicMode: Boolean? = null,
+    /** O arquivo aberto é só áudio. */
+    val audioOnly: Boolean = false,
 )
 
 @UnstableApi
@@ -103,8 +109,23 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         undo.clear(); redo.clear()
         val doc = c.subtitles.load(media.uri)
         val dyn = doc?.words?.any { it.style.anim != null || it.lineBreak } == true
-        _ui.update { it.copy(doc = doc, selected = null, phase = SubPhase.Idle, canUndo = false, canRedo = false, dynamicApplied = dyn) }
+        _ui.update {
+            it.copy(
+                doc = doc, selected = null, phase = SubPhase.Idle, canUndo = false, canRedo = false, dynamicApplied = dyn,
+                lyric = lyricStore.get(media.uri), musicMode = null, audioOnly = !media.hasVideo,
+            )
+        }
     }
+
+    private val lyricStore = com.soundless.app.core.LyricStore(app)
+    private val aiEngine = com.soundless.app.ai.AiAudioEngine(app)
+
+    fun setLyric(v: com.soundless.app.core.LyricVideo) {
+        _ui.update { it.copy(lyric = v) }
+        uri?.let { lyricStore.put(it, v) }
+    }
+
+    fun setMusicMode(on: Boolean) = _ui.update { it.copy(musicMode = on) }
 
     fun setModel(m: WhisperModel) { c.prefs.whisperModel = m.name; _ui.update { it.copy(model = m) } }
     fun setTranslation(t: com.soundless.app.subtitles.Translation) = _ui.update { it.copy(translation = t) }
@@ -127,7 +148,21 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", 0f)) }
                     models.download(model) { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", p)) } }
                 }
-                val res = transcriber.run(media, settings, trim, model, models.file(model), u.language, if (model.isParakeet) com.soundless.app.subtitles.Translation.None else u.translation) { label, p ->
+                // música: separa a voz da música primeiro (a IA não "inventa" letra nos solos)
+                var srcMedia = media
+                var srcSettings = settings
+                if (u.musicMode ?: !media.hasVideo) {
+                    val sep = com.soundless.app.ai.AiSettings(separate = true, voice = 1f, music = 0f)
+                    for (m in aiEngine.needed(sep)) if (!aiEngine.isReady(m)) {
+                        _ui.update { it.copy(phase = SubPhase.Working("Baixando o separador de voz (${m.sizeMb} MB, só uma vez)", 0f)) }
+                        aiEngine.download(m) { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando o separador de voz (${m.sizeMb} MB, só uma vez)", p)) } }
+                    }
+                    val vocals = aiEngine.render(media, sep) { label, p -> _ui.update { it.copy(phase = SubPhase.Working("Isolando a voz · $label", p)) } }
+                    srcMedia = media.copy(uri = android.net.Uri.fromFile(vocals), sampleRate = 48000, channels = 2)
+                    // voz já isolada: sem redução de ruído (estragaria o canto)
+                    srcSettings = CleanSettings().copy(engine = com.soundless.app.core.Engine.Off)
+                }
+                val res = transcriber.run(srcMedia, srcSettings, trim, model, models.file(model), u.language, if (model.isParakeet) com.soundless.app.subtitles.Translation.None else u.translation) { label, p ->
                     _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
                 }
                 if (res.words.isEmpty()) {

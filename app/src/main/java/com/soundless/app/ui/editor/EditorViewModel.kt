@@ -575,11 +575,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Coloca a exportação na fila. Retorna o id do trabalho. */
-    fun export(subtitles: com.soundless.app.core.SubtitleDoc? = null, burn: Boolean = false, srt: Boolean = false): String? {
+    fun export(
+        subtitles: com.soundless.app.core.SubtitleDoc? = null, burn: Boolean = false, srt: Boolean = false,
+        lyric: com.soundless.app.core.LyricVideo? = null,
+    ): String? {
         val u = _ui.value
         val media = u.media ?: return null
         player.pause()
-        val base = if (!media.hasVideo && u.export.format.needsVideo) u.export.copy(format = ExportFormat.M4a) else u.export
+        // só áudio: MP4 apenas como vídeo com letra
+        val lyricOn = !media.hasVideo && lyric?.enabled == true && u.export.format == ExportFormat.Mp4
+        val base = if (!media.hasVideo && u.export.format.needsVideo && !lyricOn) u.export.copy(format = ExportFormat.M4a) else u.export
         // o corte de pausas agora mora na aba Cortes
         val opts = base.copy(silenceCut = com.soundless.app.core.SilenceCut())
         val preset = c.presets.all.firstOrNull { it.id == u.presetId }?.name
@@ -595,11 +600,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return c.exportQueue.enqueue(
             listOf(
                 RenderRequest(
-                    media, u.settings, opts, u.trim, preset, subs, burn && subs != null && media.hasVideo, srt && subs != null,
+                    media, u.settings, opts, u.trim, preset, subs, (burn && subs != null && media.hasVideo) || (lyricOn && subs != null), srt && subs != null,
                     keep = keep, edit = if (media.hasVideo) u.edit else u.edit.copy(transition = com.soundless.app.core.Transition.None, slowZoom = false, emphasisZoom = false, frame = com.soundless.app.core.Frame.Original),
                     motion = motion, music = u.music.takeIf { it.enabled }, noiseProfile = live.noiseProfile,
                     aiAudio = aiFileForExport()?.let { Uri.fromFile(it) },
                     bypassCleaner = aiFileForExport() != null && aiUi.value.settings.bypassCleaner,
+                    lyric = lyric?.takeIf { lyricOn },
                 ),
             ),
         ).first()

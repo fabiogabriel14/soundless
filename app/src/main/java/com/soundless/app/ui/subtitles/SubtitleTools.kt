@@ -97,6 +97,8 @@ private enum class SubTool(val label: String, val icon: ImageVector) {
     Style("Estilo", Ph.PaintBucket),
     Position("Posição", Ph.ArrowsOutCardinal),
     Timing("Tempo", Ph.ClockCounterClockwise),
+    /** Só áudio: vídeo com letra (fundo atrás das legendas). */
+    Lyric("Fundo", Ph.FrameCorners),
 }
 
 /**
@@ -134,9 +136,11 @@ fun SubtitleTools(
 
         if (!compact) {
             TargetBar(vm, doc, selected, u.canUndo, u.canRedo, host)
+            // só áudio: "Fundo" vem primeiro (vídeo com letra)
+            val tools = if (media.hasVideo) SubTool.entries.filter { it != SubTool.Lyric } else listOf(SubTool.Lyric) + SubTool.entries.filter { it != SubTool.Lyric }
             ToolBar(
-                SubTool.entries.map { ToolItem(it.label, it.icon) }, tool.ordinal,
-                onSelect = { tool = SubTool.entries[it] },
+                tools.map { ToolItem(it.label, it.icon) }, tools.indexOf(tool).coerceAtLeast(0),
+                onSelect = { tool = tools[it] },
             )
         }
         Column(
@@ -168,6 +172,7 @@ fun SubtitleTools(
                 SubTool.Style -> StyleTool(vm, doc, selected)
                 SubTool.Position -> PositionTool(vm, doc, selected, u.moveScope, positionMs)
                 SubTool.Timing -> TimingTool(vm, doc, selected)
+                SubTool.Lyric -> LyricTool(vm, u.lyric)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -942,6 +947,11 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
         }
         Spacer(Modifier.height(12.dp))
         val auto by vm.ui.collectAsState()
+        Toggle(
+            "É música (letra)", auto.musicMode ?: auto.audioOnly, { on -> vm.setMusicMode(on) },
+            hint = "Separa a voz dos instrumentos antes de transcrever: a IA não inventa letra nos trechos só com música.",
+        )
+        Spacer(Modifier.height(8.dp))
         Overline("Língua da legenda")
         Segmented(
             com.soundless.app.subtitles.Translation.entries.toList(), auto.translation, { it.label }, vm::setTranslation,
@@ -965,4 +975,57 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
             Text("Aceleração: $accel", style = Type.Small)
         }
     }
+}
+
+
+// ---------------------------------------------------------------- vídeo com letra
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@UnstableApi
+@Composable
+private fun LyricTool(vm: SubtitlesViewModel, v: com.soundless.app.core.LyricVideo) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            vm.setLyric(v.copy(enabled = true, imageUri = uri.toString()))
+        }
+    }
+    Hint("Transforme o áudio num vídeo com a letra: escolha o fundo e exporte como Vídeo MP4.")
+    Toggle("Vídeo com letra", v.enabled, { on -> vm.setLyric(v.copy(enabled = on)) }, hint = "A prévia mostra o fundo com a letra por cima.")
+    if (!v.enabled) return
+    Overline("Formato", Modifier.padding(top = 10.dp))
+    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.soundless.app.core.LyricAspect.entries.forEach { a -> Chip(a.label, v.aspect == a, { vm.setLyric(v.copy(aspect = a)) }) }
+    }
+    Overline("Fundo", Modifier.padding(top = 14.dp))
+    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.soundless.app.core.LyricPresets.all.forEach { p ->
+            val on = v.imageUri == null && v.presetId == p.id
+            Box(
+                Modifier.size(width = 52.dp, height = 52.dp).clip(RoundedCornerShape(10.dp))
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(p.top), androidx.compose.ui.graphics.Color(p.bottom))))
+                    .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(10.dp))
+                    .clickable { vm.setLyric(v.copy(presetId = p.id, imageUri = null)) },
+            )
+        }
+        Box(
+            Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Panel)
+                .border(if (v.imageUri != null) 2.dp else 1.dp, if (v.imageUri != null) Palette.Signal else Palette.Line, RoundedCornerShape(10.dp))
+                .clickable { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Ph.Plus, "Sua imagem", tint = Palette.Text, modifier = Modifier.size(20.dp)) }
+    }
+    Text(if (v.imageUri != null) "Sua imagem" else com.soundless.app.core.LyricPresets.byId(v.presetId).label, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+    if (v.imageUri != null) {
+        com.soundless.app.ui.components.ParamFader(
+            "Escurecer", v.dim, 0f..0.8f, 0.35f, { "${(it * 100).toInt()}%" }, { d -> vm.setLyric(v.copy(dim = d)) },
+            hint = "Deixa a letra mais legível sobre fotos claras.", step = 0.05f,
+        )
+        Toggle("Desfocar a imagem", v.blur, { on -> vm.setLyric(v.copy(blur = on)) })
+        Chip("Tirar a imagem", false, { vm.setLyric(v.copy(imageUri = null)) }, icon = Ph.X)
+    }
+    Hint("Dica: em Modelos e Dinâmico você escolhe o estilo da letra.")
 }

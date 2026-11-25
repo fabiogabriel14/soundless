@@ -103,7 +103,8 @@ fun ExportSheet(
             Spacer(Modifier.height(14.dp))
             Overline("Vai no arquivo")
             Spacer(Modifier.height(8.dp))
-            val video = media.hasVideo && o.format == ExportFormat.Mp4
+            val lyricOn = !media.hasVideo && su.lyric.enabled && su.doc?.isEmpty == false
+            val video = (media.hasVideo || lyricOn) && o.format == ExportFormat.Mp4
             val withMusic = u.music.enabled && (o.format == ExportFormat.Mp4 || o.format == ExportFormat.M4a)
             val presetName = vm.presets.all.firstOrNull { it.id == u.presetId }?.name ?: "ajustes próprios"
             val cutsN = ((u.cuts.keep?.size ?: 1) - 1).coerceAtLeast(0)
@@ -112,6 +113,7 @@ fun ExportSheet(
                 IncludeChip(Ph.SparkleFill, "Som limpo · $presetName", true)
                 IncludeChip(Ph.Scissors, if (cutsN > 0) "$cutsN cortes · −${ExportRunner.fmtSecs(u.cuts.removedMs)}" else "Sem cortes", cutsN > 0)
                 if (media.hasVideo) IncludeChip(Ph.Subtitles, if (subsOn) "Legendas" else "Sem legendas", subsOn && video)
+                if (lyricOn) IncludeChip(Ph.FilmStrip, if (video) "Vídeo com letra · ${su.lyric.aspect.label}" else "Letra (escolha Vídeo MP4)", video)
                 if (video && u.edit.transition != com.soundless.app.core.Transition.None) IncludeChip(Ph.Sparkle, u.edit.transition.label, true)
                 if (video && u.edit.frame != com.soundless.app.core.Frame.Original) IncludeChip(Ph.FrameCorners, "Formato ${u.edit.frame.label}", true)
                 if (u.music.enabled) IncludeChip(Ph.MusicNotes, if (withMusic) "Música" else "Música (não em WAV)", withMusic)
@@ -122,7 +124,7 @@ fun ExportSheet(
             Overline("Formato")
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExportFormat.entries.filter { media.hasVideo || !it.needsVideo }.forEach { f ->
+                ExportFormat.entries.filter { media.hasVideo || lyricOn || !it.needsVideo }.forEach { f ->
                     Chip(f.label, o.format == f, { vm.setExportOptions(o.copy(format = f)) })
                 }
             }
@@ -155,9 +157,9 @@ fun ExportSheet(
 
             Spacer(Modifier.height(16.dp))
             Info(Ph.Lightning, "Roda em segundo plano. Dá para sair do app e acompanhar pela notificação.")
-            Info(Ph.FolderOpen, if (o.format == ExportFormat.Mp4 && media.hasVideo) "Salvo em Filmes/Soundless" else "Salvo em Música/Soundless")
+            Info(Ph.FolderOpen, if (video) "Salvo em Filmes/Soundless" else "Salvo em Música/Soundless")
             Spacer(Modifier.height(16.dp))
-            PrimaryButton(Ph.DownloadSimple, "Exportar") { jobId = vm.export(su.doc, su.burn, su.saveSrt) }
+            PrimaryButton(Ph.DownloadSimple, "Exportar") { jobId = vm.export(su.doc, su.burn, su.saveSrt, su.lyric.takeIf { lyricOn }) }
         }
     }
 }

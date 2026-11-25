@@ -273,6 +273,8 @@ data class RenderRequest(
     val aiAudio: Uri? = null,
     /** Com música separada na mistura: sem limpeza de ruído. */
     val bypassCleaner: Boolean = false,
+    /** Só áudio → vídeo com letra: fundo + legendas (ou null). */
+    val lyric: LyricVideo? = null,
 )
 
 /** Tamanho do vídeo final exibido, depois do enquadramento. */

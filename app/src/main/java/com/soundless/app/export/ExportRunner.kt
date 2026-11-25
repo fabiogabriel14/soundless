@@ -96,7 +96,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
         val render = Phase("Processando", 0f)
         when (opts.format) {
             ExportFormat.Mp4, ExportFormat.M4a -> {
-                val video = opts.format == ExportFormat.Mp4 && req.media.hasVideo
+                val video = opts.format == ExportFormat.Mp4 && (req.media.hasVideo || req.lyric != null)
                 val out = File(work, "$base.${if (video) "mp4" else "m4a"}")
                 val state = LiveState(settings, live = false).apply { extraGainDb = gainDb; noiseProfile = req.noiseProfile; bypass = req.bypassCleaner }
                 val burn = video && req.burnSubtitles && req.subtitles?.isEmpty == false
@@ -210,10 +210,35 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
         val subs = req.subtitles?.without(com.soundless.app.core.CutPlanner.gaps(trimRange, segments))
         val edit = req.edit
         val moves = !removeVideo && (edit.movesVideo && req.motion != null || edit.frame != com.soundless.app.core.Frame.Original)
-        val (outW, outH) = m.outputSize(edit.frame)
+        val lyric = req.lyric?.takeIf { !m.hasVideo && !removeVideo }
+        val (outW, outH) = if (lyric != null) lyric.aspect.w to lyric.aspect.h else m.outputSize(edit.frame)
+        val lyricBg = lyric?.let { com.soundless.app.core.LyricBackground.file(context, it) }
         val withMusic = req.music?.enabled == true
         var outputStart = 0L
-        val items = segments.map { seg ->
+        val items = if (lyricBg != null) {
+            // vídeo com letra: uma imagem de fundo por trecho, com a letra queimada por cima
+            var lyricStart = 0L
+            segments.map { seg ->
+                val len = (seg.last - seg.first).coerceAtLeast(40)
+                val img = MediaItem.Builder()
+                    .setUri(android.net.Uri.fromFile(lyricBg))
+                    .setMimeType(MimeTypes.IMAGE_PNG)
+                    .setImageDurationMs(len)
+                    .build()
+                val video = mutableListOf<Effect>(
+                    androidx.media3.effect.Presentation.createForWidthAndHeight(outW, outH, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
+                )
+                if (renderer != null && subs != null) {
+                    video += OverlayEffect(ImmutableList.of(BurnOverlay(renderer, subs, seg.first, outW, outH, 0, null, lyricStart)))
+                }
+                lyricStart += len
+                EditedMediaItem.Builder(img)
+                    .setDurationUs(len * 1000)
+                    .setFrameRate(30)
+                    .setEffects(Effects(emptyList(), video))
+                    .build()
+            }
+        } else segments.map { seg ->
             val full = seg.first <= 0 && seg.last >= req.media.durationMs
             val mediaItem = if (full) {
                 MediaItem.fromUri(req.media.uri)
@@ -253,8 +278,8 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 .build()
         }
         val sequences = mutableListOf(EditedMediaItemSequence(items))
-        // IA de áudio: o som vem do WAV processado, recortado nos mesmos trechos
-        req.aiAudio?.let { wav ->
+        // IA de áudio (ou vídeo com letra): o som vem de outra faixa, recortada nos mesmos trechos
+        (req.aiAudio ?: if (lyricBg != null) req.media.uri else null)?.let { wav ->
             val aiItems = segments.map { seg ->
                 val mi = MediaItem.Builder()
                     .setUri(wav)
@@ -281,7 +306,9 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 .build()
             sequences += EditedMediaItemSequence(listOf(edited), /* isLooping= */ true)
         }
-        val composition = Composition.Builder(sequences).build()
+        val composition = Composition.Builder(sequences)
+            .apply { if (lyricBg != null) experimentalSetForceAudioTrack(true) }
+            .build()
 
         coroutineScope {
             var transformer: Transformer? = null

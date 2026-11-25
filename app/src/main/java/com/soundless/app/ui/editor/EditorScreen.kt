@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
@@ -150,6 +153,25 @@ fun EditorScreen(
         Column(Modifier.padding(horizontal = 12.dp)) {
             if (media.hasVideo) {
                 VideoStage(vm, media, u.monitor, modeColor, maxStage, u.edit.frame.aspect, overlay)
+            } else if (su.lyric.enabled && doc != null && !doc.isEmpty) {
+                // vídeo com letra: o fundo escolhido, no formato do vídeo, com a letra por cima
+                val lv = su.lyric
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val bg by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, lv) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        runCatching { com.soundless.app.core.LyricBackground.render(ctx, lv, lv.aspect.w / 3, lv.aspect.h / 3) }.getOrNull()
+                    }
+                }
+                val h = min(maxStage, 360.dp)
+                Box(Modifier.fillMaxWidth().height(h), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxHeight().aspectRatio(lv.aspect.w.toFloat() / lv.aspect.h, matchHeightConstraintsFirst = true)
+                            .clip(RoundedCornerShape(10.dp)).background(Color.Black),
+                    ) {
+                        bg?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                        overlay()
+                    }
+                }
             } else if (editingSubs && doc != null && !doc.isEmpty) {
                 // áudio: prévia da legenda num quadro escuro
                 Box(Modifier.fillMaxWidth().height(min(maxStage, 200.dp)).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
