@@ -150,9 +150,6 @@ data class SubtitleDoc(
 ) {
     val isEmpty get() = words.isEmpty() && hook == null
 
-    /** Frase traduzida para o instante [ms]. */
-    fun translationAt(ms: Long): SubLine? = translation.firstOrNull { ms >= it.startMs - CUE_LEAD_MS && ms < it.endMs + 300 }
-
     /** Intervalo da fala de um bloco (da 1ª à última palavra). */
     fun speechOf(cue: Cue): LongRange = words[cue.wordIdx.first()].startMs..words[cue.wordIdx.last()].endMs
 

@@ -1,10 +1,8 @@
 package com.soundless.app.media
 
 import android.content.Context
-import android.net.Uri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -43,8 +41,4 @@ object PreviewPlayer {
             .apply { repeatMode = Player.REPEAT_MODE_OFF }
     }
 
-    fun load(player: ExoPlayer, uri: Uri) {
-        player.setMediaItem(MediaItem.fromUri(uri))
-        player.prepare()
-    }
 }

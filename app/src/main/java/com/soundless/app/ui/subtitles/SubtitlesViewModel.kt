@@ -85,7 +85,11 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
             val prefs = app.getSharedPreferences("asr_migration", android.content.Context.MODE_PRIVATE)
             if (!prefs.getBoolean("parakeet", false)) {
                 prefs.edit().putBoolean("parakeet", true).apply()
-                c.prefs.whisperModel = WhisperModel.Parakeet.name
+                // adaptativo: o Parakeet precisa de ~1,3 GB de RAM livre; em aparelhos com pouca
+                // memória o Whisper Small é o melhor equilíbrio
+                val am = app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val ram = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem
+                c.prefs.whisperModel = (if (ram >= 5_500_000_000L) WhisperModel.Parakeet else WhisperModel.Small).name
             }
             runCatching { WhisperModel.valueOf(c.prefs.whisperModel) }.getOrDefault(WhisperModel.Parakeet)
         }),

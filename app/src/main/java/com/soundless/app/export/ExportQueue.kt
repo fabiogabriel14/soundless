@@ -64,11 +64,6 @@ class ExportQueue(private val context: Context, fonts: com.soundless.app.subtitl
         else set(id, JobStatus.Cancelled)
     }
 
-    fun cancelAll() {
-        _jobs.value.filter { it.status == JobStatus.Queued }.forEach { set(it.id, JobStatus.Cancelled) }
-        current?.second?.cancel()
-    }
-
     fun clearFinished() = _jobs.update { list -> list.filterNot { it.status.finished } }
 
     fun retry(id: String) {

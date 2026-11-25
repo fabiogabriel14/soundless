@@ -562,11 +562,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun cancelAnalysis() {
-        analysisJob?.cancel()
-        _ui.update { it.copy(analysis = AnalysisState.None) }
-    }
-
     // ---------- exportação ----------
 
     fun setExportOptions(o: ExportOptions) {
@@ -951,7 +946,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         c.projects.upsert(Project(m.uri, m.name, m.durationMs, m.hasVideo, System.currentTimeMillis(), u.settings, u.presetId, u.trim, u.edit, u.music, live.noiseProfile))
     }
 
-    fun reportError(msg: String) { _error.value = msg }
     fun clearError() { _error.value = null }
 
     // ---------- IA de áudio (voz de estúdio e separação voz/música) ----------

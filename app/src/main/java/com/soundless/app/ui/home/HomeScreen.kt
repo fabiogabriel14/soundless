@@ -172,50 +172,6 @@ private fun Tile(icon: ImageVector, title: String, sub: String, onClick: () -> U
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecentRow(p: Project, actions: HomeActions) {
-    var confirm by remember { mutableStateOf(false) }
-    val ctx = LocalContext.current
-    var thumb by remember(p.uri) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(p.uri) {
-        if (p.hasVideo) thumb = withContext(Dispatchers.IO) { MediaProbe.thumbnail(ctx, p.uri) }
-    }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = { actions.openProject(p) }, onLongClick = { confirm = true })
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(width = 64.dp, height = 44.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Raised),
-            contentAlignment = Alignment.Center,
-        ) {
-            val t = thumb
-            if (t != null) Image(t.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Icon(if (p.hasVideo) Ph.FilmStrip else Ph.Waveform, null, tint = Palette.TextFaint, modifier = Modifier.size(18.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(p.name, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "${fmtTime(p.durationMs)} · ${DateFormat.getDateInstance(DateFormat.SHORT).format(Date(p.lastOpened))}",
-                style = Type.Small,
-            )
-        }
-        Icon(Ph.CaretRight, null, tint = Palette.TextFaint, modifier = Modifier.size(16.dp))
-    }
-    if (confirm) {
-        ConfirmDialog(
-            "Remover dos recentes?", "O arquivo original não é apagado. Só some desta lista, junto com os ajustes salvos.",
-            "Remover", danger = true, onConfirm = { actions.removeProject(p); confirm = false }, onDismiss = { confirm = false },
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
 private fun ProjectCard(p: Project, actions: HomeActions, modifier: Modifier) {
     var confirm by remember { mutableStateOf(false) }
     val ctx = LocalContext.current

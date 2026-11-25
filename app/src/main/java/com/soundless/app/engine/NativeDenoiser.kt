@@ -64,6 +64,4 @@ object NativeDenoiser {
         )
     }
 
-    /** Engine id é usado só para registro/diagnóstico. */
-    fun describe(e: Engine) = "${e.label} (id ${e.id})"
-}
+    /** Engine id é usado só para registro/diagnóstico. */}
