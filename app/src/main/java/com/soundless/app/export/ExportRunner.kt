@@ -60,14 +60,17 @@ data class ExportOutcome(val outputs: List<SavedOutput>, val summary: String)
 @UnstableApi
 class ExportRunner(private val context: Context, private val fonts: FontRegistry) {
 
-    suspend fun run(req: RenderRequest, onPhase: (Phase) -> Unit): ExportOutcome {
+    suspend fun run(req0: RenderRequest, onPhase: (Phase) -> Unit): ExportOutcome {
+        // com IA de áudio, a análise e os arquivos de áudio usam o WAV processado
+        val areq = req0.aiAudio?.let { req0.copy(media = req0.media.copy(uri = it, sampleRate = 48000, channels = 2)) } ?: req0
+        val req = req0
         val opts = req.options
         val legacyCut = req.keep == null && opts.silenceCut.enabled
         val musicNeedsSpeech = req.music?.enabled == true && req.subtitles?.words.isNullOrEmpty()
         val needsAnalysis = opts.loudness.lufs != null || legacyCut || musicNeedsSpeech
         var analysis: Analysis? = null
         if (needsAnalysis) {
-            analysis = Analyzer.analyze(context, req.media, req.settings, req.trim, req.noiseProfile) { onPhase(Phase("Analisando", it)) }
+            analysis = Analyzer.analyze(context, areq.media, req.settings, req.trim, req.noiseProfile, req.bypassCleaner) { onPhase(Phase("Analisando", it)) }
         }
 
         // ganho de loudness (limitado a ±20 dB por segurança)
@@ -95,7 +98,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             ExportFormat.Mp4, ExportFormat.M4a -> {
                 val video = opts.format == ExportFormat.Mp4 && req.media.hasVideo
                 val out = File(work, "$base.${if (video) "mp4" else "m4a"}")
-                val state = LiveState(settings, live = false).apply { extraGainDb = gainDb; noiseProfile = req.noiseProfile }
+                val state = LiveState(settings, live = false).apply { extraGainDb = gainDb; noiseProfile = req.noiseProfile; bypass = req.bypassCleaner }
                 val burn = video && req.burnSubtitles && req.subtitles?.isEmpty == false
                 val label = if (burn) Phase("Processando e queimando legendas", 0f) else render
                 transform(req, segments, state, removeVideo = !video, out, burn, analysis) { onPhase(label.copy(progress = it)) }
@@ -103,14 +106,14 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             }
             ExportFormat.Wav -> {
                 val out = File(work, "$base.wav")
-                renderWav(req, segments, settings, Monitor.Processed, gainDb, out) { onPhase(render.copy(progress = it)) }
+                renderWav(areq, segments, settings, Monitor.Processed, gainDb, out) { onPhase(render.copy(progress = it)) }
                 outputs += publishAndDelete(out, "audio/wav")
             }
             ExportFormat.Stems -> {
                 val voice = File(work, "${base}_voz.wav")
                 val amb = File(work, "${base}_ambiente.wav")
-                renderWav(req, segments, settings, Monitor.Processed, gainDb, voice) { onPhase(Phase("Stem de voz", it)) }
-                renderWav(req, segments, settings, Monitor.Removed, 0f, amb) { onPhase(Phase("Stem de ambiente", it)) }
+                renderWav(areq, segments, settings, Monitor.Processed, gainDb, voice) { onPhase(Phase("Stem de voz", it)) }
+                renderWav(areq, segments, settings, Monitor.Removed, 0f, amb) { onPhase(Phase("Stem de ambiente", it)) }
                 outputs += publishAndDelete(voice, "audio/wav")
                 outputs += publishAndDelete(amb, "audio/wav")
             }
@@ -148,6 +151,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             this.monitor = monitor
             extraGainDb = gainDb
             noiseProfile = req.noiseProfile
+            bypass = req.bypassCleaner
         }
         val startMs = req.trim.startMs
         val fadeFrames = 240L // 5 ms nas emendas, evita estalos
@@ -241,13 +245,28 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 )
             }
             outputStart += seg.last - seg.first
-            val audio = CleanerProcessor.chain(state) + if (withMusic) listOf(com.soundless.app.engine.DuckProcessor.stereo()) else emptyList()
+            val audio = if (req.aiAudio != null) CleanerProcessor.muted()
+            else CleanerProcessor.chain(state) + if (withMusic) listOf(com.soundless.app.engine.DuckProcessor.stereo()) else emptyList()
             EditedMediaItem.Builder(mediaItem)
                 .setRemoveVideo(removeVideo)
                 .setEffects(Effects(audio, video))
                 .build()
         }
         val sequences = mutableListOf(EditedMediaItemSequence(items))
+        // IA de áudio: o som vem do WAV processado, recortado nos mesmos trechos
+        req.aiAudio?.let { wav ->
+            val aiItems = segments.map { seg ->
+                val mi = MediaItem.Builder()
+                    .setUri(wav)
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder().setStartPositionMs(seg.first).setEndPositionMs(seg.last).build(),
+                    )
+                    .build()
+                val chain = CleanerProcessor.chain(state) + if (withMusic) listOf(com.soundless.app.engine.DuckProcessor.stereo()) else emptyList()
+                EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(Effects(chain, emptyList())).build()
+            }
+            sequences += EditedMediaItemSequence(aiItems)
+        }
         req.music?.takeIf { it.enabled }?.let { music ->
             val total = segments.sumOf { it.last - it.first }
             val speech = com.soundless.app.core.DuckEnvelope.speechTimeline(segments, analysis, req.subtitles?.words)

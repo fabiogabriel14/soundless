@@ -68,7 +68,7 @@ android {
         buildConfig = true
     }
     // extraídas na instalação: o whisper procura a variante de CPU mais rápida na pasta das .so
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging { jniLibs { useLegacyPackaging = true; pickFirsts += "**/libc++_shared.so" } }
     lint {
         // As APIs @UnstableApi do Media3 são usadas de propósito (AudioProcessor customizado).
         disable += "UnsafeOptInUsageError"
@@ -123,6 +123,8 @@ dependencies {
     implementation("com.google.mlkit:face-detection:16.1.7")
     // tradução das legendas no aparelho (cada idioma é baixado uma vez, ~30 MB)
     implementation("com.google.mlkit:translate:17.0.3")
+    // IA de áudio no aparelho: voz de estúdio (DPDFNet) e separação voz/música (UVR MDX-Net)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

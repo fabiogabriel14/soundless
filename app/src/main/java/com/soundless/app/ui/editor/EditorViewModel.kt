@@ -242,7 +242,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (effects != null) p.setVideoEffects(effects)
         _player.value = p
         if (media != null) {
-            p.setMediaItem(androidx.media3.common.MediaItem.fromUri(media.uri))
+            setSource(p, media)
             p.prepare()
             p.seekTo(pos)
             if (play) p.play()
@@ -325,7 +325,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         effectsFrame = savedEdit.frame
                     }
                 }
-                PreviewPlayer.load(player, media.uri)
+                loadAi(media)
+                setSource(player, media)
+                player.prepare()
                 loadMusicPreview()
                 _ui.value.trim.startMs.takeIf { it > 0 }?.let { player.seekTo(it) }
                 saveProject()
@@ -596,6 +598,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     media, u.settings, opts, u.trim, preset, subs, burn && subs != null && media.hasVideo, srt && subs != null,
                     keep = keep, edit = if (media.hasVideo) u.edit else u.edit.copy(transition = com.soundless.app.core.Transition.None, slowZoom = false, emphasisZoom = false, frame = com.soundless.app.core.Frame.Original),
                     motion = motion, music = u.music.takeIf { it.enabled }, noiseProfile = live.noiseProfile,
+                    aiAudio = aiFileForExport()?.let { Uri.fromFile(it) },
+                    bypassCleaner = aiFileForExport() != null && aiUi.value.settings.bypassCleaner,
                 ),
             ),
         ).first()
@@ -943,6 +947,131 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reportError(msg: String) { _error.value = msg }
     fun clearError() { _error.value = null }
+
+    // ---------- IA de áudio (voz de estúdio e separação voz/música) ----------
+
+    data class AiUi(
+        val settings: com.soundless.app.ai.AiSettings = com.soundless.app.ai.AiSettings(),
+        /** WAV processado em uso na prévia (null = áudio original). */
+        val file: java.io.File? = null,
+        /** Os ajustes mudaram e ainda não foram processados. */
+        val pending: Boolean = false,
+        val busy: String? = null,
+        val progress: Float = 0f,
+        val error: String? = null,
+    )
+
+    private val aiEngine = com.soundless.app.ai.AiAudioEngine(app)
+    private val aiStore = com.soundless.app.ai.AiStore(app)
+    private val _aiUi = MutableStateFlow(AiUi())
+    val aiUi: StateFlow<AiUi> = _aiUi.asStateFlow()
+    private var aiJob: Job? = null
+    private var aiMixJob: Job? = null
+
+    /** Modelos que ainda precisam ser baixados para os ajustes atuais (MB). */
+    fun aiDownloadMb(): Int = aiEngine.needed(_aiUi.value.settings).filter { !aiEngine.isReady(it) }.sumOf { it.sizeMb }
+
+    private fun aiFileForExport(): java.io.File? = _aiUi.value.takeIf { it.settings.active && !it.pending }?.file?.takeIf { it.exists() }
+
+    /** Abre os ajustes salvos deste arquivo (e o resultado, se já estiver no cache). */
+    private fun loadAi(media: MediaInfo) {
+        aiJob?.cancel(); aiMixJob?.cancel()
+        val s = aiStore.get(media.uri)
+        val file = aiEngine.cached(media, s)
+        _aiUi.value = AiUi(settings = s, file = file, pending = s.active && file == null)
+        live.bypass = file != null && s.bypassCleaner
+    }
+
+    /** Coloca a fonte certa no player: original, ou vídeo original + áudio da IA. */
+    private fun setSource(p: ExoPlayer, media: MediaInfo) {
+        val file = _aiUi.value.file?.takeIf { it.exists() && _aiUi.value.settings.active }
+        if (file == null) {
+            p.setMediaItem(androidx.media3.common.MediaItem.fromUri(media.uri))
+            return
+        }
+        val ctx = getApplication<Application>()
+        val factory = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(ctx))
+        val audio = factory.createMediaSource(androidx.media3.common.MediaItem.fromUri(Uri.fromFile(file)))
+        if (!media.hasVideo) { p.setMediaSource(audio); return }
+        val video = androidx.media3.exoplayer.source.FilteringMediaSource(
+            factory.createMediaSource(androidx.media3.common.MediaItem.fromUri(media.uri)), androidx.media3.common.C.TRACK_TYPE_VIDEO,
+        )
+        p.setMediaSource(androidx.media3.exoplayer.source.MergingMediaSource(true, video, audio))
+    }
+
+    /** Recarrega a prévia mantendo a posição (após trocar o áudio da IA). */
+    private fun reloadSource() {
+        val media = _ui.value.media ?: return
+        val pos = player.currentPosition
+        val playing = player.isPlaying
+        setSource(player, media)
+        player.prepare()
+        player.seekTo(pos)
+        if (playing) player.play()
+    }
+
+    private fun applyAiFile(file: java.io.File?) {
+        val s = _aiUi.value.settings
+        _aiUi.update { it.copy(file = file, pending = s.active && file == null, busy = null, progress = 0f) }
+        live.bypass = file != null && s.bypassCleaner
+        reloadSource()
+    }
+
+    /** Muda os ajustes. Só volumes: remixa sozinho; etapas pesadas esperam o botão "Processar". */
+    fun setAi(s: com.soundless.app.ai.AiSettings) {
+        val media = _ui.value.media ?: return
+        aiStore.put(media.uri, s)
+        _aiUi.update { it.copy(settings = s, error = null) }
+        aiMixJob?.cancel()
+        if (!s.active) {
+            aiJob?.cancel()
+            applyAiFile(null)
+            return
+        }
+        aiEngine.cached(media, s)?.let { applyAiFile(it); return }
+        _aiUi.update { it.copy(pending = true) }
+        if (!aiEngine.needsHeavy(media, s) && aiEngine.needed(s).all { aiEngine.isReady(it) }) {
+            aiMixJob = viewModelScope.launch {
+                delay(450)
+                runAi()
+            }
+        }
+    }
+
+    /** Baixa o que faltar e processa. */
+    fun processAi() {
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch { runAi() }
+    }
+
+    private suspend fun runAi() {
+        val media = _ui.value.media ?: return
+        val s = _aiUi.value.settings
+        if (!s.active) return
+        try {
+            for (m in aiEngine.needed(s)) {
+                if (aiEngine.isReady(m)) continue
+                _aiUi.update { it.copy(busy = "Baixando o modelo de ${m.label} (${m.sizeMb} MB)", progress = 0f) }
+                aiEngine.download(m) { p -> _aiUi.update { it.copy(progress = p) } }
+            }
+            val file = aiEngine.render(media, s) { label, p -> _aiUi.update { it.copy(busy = label, progress = p) } }
+            if (_aiUi.value.settings == s) applyAiFile(file)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            _aiUi.update { it.copy(busy = null, progress = 0f) }
+            throw e
+        } catch (e: OutOfMemoryError) {
+            com.soundless.app.data.ErrorLog.record("IA de áudio (memória)", e, media.name)
+            _aiUi.update { it.copy(busy = null, error = "Faltou memória no aparelho para esta etapa. Feche outros apps e tente de novo.") }
+        } catch (e: Throwable) {
+            com.soundless.app.data.ErrorLog.record("IA de áudio", e, "${media.name} · ${s}")
+            _aiUi.update { it.copy(busy = null, error = e.message ?: "Falha ao processar o áudio.") }
+        }
+    }
+
+    fun cancelAi() {
+        aiJob?.cancel(); aiMixJob?.cancel()
+        _aiUi.update { it.copy(busy = null, progress = 0f) }
+    }
 
     override fun onCleared() {
         saveProjectNow()

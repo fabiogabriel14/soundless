@@ -101,9 +101,10 @@ object Analyzer {
         settings: CleanSettings,
         trim: TrimRange,
         noiseProfile: FloatArray? = null,
+        bypass: Boolean = false,
         onProgress: (Float) -> Unit,
     ): Analysis {
-        val state = LiveState(settings, live = false).apply { this.noiseProfile = noiseProfile }
+        val state = LiveState(settings, live = false).apply { this.noiseProfile = noiseProfile; this.bypass = bypass }
         var meter: LoudnessMeter? = null
         val frameDb = FloatArrayBuilder()
         var acc = 0.0

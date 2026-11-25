@@ -44,6 +44,8 @@ class LiveState(initial: CleanSettings, val live: Boolean) {
     @Volatile var noiseProfile: FloatArray? = null
     /** Preenchido se o motor de IA não pôde ser carregado (o áudio segue sem IA). */
     @Volatile var engineError: String? = null
+    /** Passa o áudio sem limpeza (ex.: mistura com música separada pela IA). */
+    @Volatile var bypass: Boolean = false
 
     val meters = Meters()
     val specIn = SpectrogramTap()
@@ -109,7 +111,7 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
 
     private fun sync() {
         val s = state.settings
-        val m = state.monitor
+        val m = if (state.bypass) Monitor.Original else state.monitor
         val extra = state.extraGainDb
         if (s === applied && m == appliedMonitor && extra == appliedExtra) return
         if (handle != 0L) NativeDenoiser.apply(handle, s, m)
@@ -268,10 +270,28 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
         private const val TAG = "Soundless"
 
         /** Cadeia completa: garante PCM 16-bit, reamostra para 48 kHz e limpa. */
+        /** Áudio original silenciado (o som vem de outra faixa, ex.: IA de áudio). */
+        fun muted(): List<AudioProcessor> = listOf(ToInt16PcmAudioProcessor(), Resampler48k(), MuteProcessor())
+
         fun chain(state: LiveState): List<AudioProcessor> = listOf(
             ToInt16PcmAudioProcessor(),
             Resampler48k(),
             CleanerProcessor(state),
         )
+    }
+}
+
+/** Zera o áudio (mantém formato e duração). */
+@UnstableApi
+class MuteProcessor : BaseAudioProcessor() {
+    override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat = inputAudioFormat
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val n = inputBuffer.remaining()
+        if (n == 0) return
+        val out = replaceOutputBuffer(n)
+        for (i in 0 until n) out.put(0.toByte())
+        inputBuffer.position(inputBuffer.limit())
+        out.flip()
     }
 }

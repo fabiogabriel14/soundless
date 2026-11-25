@@ -60,6 +60,7 @@ import kotlin.math.roundToInt
 
 private enum class AudioTool(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Presets("Modelos", Ph.Stack),
+    Ai("Voz IA", Ph.Sparkle),
     Noise("Ruído", Ph.Cpu),
     Room("Sala", Ph.Spiral),
     Clean("Limpeza", Ph.FunnelSimple),
@@ -94,6 +95,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                     Spacer(Modifier.height(12.dp))
                     LearnNoiseCard(vm, u)
                 }
+                AudioTool.Ai -> AiAudioPanel(vm, media.durationMs)
                 AudioTool.Noise -> {
                     Spacer(Modifier.height(6.dp))
                     LearnNoiseCard(vm, u)

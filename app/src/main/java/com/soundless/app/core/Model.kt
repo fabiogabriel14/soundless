@@ -269,6 +269,10 @@ data class RenderRequest(
     val music: MusicSettings? = null,
     /** Perfil do ruído específico aprendido (ou null). */
     val noiseProfile: FloatArray? = null,
+    /** Áudio já processado pela IA (WAV 48 kHz, mesma linha do tempo do original) ou null. */
+    val aiAudio: Uri? = null,
+    /** Com música separada na mistura: sem limpeza de ruído. */
+    val bypassCleaner: Boolean = false,
 )
 
 /** Tamanho do vídeo final exibido, depois do enquadramento. */
