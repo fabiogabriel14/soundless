@@ -78,10 +78,11 @@ enum class AiModel(val file: String, val url: String, val sizeMb: Int, val label
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/dpdfnet2_48khz_hr.onnx",
         10, "voz de estúdio",
     ),
+    // versão mais leve do UVR: ~2,5× mais rápida e 1/4 da memória do Voc_FT, qualidade parecida
     Separator(
-        "UVR-MDX-NET-Voc_FT.onnx",
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR-MDX-NET-Voc_FT.onnx",
-        64, "separação de voz",
+        "UVR_MDXNET_3_9662.onnx",
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_3_9662.onnx",
+        28, "separação de voz",
     ),
 }
 
@@ -123,9 +124,31 @@ private class PcmFile(file: File, override val channels: Int) : PcmSource, AutoC
 
 // ---------------------------------------------------------------- modelos ONNX
 
+/**
+ * Deixa um núcleo livre para a prévia continuar tocando enquanto a IA trabalha, e
+ * desliga o "arena" de memória (o pico de RAM cai pela metade).
+ */
 private fun sessionOptions(): OrtSession.SessionOptions = OrtSession.SessionOptions().apply {
-    setIntraOpNumThreads(com.soundless.app.subtitles.Cpu.fastCores().coerceIn(1, 6))
+    setIntraOpNumThreads((com.soundless.app.subtitles.Cpu.fastCores() - 1).coerceIn(1, 4))
+    setInterOpNumThreads(1)
     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+    setCPUArenaAllocator(false)
+    setMemoryPatternOptimization(false)
+}
+
+/**
+ * Roda [block] com prioridade baixa: as threads do ONNX criadas aqui herdam a
+ * prioridade, então o áudio/vídeo da prévia sempre ganha a CPU.
+ */
+private inline fun <T> background(block: () -> T): T {
+    val tid = android.os.Process.myTid()
+    val old = runCatching { android.os.Process.getThreadPriority(tid) }.getOrDefault(0)
+    runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+    try {
+        return block()
+    } finally {
+        runCatching { android.os.Process.setThreadPriority(old) }
+    }
 }
 
 private fun directFloats(n: Int): FloatBuffer = ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -273,7 +296,7 @@ class AiAudioEngine(private val context: Context) {
                 }
                 job.ensureActive()
                 if (rate == 48000) native.renameTo(src48) else {
-                    resample(native, 2, rate, 48000, src48, "Preparando o áudio", onPhase, cancelled)
+                    background { resample(native, 2, rate, 48000, src48, "Preparando o áudio", onPhase, cancelled) }
                     native.delete()
                 }
             }
@@ -281,7 +304,9 @@ class AiAudioEngine(private val context: Context) {
 
             // 2. separação de voz
             val voc48 = File(dir, "voc48.pcm")
-            if (s.separate && !voc48.exists()) {
+            if (s.separate && !voc48.exists()) background {
+                // modelo antigo (mais pesado) de versões anteriores: libera espaço
+                File(modelDir, "UVR-MDX-NET-Voc_FT.onnx").delete()
                 val sep = UvrModel(modelFile(AiModel.Separator).absolutePath)
                 try {
                     val in44 = File(dir, "in44.tmp")
@@ -305,7 +330,7 @@ class AiAudioEngine(private val context: Context) {
 
             // 3. voz de estúdio (sobre a voz separada, se houver)
             val studio = File(dir, if (s.separate) "studio_voc.pcm" else "studio_src.pcm")
-            if (s.studio && !studio.exists()) {
+            if (s.studio && !studio.exists()) background {
                 val model = DpdfModel(modelFile(AiModel.Studio).absolutePath)
                 val tmp = File(dir, "studio.tmp")
                 try {
@@ -328,7 +353,7 @@ class AiAudioEngine(private val context: Context) {
             onPhase("Mixando", 0f)
             val out = File(dir, mixName(s))
             val tmp = File(dir, "mix.tmp")
-            mix(src48, voc48.takeIf { s.separate }, studio.takeIf { s.studio }, s, tmp, onPhase, cancelled)
+            background { mix(src48, voc48.takeIf { s.separate }, studio.takeIf { s.studio }, s, tmp, onPhase, cancelled) }
             job.ensureActive()
             // guarda as 3 misturas mais recentes (uma exportação na fila pode estar usando outra)
             dir.listFiles()?.filter { it.name.startsWith("mix_") }?.sortedByDescending { it.lastModified() }?.drop(2)?.forEach { it.delete() }

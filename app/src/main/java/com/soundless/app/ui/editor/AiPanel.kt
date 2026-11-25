@@ -99,7 +99,7 @@ fun AiAudioPanel(vm: EditorViewModel, durationMs: Long) {
             val mb = vm.aiDownloadMb()
             val minutes = durationMs / 60_000.0
             val est = when {
-                s.separate -> "cerca de ${String.format(Locale.US, "%.0f", (minutes * 1.5).coerceAtLeast(1.0))} min"
+                s.separate -> "cerca de ${String.format(Locale.US, "%.0f", (minutes * 0.8).coerceAtLeast(1.0))} min"
                 else -> "menos de ${String.format(Locale.US, "%.0f", (minutes * 0.5).coerceAtLeast(1.0))} min"
             }
             PrimaryButton(Ph.Sparkle, "Processar com IA", onClick = vm::processAi)
