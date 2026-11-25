@@ -60,6 +60,10 @@ class SubtitleStore(context: Context) {
             if (d.vocalizations.isNotEmpty()) put("voc", JSONArray().apply {
                 d.vocalizations.forEach { put(JSONArray().put(it.first).put(it.last)) }
             })
+            if (d.sourceWords.isNotEmpty()) {
+                put("src", JSONArray().apply { d.sourceWords.forEach { w -> put(JSONObject().put("t", w.text).put("s", w.startMs).put("e", w.endMs).put("c", w.confidence.toDouble())) } })
+                put("srcLang", d.sourceLanguage ?: "auto")
+            }
             d.hook?.let { h ->
                 put("hook", JSONObject().put("t", h.text).put("st", h.styleId).put("d", h.durationMs).put("y", h.positionY.toDouble()))
             }
@@ -96,9 +100,14 @@ class SubtitleStore(context: Context) {
             val hook = o.optJSONObject("hook")?.let { h ->
                 HookTitle(h.optString("t"), h.optString("st", "faixa"), h.optLong("d", 3000), h.optDouble("y", 0.2).toFloat())
             }
+            val src = o.optJSONArray("src")
+            val sourceWords = if (src == null) emptyList() else (0 until src.length()).map { i ->
+                val w = src.getJSONObject(i)
+                SubWord(w.getString("t"), w.getLong("s"), w.getLong("e"), confidence = w.optDouble("c", 1.0).toFloat())
+            }
             return SubtitleDoc(
                 words, styleFrom(o.optJSONObject("style") ?: JSONObject()), o.optString("lang", "auto"),
-                translation, vocalizations, hook,
+                translation, vocalizations, hook, sourceWords, o.optString("srcLang").ifBlank { null },
             )
         }
 

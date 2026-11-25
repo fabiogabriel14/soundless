@@ -107,3 +107,73 @@ jobs:
           git add Soundless.apk
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "APK build ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" apk
+
+  # Testes no emulador Android: transcrição, tradução, IA de áudio e vídeo com letra.
+  # O resultado (log dos testes + logcat "E2E") vai para o branch e2e-log.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: NDK
+        run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+
+      - name: cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Compilar APKs de teste
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace 2>&1 | tee e2e-build.log
+
+      - name: Rodar no emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 8000M
+          cores: 4
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb logcat -G 16M || true
+            adb logcat -c || true
+            ./gradlew connectedDebugAndroidTest --stacktrace > e2e.log 2>&1 || echo "TESTES FALHARAM" >> e2e.log
+            adb logcat -d -v time > logcat.txt || true
+
+      - name: Publicar resultado
+        if: always()
+        run: |
+          mkdir -p e2eout
+          cp e2e.log e2e-build.log logcat.txt e2eout/ 2>/dev/null || true
+          grep -E " E2E|AndroidRuntime|Soundless|onnx|TestRunner" logcat.txt > e2eout/e2e_logcat.txt 2>/dev/null || true
+          cp -r app/build/outputs/androidTest-results e2eout/ 2>/dev/null || true
+          cp -r app/build/reports/androidTests e2eout/ 2>/dev/null || true
+          echo "run ${{ github.run_number }} · ${{ github.sha }}" > e2eout/RUN.txt
+          cd e2eout && git init -q -b e2e-log && git add . \
+            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "e2e ${{ github.run_number }}" \
+            && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" e2e-log

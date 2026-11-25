@@ -17,6 +17,7 @@ android {
         targetSdk = 35
         versionCode = ciBuild
         versionName = "2.0.$ciBuild"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
@@ -100,6 +101,11 @@ val buildRust by tasks.registering(Exec::class) {
 tasks.named("preBuild") { dependsOn(buildRust) }
 
 dependencies {
+    // testes no emulador (CI): fluxos reais de transcrição, tradução, IA de áudio e exportação
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit-ktx:1.2.1")
+    androidTestImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
@@ -123,6 +129,8 @@ dependencies {
     implementation("com.google.mlkit:face-detection:16.1.7")
     // tradução das legendas no aparelho (cada idioma é baixado uma vez, ~30 MB)
     implementation("com.google.mlkit:translate:17.0.3")
+    // identifica o idioma da legenda (para traduzir a partir do idioma certo)
+    implementation("com.google.mlkit:language-id:17.0.6")
     // IA de áudio no aparelho: voz de estúdio (DPDFNet) e separação voz/música (UVR MDX-Net)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     // plano B do download do Parakeet (pacote .tar.bz2)

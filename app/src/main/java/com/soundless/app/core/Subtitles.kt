@@ -144,6 +144,9 @@ data class SubtitleDoc(
     /** Trechos com voz sem palavra reconhecida (provável "é…", "hum…"). */
     val vocalizations: List<LongRange> = emptyList(),
     val hook: HookTitle? = null,
+    /** Palavras no idioma original (antes de "Trocar" o idioma): retraduzir sempre parte delas. */
+    val sourceWords: List<SubWord> = emptyList(),
+    val sourceLanguage: String? = null,
 ) {
     val isEmpty get() = words.isEmpty() && hook == null
 

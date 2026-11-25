@@ -260,6 +260,8 @@ class Transcriber(private val context: Context) {
         modelFile: File,
         language: String,
         translation: Translation = Translation.None,
+        /** Música (letra): mantém repetições, que no canto são reais. */
+        music: Boolean = false,
         onPhase: (String, Float) -> Unit,
     ): Result = withContext(Dispatchers.Default) {
         // 1) áudio limpo em mono 16 kHz
@@ -305,7 +307,7 @@ class Transcriber(private val context: Context) {
             }
             currentCoroutineContext().ensureActive()
             onPhase("Sincronizando com a fala", 1f)
-            val cleaned = Hallucinations.clean(tidy(words), aligner)
+            val cleaned = Hallucinations.clean(tidy(words), aligner, loops = !music)
             val refined = aligner.refine(cleaned)
             return@withContext Result(refined, if (language == "auto") "auto" else language, emptyList(), aligner.unworded(refined))
         }
@@ -391,7 +393,7 @@ class Transcriber(private val context: Context) {
         }
         currentCoroutineContext().ensureActive()
         onPhase("Sincronizando com a fala", 1f)
-        val cleaned = Hallucinations.clean(tidy(words), aligner)
+        val cleaned = Hallucinations.clean(tidy(words), aligner, loops = !music)
         val refined = aligner.refine(cleaned)
         Result(refined, lang, Hallucinations.cleanLines(lines), aligner.unworded(refined))
     }
@@ -467,14 +469,15 @@ object Hallucinations {
 
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() || it == ' ' }.trim()
 
-    fun clean(words: List<SubWord>, aligner: SpeechAligner): List<SubWord> {
+    /** [loops] = false para músicas (refrões e "yeah yeah yeah" são de verdade). */
+    fun clean(words: List<SubWord>, aligner: SpeechAligner, loops: Boolean = true): List<SubWord> {
         if (words.isEmpty()) return words
         var out = words.filter { w ->
             // palavra sem nenhuma voz embaixo e com baixa confiança: inventada
             !(aligner.speechCoverage(w.startMs, w.endMs) == 0f && w.confidence < 0.5f)
         }
         out = dropPhrases(out, aligner)
-        out = collapseLoops(out)
+        if (loops) out = collapseLoops(out)
         return out
     }
 

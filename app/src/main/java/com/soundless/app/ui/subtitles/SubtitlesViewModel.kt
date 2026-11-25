@@ -162,7 +162,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     // voz já isolada: sem redução de ruído (estragaria o canto)
                     srcSettings = CleanSettings().copy(engine = com.soundless.app.core.Engine.Off)
                 }
-                val res = transcriber.run(srcMedia, srcSettings, trim, model, models.file(model), u.language, if (model.isParakeet) com.soundless.app.subtitles.Translation.None else u.translation) { label, p ->
+                val musicOn = u.musicMode ?: !media.hasVideo
+                val res = transcriber.run(srcMedia, srcSettings, trim, model, models.file(model), u.language, if (model.isParakeet) com.soundless.app.subtitles.Translation.None else u.translation, music = musicOn) { label, p ->
                     _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
                 }
                 if (res.words.isEmpty()) {
@@ -170,7 +171,12 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val style = _ui.value.doc?.style ?: c.subtitles.lastStyle()
-                val lang = if (u.translation == com.soundless.app.subtitles.Translation.English) "en" else res.language
+                // idioma "detectar": descobre pelo texto (evita traduzir inglês como se fosse português)
+                val spoken = res.language.takeIf { it != "auto" }
+                    ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.soundless.app.subtitles.SubTranslator.detectLanguage(res.words.joinToString(" ") { it.text.trim() })
+                    } ?: "auto"
+                val lang = if (u.translation == com.soundless.app.subtitles.Translation.English && !model.isParakeet) "en" else spoken
                 var doc = SubtitleDoc(res.words, style, lang, res.translation, res.vocalizations, _ui.value.doc?.hook)
                 val cur = _ui.value
                 if (cur.autoDynamic) {
@@ -182,7 +188,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     val mode = if (u.translation == com.soundless.app.subtitles.Translation.English) com.soundless.app.subtitles.SubTranslator.Mode.Replace
                     else com.soundless.app.subtitles.SubTranslator.Mode.Bilingual
                     doc = runCatching {
-                        com.soundless.app.subtitles.SubTranslator.translate(doc.copy(language = res.language), "en", mode) { label, p ->
+                        com.soundless.app.subtitles.SubTranslator.translate(doc.copy(language = spoken), "en", mode) { label, p ->
                             _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
                         }
                     }.getOrElse { doc }
@@ -423,7 +429,18 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 setDoc(next, push = true)
                 val lang = com.soundless.app.subtitles.SubTranslator.languages.firstOrNull { it.code == u.translateTo }?.label ?: u.translateTo
-                _ui.update { it.copy(phase = SubPhase.Idle, notice = "Traduzido para $lang. Use desfazer para voltar ao original.") }
+                val fails = com.soundless.app.subtitles.SubTranslator.lastFailures
+                val back = u.translateMode == com.soundless.app.subtitles.SubTranslator.Mode.Replace && next.sourceWords.isEmpty() && d.sourceWords.isNotEmpty()
+                _ui.update {
+                    it.copy(
+                        phase = SubPhase.Idle,
+                        notice = when {
+                            back -> "Voltou para o idioma original."
+                            fails > 0 -> "Traduzido para $lang, mas $fails frase(s) ficaram no original. Toque em Traduzir de novo para tentar."
+                            else -> "Traduzido para $lang. Dá para trocar de idioma quando quiser: parte sempre do original."
+                        },
+                    )
+                }
             } catch (e: CancellationException) {
                 _ui.update { it.copy(phase = SubPhase.Idle) }
             } catch (e: Throwable) {
