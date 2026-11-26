@@ -203,7 +203,12 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(phase = SubPhase.Idle) }
             } catch (e: Throwable) {
                 com.soundless.app.data.ErrorLog.record("Gerar legendas", e, "Modelo ${_ui.value.model.name} · língua ${_ui.value.language}")
-                _ui.update { it.copy(phase = SubPhase.Error(e.message ?: "Falha ao gerar legendas")) }
+                val msg = when (e) {
+                    is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException ->
+                        "Sem conexão com a internet para baixar o modelo (só precisa na primeira vez). Conecte e tente de novo."
+                    else -> e.message ?: "Falha ao gerar legendas"
+                }
+                _ui.update { it.copy(phase = SubPhase.Error(msg)) }
             }
         }
     }

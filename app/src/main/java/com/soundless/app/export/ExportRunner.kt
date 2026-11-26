@@ -304,7 +304,11 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 .build()
             sequences += EditedMediaItemSequence(listOf(edited), /* isLooping= */ true)
         }
-        val composition = Composition.Builder(sequences).build()
+        val composition = Composition.Builder(sequences)
+            // vídeo HDR (ex.: 4K HDR10+ da câmera Samsung) com legenda/efeitos: converte para SDR.
+            // Sem isso o Media3 trata a legenda como imagem HDR e a exportação falha.
+            .apply { if (renderer != null || moves) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+            .build()
 
         coroutineScope {
             var transformer: Transformer? = null
