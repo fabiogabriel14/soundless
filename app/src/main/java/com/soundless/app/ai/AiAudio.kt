@@ -128,8 +128,12 @@ private class PcmFile(file: File, override val channels: Int) : PcmSource, AutoC
  * Deixa um núcleo livre para a prévia continuar tocando enquanto a IA trabalha, e
  * desliga o "arena" de memória (o pico de RAM cai pela metade).
  */
-private fun sessionOptions(): OrtSession.SessionOptions = OrtSession.SessionOptions().apply {
-    setIntraOpNumThreads((com.soundless.app.subtitles.Cpu.fastCores() - 1).coerceIn(1, 4))
+private fun sessionOptions(xnnpack: Boolean = false): OrtSession.SessionOptions = OrtSession.SessionOptions().apply {
+    val n = (com.soundless.app.subtitles.Cpu.fastCores() - 1).coerceIn(1, 4)
+    // XNNPACK: núcleo otimizado para convoluções em ARM (a separação é quase só convolução);
+    // se o aparelho não suportar, fica no CPU padrão
+    val xnn = xnnpack && runCatching { addXnnpack(mapOf("intra_op_num_threads" to n.toString())) }.isSuccess
+    setIntraOpNumThreads(if (xnn) 1 else n)
     setInterOpNumThreads(1)
     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
     setCPUArenaAllocator(false)
@@ -196,7 +200,8 @@ private class DpdfModel(path: String) : FrameModel, AutoCloseable {
 /** UVR MDX-Net: espectro de 2 canais → espectro da voz. */
 private class UvrModel(path: String) : SpecModel, AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
-    private val session = env.createSession(path, sessionOptions())
+    private val session = runCatching { env.createSession(path, sessionOptions(xnnpack = true)) }
+        .getOrElse { env.createSession(path, sessionOptions()) }
     private val meta = session.metadata.customMetadata
     val sampleRate = meta["sample_rate"]?.toInt() ?: 44100
     val nFft = meta["n_fft"]!!.toInt()

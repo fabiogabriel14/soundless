@@ -116,14 +116,12 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-service:2.8.6")
 
     val media3 = "1.4.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-transformer:$media3")
     implementation("androidx.media3:media3-effect:$media3")
     implementation("androidx.media3:media3-common:$media3")
-    implementation("androidx.media3:media3-ui:$media3")
     implementation("com.google.guava:guava:33.3.1-android")
     // detecção de rosto no aparelho (modelo embutido, sem internet)
     implementation("com.google.mlkit:face-detection:16.1.7")

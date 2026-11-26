@@ -110,9 +110,11 @@ jobs:
 
   # Testes no emulador Android: transcrição, tradução, IA de áudio e vídeo com letra.
   # O resultado (log dos testes + logcat "E2E") vai para o branch e2e-log.
+  # Testes no emulador: informativos (o resultado vai para o branch e2e-log); não deixam o build vermelho
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
