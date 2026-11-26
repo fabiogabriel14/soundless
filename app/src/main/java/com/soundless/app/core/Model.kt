@@ -45,11 +45,81 @@ data class CleanSettings(
     val leveling: Float = 0f,
     val outputGainDb: Float = 0f,
     val limiter: Boolean = true,
+    // Mixer (depois da limpeza)
+    /** Corpo da voz · 180 Hz (encorpar). */
+    val bodyDb: Float = 0f,
+    /** Corte de agudos (filtro passa-baixa); [LPF_OFF] = desligado. */
+    val lowPassHz: Float = LPF_OFF,
+    /** Calor: saturação suave tipo válvula (0..100). */
+    val warmth: Float = 0f,
+    /** Brilho harmônico nos agudos (exciter, 0..100). */
+    val exciter: Float = 0f,
+    /** Ambiente: reverberação (0..100). */
+    val reverb: Float = 0f,
+    /** Tamanho do ambiente (0 = sala pequena, 1 = salão). */
+    val reverbSize: Float = 0.5f,
+    /** Largura estéreo (100 = original; 0 = mono; 200 = bem aberto). */
+    val width: Float = 100f,
 ) {
+    /** Só a parte de limpeza (mantém o mixer de [mixFrom]). */
+    fun withMixFrom(o: CleanSettings) = copy(
+        lowDb = o.lowDb, bodyDb = o.bodyDb, mudDb = o.mudDb, presenceDb = o.presenceDb, airDb = o.airDb,
+        lowPassHz = o.lowPassHz, warmth = o.warmth, exciter = o.exciter, leveling = o.leveling,
+        reverb = o.reverb, reverbSize = o.reverbSize, width = o.width, outputGainDb = o.outputGainDb, limiter = o.limiter,
+    )
+
     companion object {
         const val GATE_OFF = -80f
         const val HPF_OFF = 20f
+        const val LPF_OFF = 20_000f
     }
+}
+
+/** Mixagem pronta (só mexe no mixer, não na limpeza). */
+data class MixPreset(val id: String, val name: String, val description: String, val apply: (CleanSettings) -> CleanSettings)
+
+object MixPresets {
+    private fun flat(s: CleanSettings) = s.copy(
+        lowDb = 0f, bodyDb = 0f, mudDb = 0f, presenceDb = 0f, airDb = 0f, lowPassHz = CleanSettings.LPF_OFF,
+        warmth = 0f, exciter = 0f, reverb = 0f, reverbSize = 0.5f, width = 100f,
+    )
+
+    val all = listOf(
+        MixPreset("natural", "Natural", "Sem tratamento: o som limpo como está.") { flat(it).copy(leveling = 0f) },
+        MixPreset("condenser", "Mic condensador", "Graves cheios, presença e agudos abertos.") {
+            flat(it).copy(highPassHz = maxOf(it.highPassHz, 75f), lowDb = 2f, bodyDb = 2.5f, mudDb = -3f, presenceDb = 2.5f, airDb = 4f, warmth = 15f, exciter = 20f, leveling = 45f, deEss = maxOf(it.deEss, 25f))
+        },
+        MixPreset("radio", "Locutor de rádio", "Voz grave, encorpada e bem na frente.") {
+            flat(it).copy(highPassHz = maxOf(it.highPassHz, 70f), lowDb = 4f, bodyDb = 3f, mudDb = -4f, presenceDb = 3f, airDb = 2f, warmth = 25f, exciter = 15f, leveling = 75f)
+        },
+        MixPreset("podcast", "Podcast", "Clara, nivelada e confortável de ouvir.") {
+            flat(it).copy(lowDb = 1.5f, bodyDb = 1f, mudDb = -3f, presenceDb = 3f, airDb = 2f, leveling = 60f, deEss = maxOf(it.deEss, 30f))
+        },
+        MixPreset("full", "Encorpado", "Mais grave e mais corpo na voz.") {
+            flat(it).copy(lowDb = 5f, bodyDb = 4f, mudDb = -2f, warmth = 30f, leveling = 50f)
+        },
+        MixPreset("warm", "Quente (vintage)", "Saturação de válvula e agudos suaves.") {
+            flat(it).copy(lowDb = 3f, bodyDb = 2f, airDb = -3f, warmth = 50f, lowPassHz = 12_000f, leveling = 40f)
+        },
+        MixPreset("bright", "Brilhante", "Agudos abertos e voz bem definida.") {
+            flat(it).copy(mudDb = -3f, presenceDb = 4f, airDb = 5f, exciter = 40f, leveling = 30f)
+        },
+        MixPreset("room", "Ambiente", "Um pouco de sala, soa mais natural ao vivo.") {
+            flat(it).copy(bodyDb = 1f, presenceDb = 1f, reverb = 22f, reverbSize = 0.45f, leveling = 30f)
+        },
+        MixPreset("stage", "Palco", "Reverberação de show, voz grande.") {
+            flat(it).copy(lowDb = 2f, bodyDb = 2f, presenceDb = 2.5f, reverb = 40f, reverbSize = 0.85f, leveling = 55f, width = 140f)
+        },
+        MixPreset("phone", "Telefone", "Efeito de ligação: só os médios.") {
+            flat(it).copy(highPassHz = 300f, lowPassHz = 3400f, mudDb = 2f, presenceDb = 4f, warmth = 40f, leveling = 50f)
+        },
+        MixPreset("lofi", "Lo-fi", "Abafado e saturado, estilo fita.") {
+            flat(it).copy(highPassHz = 150f, lowPassHz = 6000f, warmth = 60f, bodyDb = 2f, leveling = 40f)
+        },
+        MixPreset("megaphone", "Megafone", "Som estourado de megafone.") {
+            flat(it).copy(highPassHz = 600f, lowPassHz = 4000f, warmth = 85f, presenceDb = 6f, leveling = 60f)
+        },
+    )
 }
 
 data class Preset(

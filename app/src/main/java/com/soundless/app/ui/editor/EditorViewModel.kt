@@ -392,7 +392,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         commit(next.first, next.second)
     }
 
-    fun applyPreset(p: Preset) {
+    /** [keepMix]: modelos por tipo de ruído só mexem na limpeza, não no mixer. */
+    fun applyPreset(p: Preset, keepMix: Boolean = false) {
         val cur = _ui.value
         if (cur.settings != p.settings) {
             undo.addLast(cur.settings to cur.presetId)
@@ -400,7 +401,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         lastPushAt = 0
         // o ruído específico aprendido é do vídeo, não do modelo: continua ligado
-        commit(p.settings.copy(profileReduction = cur.settings.profileReduction), p.id)
+        val next = p.settings.copy(profileReduction = cur.settings.profileReduction)
+        commit(if (keepMix) next.withMixFrom(cur.settings) else next, p.id)
     }
 
     // ---------- ruído específico (aprendido) ----------

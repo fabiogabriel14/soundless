@@ -59,24 +59,24 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class AudioTool(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Presets("Modelos", Ph.Stack),
-    Ai("Voz IA", Ph.Sparkle),
-    Noise("Ruído", Ph.Cpu),
-    Room("Sala", Ph.Spiral),
-    Clean("Limpeza", Ph.FunnelSimple),
-    Tone("Timbre", Ph.Equalizer),
-    Dynamics("Volume", Ph.Gauge),
+    Clean("Limpar", Ph.Sparkle),
+    Mixer("Mixer", Ph.Equalizer),
     Trim("Corte", Ph.Scissors),
     Meters("Medidores", Ph.ChartBar),
 }
 
-/** Ferramentas de áudio: uma por vez, abaixo da prévia fixa. */
+/**
+ * Ferramentas de áudio em 4 abas: Limpar (tirar ruído), Mixer (deixar bonito),
+ * Corte e Medidores. O que é técnico fica escondido em "Ajustes avançados".
+ */
 @OptIn(UnstableApi::class)
 @Composable
 fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Modifier = Modifier) {
     val s = u.settings
     val userPresets by vm.presets.user.collectAsState()
-    var tool by rememberSaveable { mutableStateOf(AudioTool.Presets) }
+    var tool by rememberSaveable { mutableStateOf(AudioTool.Clean) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    var mixAdvanced by rememberSaveable { mutableStateOf(false) }
     val media = u.media ?: return
     Column(modifier) {
         ToolBar(
@@ -87,96 +87,75 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
             val ai = s.engine != Engine.Off
             val df = s.engine == Engine.DeepFilter
             when (tool) {
-                AudioTool.Presets -> {
-                    Text("Comece por um modelo e ajuste o resto nas outras abas.", style = Type.Small, modifier = Modifier.padding(vertical = 6.dp))
-                    PresetRow(vm, u.presetId, userPresets)
-                    Overline("Por tipo de ruído", Modifier.padding(top = 16.dp))
-                    NoiseTypeGrid(vm, u.presetId)
-                    Spacer(Modifier.height(12.dp))
-                    LearnNoiseCard(vm, u)
-                }
-                AudioTool.Ai -> AiAudioPanel(vm, media.durationMs)
-                AudioTool.Noise -> {
-                    Spacer(Modifier.height(6.dp))
-                    LearnNoiseCard(vm, u)
-                    Spacer(Modifier.height(12.dp))
-                    Overline("Motor de IA")
-                    Spacer(Modifier.height(6.dp))
-                    Segmented(
-                        Engine.entries.toList(), s.engine, label = { it.short },
-                        onSelect = { e -> vm.update { it.copy(engine = e) } }, modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(s.engine.caption, style = Type.Small, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-                    ParamFader(
-                        "Intensidade", s.reductionDb, 6f..100f, 100f, ::fmtReduction, { v -> vm.update { it.copy(reductionDb = v) } },
-                        hint = "Quanto o ruído pode ser abaixado. Menos = mais natural.", enabled = ai, step = 1f,
-                    )
-                    ParamFader("Mistura com o original", s.mix, 0f..1f, 1f, ::pct, { v -> vm.update { it.copy(mix = v) } }, enabled = ai, step = 0.01f)
-                    ParamFader(
-                        "Pós-filtro", s.postFilter, 0f..0.05f, 0f, { if (it <= 0f) "desl." else pct(it / 0.05f) },
-                        { v -> vm.update { it.copy(postFilter = v) } },
-                        hint = "Limpa o resíduo entre palavras. Exagerado, afina a voz.", enabled = df, step = 0.0005f,
-                    )
-                    Overline("Ajuste fino", Modifier.padding(top = 10.dp))
-                    ParamFader(
-                        "Sensibilidade a ruído", s.noiseFloorDb, -25f..0f, -15f, { String.format(Locale.US, "%+.0f dB", it) },
-                        { v -> vm.update { it.copy(noiseFloorDb = v) } },
-                        hint = "Mais alto: trechos fracos viram silêncio.", enabled = df, step = 1f,
-                    )
-                    ParamFader(
-                        "Preservar voz limpa", s.preserveDb, 10f..40f, 35f, { String.format(Locale.US, "%.0f dB", it) },
-                        { v -> vm.update { it.copy(preserveDb = v) } },
-                        hint = "Trechos acima deste SNR passam intactos. Menor = mais natural.", enabled = df, step = 1f,
-                    )
-                }
-                AudioTool.Room -> {
-                    ParamFader(
-                        "Reduzir eco (experimental)", s.dereverb, 0f..1f, 0f, { if (it <= 0f) "desl." else pct(it) },
-                        { v -> vm.update { it.copy(dereverb = v) } },
-                        hint = "Encurta a cauda de reverberação de salas vazias. A IA já tira parte do eco; use pouco.", step = 0.01f,
-                    )
-                    ParamFader(
-                        "Tamanho da sala (RT60)", s.roomT60, 0.3f..1.5f, 0.6f, { String.format(Locale.US, "%.1f s", it) },
-                        { v -> vm.update { it.copy(roomT60 = v) } },
-                        hint = "Quanto tempo o eco leva para sumir.", enabled = s.dereverb > 0f, step = 0.05f,
-                    )
-                    Toggle("Manter estéreo", s.stereo, { on -> vm.update { it.copy(stereo = on) } }, hint = "Desligado: voz centralizada em mono.")
-                }
                 AudioTool.Clean -> {
+                    Overline("Modelo", Modifier.padding(top = 6.dp))
+                    PresetRow(vm, u.presetId, userPresets)
+
+                    Overline("Que barulho tem no seu áudio?", Modifier.padding(top = 18.dp))
+                    NoiseTypeGrid(vm, u.presetId)
+
+                    Overline("Quanto tirar", Modifier.padding(top = 18.dp))
                     ParamFader(
-                        "Corte de graves", s.highPassHz, 20f..300f, 60f, ::fmtHpf, { v -> vm.update { it.copy(highPassHz = v) } },
-                        hint = "Tira ronco, vento e batidas no microfone. 80–120 Hz para voz.", step = 5f,
+                        "Intensidade", s.reductionDb, 6f..100f, 100f, ::fmtReduction, { v -> vm.update { it.copy(engine = if (it.engine == Engine.Off) Engine.DeepFilter else it.engine, reductionDb = v) } },
+                        hint = "Menos = mais natural (deixa um pouco do ambiente).", step = 1f,
                     )
                     ParamFader(
-                        "Noise gate", s.gateDb, -80f..-20f, CleanSettings.GATE_OFF, ::fmtGate, { v -> vm.update { it.copy(gateDb = v) } },
-                        hint = "Silencia o que fica abaixo do limiar entre as frases.", step = 1f,
+                        "Eco da sala", s.dereverb, 0f..1f, 0f, { if (it <= 0f) "desl." else pct(it) },
+                        { v -> vm.update { it.copy(dereverb = v) } },
+                        hint = "Para salas vazias e banheiros. Use pouco.", step = 0.01f,
                     )
-                    ParamFader(
-                        "De-esser", s.deEss, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" },
-                        { v -> vm.update { it.copy(deEss = v) } }, hint = "Suaviza \"s\" e \"x\" estridentes.", step = 1f,
-                    )
+
+                    Spacer(Modifier.height(12.dp))
+                    LearnNoiseCard(vm, u)
+
+                    Overline("IA avançada", Modifier.padding(top = 18.dp))
+                    AiAudioPanel(vm, media.durationMs)
+
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(10.dp)).clickable { advanced = !advanced }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Ajustes avançados", style = Type.Label, modifier = Modifier.weight(1f))
+                        Icon(if (advanced) Ph.CaretUp else Ph.CaretDown, null, tint = Palette.TextDim, modifier = Modifier.size(16.dp))
+                    }
+                    if (advanced) {
+                        Overline("Motor de IA")
+                        Spacer(Modifier.height(6.dp))
+                        Segmented(
+                            Engine.entries.toList(), s.engine, label = { it.short },
+                            onSelect = { e -> vm.update { it.copy(engine = e) } }, modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(s.engine.caption, style = Type.Small, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                        ParamFader("Mistura com o original", s.mix, 0f..1f, 1f, ::pct, { v -> vm.update { it.copy(mix = v) } }, enabled = ai, step = 0.01f)
+                        ParamFader(
+                            "Pós-filtro", s.postFilter, 0f..0.05f, 0f, { if (it <= 0f) "desl." else pct(it / 0.05f) },
+                            { v -> vm.update { it.copy(postFilter = v) } },
+                            hint = "Limpa o resíduo entre palavras. Exagerado, afina a voz.", enabled = df, step = 0.0005f,
+                        )
+                        ParamFader(
+                            "Sensibilidade a ruído", s.noiseFloorDb, -25f..0f, -15f, { String.format(Locale.US, "%+.0f dB", it) },
+                            { v -> vm.update { it.copy(noiseFloorDb = v) } }, hint = "Mais alto: trechos fracos viram silêncio.", enabled = df, step = 1f,
+                        )
+                        ParamFader(
+                            "Preservar voz limpa", s.preserveDb, 10f..40f, 35f, { String.format(Locale.US, "%.0f dB", it) },
+                            { v -> vm.update { it.copy(preserveDb = v) } }, hint = "Trechos acima deste SNR passam intactos.", enabled = df, step = 1f,
+                        )
+                        ParamFader(
+                            "Corte de graves", s.highPassHz, 20f..300f, 60f, ::fmtHpf, { v -> vm.update { it.copy(highPassHz = v) } },
+                            hint = "Tira ronco, vento e batidas no microfone.", step = 5f,
+                        )
+                        ParamFader(
+                            "Noise gate", s.gateDb, -80f..-20f, CleanSettings.GATE_OFF, ::fmtGate, { v -> vm.update { it.copy(gateDb = v) } },
+                            hint = "Silencia o que fica abaixo do limiar entre as frases.", step = 1f,
+                        )
+                        ParamFader(
+                            "Tamanho da sala (eco)", s.roomT60, 0.3f..1.5f, 0.6f, { String.format(Locale.US, "%.1f s", it) },
+                            { v -> vm.update { it.copy(roomT60 = v) } }, enabled = s.dereverb > 0f, step = 0.05f,
+                        )
+                        Toggle("Manter estéreo", s.stereo, { on -> vm.update { it.copy(stereo = on) } }, hint = "Desligado: voz centralizada em mono.")
+                    }
                 }
-                AudioTool.Tone -> {
-                    ParamFader("Graves · 120 Hz", s.lowDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(lowDb = v) } }, bipolar = true, step = 0.5f)
-                    ParamFader(
-                        "Embolado · 300 Hz", s.mudDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(mudDb = v) } },
-                        bipolar = true, step = 0.5f, hint = "Reduzir deixa a voz menos abafada.",
-                    )
-                    ParamFader(
-                        "Presença · 3,5 kHz", s.presenceDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(presenceDb = v) } },
-                        bipolar = true, step = 0.5f, hint = "Inteligibilidade: a voz \"vem para frente\".",
-                    )
-                    ParamFader("Brilho · 10 kHz", s.airDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(airDb = v) } }, bipolar = true, step = 0.5f)
-                }
-                AudioTool.Dynamics -> {
-                    ParamFader(
-                        "Nivelar voz", s.leveling, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(leveling = v) } },
-                        hint = "Compressor: aproxima falas baixas e altas.", step = 1f,
-                    )
-                    ParamFader("Ganho de saída", s.outputGainDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(outputGainDb = v) } }, bipolar = true, step = 0.5f)
-                    Toggle("Limitador −1 dB", s.limiter, { on -> vm.update { it.copy(limiter = on) } }, hint = "Impede distorção nos picos.")
-                    Text("O volume final por plataforma (LUFS) fica na exportação.", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
-                }
+                AudioTool.Mixer -> MixerPanel(vm, s, mixAdvanced) { mixAdvanced = it }
                 AudioTool.Trim -> TrimTool(vm, u)
                 AudioTool.Meters -> MeterPanel(vm, u.monitor, playing, u.spectrogram, vm::toggleSpectrogram)
             }
@@ -185,6 +164,72 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                 style = Type.Small, modifier = Modifier.padding(top = 14.dp, bottom = 24.dp).fillMaxWidth(),
             )
         }
+    }
+}
+
+/** Mixer: deixa a voz bonita depois da limpeza (encorpar, graves, brilho, ambiente…). */
+@OptIn(UnstableApi::class)
+@Composable
+private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean, setAdvanced: (Boolean) -> Unit) {
+    Text("Escolha um som pronto e ajuste fino abaixo. Compare em Original/Limpo na prévia.", style = Type.Small, modifier = Modifier.padding(vertical = 6.dp))
+    com.soundless.app.core.MixPresets.all.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { m ->
+                val on = m.apply(s) == s
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) Palette.SignalDeep else Palette.Panel)
+                        .border(1.dp, if (on) Palette.Signal.copy(alpha = 0.55f) else Palette.Line, RoundedCornerShape(12.dp))
+                        .clickable { vm.update { m.apply(it) } }.padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(m.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (on) Icon(Ph.Check, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
+                    }
+                    Text(m.description, style = Type.Small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+
+    Overline("Equalizador", Modifier.padding(top = 18.dp))
+    ParamFader("Graves · 120 Hz", s.lowDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(lowDb = v) } }, bipolar = true, step = 0.5f)
+    ParamFader("Corpo · 180 Hz", s.bodyDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(bodyDb = v) } }, bipolar = true, step = 0.5f, hint = "Encorpa a voz (o \"peso\" do mic condensador).")
+    ParamFader("Embolado · 300 Hz", s.mudDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(mudDb = v) } }, bipolar = true, step = 0.5f, hint = "Reduzir tira o som de caixa.")
+    ParamFader("Presença · 3,5 kHz", s.presenceDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(presenceDb = v) } }, bipolar = true, step = 0.5f, hint = "A voz \"vem para frente\".")
+    ParamFader("Brilho · 10 kHz", s.airDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(airDb = v) } }, bipolar = true, step = 0.5f)
+
+    Overline("Cor do som", Modifier.padding(top = 18.dp))
+    ParamFader("Calor (válvula)", s.warmth, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(warmth = v) } }, step = 1f, hint = "Saturação suave: som mais cheio e analógico.")
+    ParamFader("Brilho harmônico", s.exciter, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(exciter = v) } }, step = 1f, hint = "Agudos mais vivos sem chiado.")
+    ParamFader("Compressão", s.leveling, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(leveling = v) } }, step = 1f, hint = "Nivela a voz: falas baixas e altas ficam parecidas.")
+
+    Overline("Ambiente", Modifier.padding(top = 18.dp))
+    ParamFader("Reverb", s.reverb, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(reverb = v) } }, step = 1f)
+    ParamFader("Tamanho", s.reverbSize, 0f..1f, 0.5f, { if (it < 0.34f) "sala" else if (it < 0.67f) "estúdio" else "salão" }, { v -> vm.update { it.copy(reverbSize = v) } }, step = 0.01f, enabled = s.reverb > 0f)
+
+    Row(
+        Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(10.dp)).clickable { setAdvanced(!advanced) }.padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Mais opções", style = Type.Label, modifier = Modifier.weight(1f))
+        Icon(if (advanced) Ph.CaretUp else Ph.CaretDown, null, tint = Palette.TextDim, modifier = Modifier.size(16.dp))
+    }
+    if (advanced) {
+        ParamFader(
+            "Corte de agudos", s.lowPassHz, 2000f..20000f, CleanSettings.LPF_OFF,
+            { if (it >= CleanSettings.LPF_OFF - 50) "desl." else String.format(Locale.US, "%.1f kHz", it / 1000) },
+            { v -> vm.update { it.copy(lowPassHz = v) } }, step = 100f, hint = "Abafa o som (telefone, rádio antigo, lo-fi).",
+        )
+        ParamFader("Largura estéreo", s.width, 0f..200f, 100f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(width = v) } }, step = 1f, hint = "0% = mono · acima de 100% = mais aberto.")
+        ParamFader(
+            "De-esser", s.deEss, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" },
+            { v -> vm.update { it.copy(deEss = v) } }, hint = "Suaviza \"s\" e \"x\" estridentes.", step = 1f,
+        )
+        ParamFader("Volume final", s.outputGainDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(outputGainDb = v) } }, bipolar = true, step = 0.5f)
+        Toggle("Limitador −1 dB", s.limiter, { on -> vm.update { it.copy(limiter = on) } }, hint = "Impede distorção nos picos.")
+        Text("O volume por plataforma (LUFS) fica na exportação.", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -200,7 +245,7 @@ private fun NoiseTypeGrid(vm: EditorViewModel, selected: String?) {
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .background(if (on) Palette.SignalDeep else Palette.Panel)
                         .border(1.dp, if (on) Palette.Signal.copy(alpha = 0.55f) else Palette.Line, RoundedCornerShape(12.dp))
-                        .clickable { vm.applyPreset(p) }.padding(12.dp),
+                        .clickable { vm.applyPreset(p, keepMix = true) }.padding(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(p.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

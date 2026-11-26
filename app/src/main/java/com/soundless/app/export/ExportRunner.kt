@@ -234,6 +234,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
         val moves = !removeVideo && (edit.movesVideo && req.motion != null || edit.frame != com.soundless.app.core.Frame.Original)
         val (outW, outH) = m.outputSize(edit.frame)
         val withMusic = req.music?.enabled == true
+        val overlayBitmap = com.soundless.app.subtitles.SharedOverlayBitmap()
         var outputStart = 0L
         val items = segments.map { seg ->
             val full = seg.first <= 0 && seg.last >= req.media.durationMs
@@ -262,7 +263,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             if (renderer != null && subs != null) {
                 video += OverlayEffect(
                     ImmutableList.of(
-                        BurnOverlay(renderer, subs, seg.first, outW, outH, m.rotation, if (moves) orientation else null, outputStart),
+                        BurnOverlay(renderer, subs, seg.first, outW, outH, m.rotation, if (moves) orientation else null, outputStart, overlayBitmap),
                     ),
                 )
             }

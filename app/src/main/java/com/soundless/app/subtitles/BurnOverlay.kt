@@ -27,6 +27,8 @@ class BurnOverlay(
     private val orientation: com.soundless.app.media.FrameOrientation? = null,
     /** Onde este trecho começa no vídeo final (para o título de gancho). */
     private val outputStartMs: Long = 0,
+    /** Bitmap compartilhado entre os trechos (um por trecho estourava a memória em vídeos com muitos cortes). */
+    private val shared: SharedOverlayBitmap = SharedOverlayBitmap(),
 ) : BitmapOverlay() {
     private val cues = doc.cues()
     private var bitmap: Bitmap? = null
@@ -39,7 +41,7 @@ class BurnOverlay(
     override fun configure(videoSize: Size) {
         frameW = videoSize.width
         frameH = videoSize.height
-        bitmap = Bitmap.createBitmap(frameW, frameH, Bitmap.Config.ARGB_8888)
+        bitmap = shared.get(frameW, frameH)
         canvas = Canvas(bitmap!!)
     }
 
@@ -73,5 +75,17 @@ class BurnOverlay(
         renderer.draw(c, w, h, doc, cues, srcMs, outputMs = outputStartMs + elapsed)
         c.restoreToCount(save)
         return bmp
+    }
+}
+
+/** Um único bitmap do tamanho do quadro, reaproveitado por todos os trechos da exportação. */
+class SharedOverlayBitmap {
+    private var bmp: Bitmap? = null
+
+    @Synchronized
+    fun get(w: Int, h: Int): Bitmap {
+        val b = bmp
+        if (b != null && !b.isRecycled && b.width == w && b.height == h) return b
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bmp = it }
     }
 }

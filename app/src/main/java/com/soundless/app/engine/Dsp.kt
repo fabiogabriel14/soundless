@@ -34,6 +34,12 @@ class BiquadCoefs {
         set((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al)
     }
 
+    fun lowPass(f: Double, q: Double = 0.707, fs: Double = FS) {
+        if (f >= fs * 0.45) return off()
+        val w = 2 * PI * f / fs; val c = cos(w); val al = sin(w) / (2 * q)
+        set((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al)
+    }
+
     fun peak(f: Double, q: Double, gainDb: Double) {
         if (abs(gainDb) < 0.05) return off()
         val a = 10.0.pow(gainDb / 40); val w = 2 * PI * f / FS; val c = cos(w); val al = sin(w) / (2 * q)
@@ -184,17 +190,121 @@ class Limiter {
 }
 
 /**
- * Cadeia pós-IA, multicanal: gate → de-esser → EQ → nivelador → ganho → limitador.
- * Detectores ligados entre canais preservam a imagem estéreo.
+ * Saturação suave tipo válvula: sinal fraco passa quase igual, o forte ganha harmônicos
+ * pares (calor). Mistura paralela para nunca "estourar" a voz.
+ */
+class Saturator {
+    private var amount = 0f
+    private var k = 1f
+    private val bias = 0.12f
+    private var biasOut = 0f
+    val active get() = amount > 0.001f
+
+    fun setAmount(a: Float) {
+        amount = (a / 100f).coerceIn(0f, 1f)
+        k = 1.5f + 5f * amount
+        biasOut = kotlin.math.tanh(k * bias) / k
+    }
+
+    fun process(x: Float): Float {
+        val y = kotlin.math.tanh(k * (x + bias)) / k - biasOut
+        return x + amount * (y - x)
+    }
+}
+
+/** Exciter: gera harmônicos só nos agudos (acima de ~3 kHz) e soma de volta. */
+class Exciter(channels: Int) {
+    private val hp = Biquad(channels).also { it.c.highPass(3000.0, 0.707) }
+    private var amount = 0f
+    val active get() = amount > 0.001f
+    fun setAmount(a: Float) { amount = (a / 100f).coerceIn(0f, 1f) }
+    fun process(x: Float, ch: Int): Float {
+        val h = hp.process(x, ch)
+        return x + amount * 0.6f * (kotlin.math.tanh(3f * h) / 3f + 0.25f * h)
+    }
+    fun reset() = hp.reset()
+}
+
+/**
+ * Reverberação Freeverb (Jezar): 8 filtros pente com amortecimento + 4 passa-tudo por
+ * canal, afinados para 48 kHz. Entrada mono, saída estéreo levemente diferente.
+ */
+class Reverb {
+    private class Comb(size: Int) {
+        val buf = FloatArray(size); var i = 0; var store = 0f
+        fun process(x: Float, feedback: Float, damp: Float): Float {
+            val y = buf[i]
+            store = y * (1 - damp) + store * damp
+            buf[i] = x + store * feedback
+            if (++i >= buf.size) i = 0
+            return y
+        }
+        fun clear() { buf.fill(0f); store = 0f }
+    }
+    private class AllPass(size: Int) {
+        val buf = FloatArray(size); var i = 0
+        fun process(x: Float): Float {
+            val b = buf[i]
+            buf[i] = x + b * 0.5f
+            if (++i >= buf.size) i = 0
+            return b - x
+        }
+        fun clear() = buf.fill(0f)
+    }
+    private val scale = 48000.0 / 44100.0
+    private fun n(v: Int) = (v * scale).toInt()
+    private val combL = intArrayOf(1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617).map { Comb(n(it)) }
+    private val combR = intArrayOf(1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617).map { Comb(n(it + 23)) }
+    private val apL = intArrayOf(556, 441, 341, 225).map { AllPass(n(it)) }
+    private val apR = intArrayOf(556, 441, 341, 225).map { AllPass(n(it + 23)) }
+    private val pre = FloatArray(48 * 18) // pré-atraso de 18 ms (a voz não embola com o eco)
+    private var pi = 0
+    private var feedback = 0.84f
+    private val damp = 0.35f
+    var wet = 0f; private set
+    val active get() = wet > 0.001f
+    var outL = 0f; private set
+    var outR = 0f; private set
+
+    fun configure(amount: Float, size: Float) {
+        wet = (amount / 100f).coerceIn(0f, 1f) * 0.45f
+        feedback = 0.70f + 0.28f * size.coerceIn(0f, 1f)
+    }
+
+    fun process(x: Float) {
+        val d = pre[pi]; pre[pi] = x * 0.015f; if (++pi >= pre.size) pi = 0
+        var l = 0f; var r = 0f
+        for (c in combL) l += c.process(d, feedback, damp)
+        for (c in combR) r += c.process(d, feedback, damp)
+        for (a in apL) l = a.process(l)
+        for (a in apR) r = a.process(r)
+        outL = l; outR = r
+    }
+
+    fun reset() {
+        combL.forEach { it.clear() }; combR.forEach { it.clear() }; apL.forEach { it.clear() }; apR.forEach { it.clear() }
+        pre.fill(0f)
+    }
+}
+
+/**
+ * Cadeia pós-IA, multicanal: gate → de-esser → EQ (graves, corpo, embolado, presença,
+ * brilho, passa-baixa) → calor → exciter → nivelador → ambiente → largura → ganho →
+ * limitador. Detectores ligados entre canais preservam a imagem estéreo.
  */
 class PostChain(private val channels: Int) {
     private val gate = Gate()
     private val deEss = DeEsser(channels)
-    private val low = Biquad(channels); private val mud = Biquad(channels)
+    private val low = Biquad(channels); private val body = Biquad(channels); private val mud = Biquad(channels)
     private val presence = Biquad(channels); private val air = Biquad(channels)
+    private val lp1 = Biquad(channels); private val lp2 = Biquad(channels)
+    private val sat = Saturator()
+    private val exciter = Exciter(channels)
+    private val reverb = Reverb()
     private val leveler = Leveler()
     private val limiter = Limiter()
     private var outGain = 1f
+    private var width = 1f
     /** Ganho extra aplicado antes do limitador (normalização de loudness). */
     var extraGain = 1f
     val gainReductionDb get() = leveler.lastGrDb
@@ -203,9 +313,16 @@ class PostChain(private val channels: Int) {
         gate.thresholdDb = s.gateDb
         deEss.setAmount(s.deEss)
         low.c.lowShelf(120.0, s.lowDb.toDouble())
+        body.c.peak(180.0, 0.9, s.bodyDb.toDouble())
         mud.c.peak(300.0, 1.0, s.mudDb.toDouble())
         presence.c.peak(3500.0, 0.9, s.presenceDb.toDouble())
         air.c.highShelf(10_000.0, s.airDb.toDouble())
+        // passa-baixa de 4ª ordem (Butterworth) para telefone, lo-fi e afins
+        lp1.c.lowPass(s.lowPassHz.toDouble(), 0.541); lp2.c.lowPass(s.lowPassHz.toDouble(), 1.307)
+        sat.setAmount(s.warmth)
+        exciter.setAmount(s.exciter)
+        reverb.configure(s.reverb, s.reverbSize)
+        width = (s.width / 100f).coerceIn(0f, 2f)
         leveler.setAmount(s.leveling)
         outGain = dbToLin(s.outputGainDb)
         limiter.enabled = s.limiter
@@ -226,14 +343,31 @@ class PostChain(private val channels: Int) {
             var lvl = 0f
             for (c in 0 until ch) {
                 var x = buf[o + c]
-                x = air.process(presence.process(mud.process(low.process(x, c), c), c), c)
+                x = air.process(presence.process(mud.process(body.process(low.process(x, c), c), c), c), c)
+                x = lp2.process(lp1.process(x, c), c)
+                if (sat.active) x = sat.process(x)
+                if (exciter.active) x = exciter.process(x, c)
                 buf[o + c] = x
                 lvl = max(lvl, abs(x))
             }
-            val g = leveler.gainFor(lvl) * outGain * extraGain
+            val g = leveler.gainFor(lvl)
+            for (c in 0 until ch) buf[o + c] *= g
+            if (reverb.active) {
+                var m = 0f
+                for (c in 0 until ch) m += buf[o + c]
+                reverb.process(m / ch)
+                if (ch == 1) buf[o] += reverb.wet * (reverb.outL + reverb.outR) * 0.5f
+                else { buf[o] += reverb.wet * reverb.outL; buf[o + 1] += reverb.wet * reverb.outR }
+            }
+            if (ch == 2 && width != 1f) {
+                val mid = (buf[o] + buf[o + 1]) * 0.5f
+                val side = (buf[o] - buf[o + 1]) * 0.5f * width
+                buf[o] = mid + side; buf[o + 1] = mid - side
+            }
+            val gg = outGain * extraGain
             var peak = 0f
             for (c in 0 until ch) {
-                buf[o + c] *= g
+                buf[o + c] *= gg
                 peak = max(peak, abs(buf[o + c]))
             }
             val lg = limiter.gainFor(peak)
@@ -243,7 +377,8 @@ class PostChain(private val channels: Int) {
     }
 
     fun reset() {
-        gate.reset(); deEss.reset(); low.reset(); mud.reset(); presence.reset(); air.reset()
+        gate.reset(); deEss.reset(); low.reset(); body.reset(); mud.reset(); presence.reset(); air.reset()
+        lp1.reset(); lp2.reset(); exciter.reset(); reverb.reset()
         leveler.reset(); limiter.reset()
     }
 }

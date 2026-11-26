@@ -161,6 +161,58 @@ class E2eTest {
         assertTrue(dur / 1000 > m.durationMs - 500)
     }
 
+    /** Vídeo com muitos cortes e legenda queimada: antes cada trecho alocava um quadro inteiro (estourava a memória). */
+    @Test
+    fun d2_videoExportManyCutsMemory() = runBlocking {
+        val fonts = (ctx.applicationContext as SoundlessApp).container.fonts
+        // 1) gera um vídeo de teste (o próprio vídeo com letra)
+        val m0 = media(asset("en.wav"))
+        val doc = SubtitleDoc(words("Ask not what your country can do for you ask what you can do", 100, 250), language = "en")
+        val lyric = ExportRunner(ctx, fonts).run(
+            RenderRequest(m0, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, doc, true, false, lyric = LyricVideo(enabled = true)),
+        ) { }
+        val src = File(ctx.cacheDir, "e2e_video.mp4")
+        ctx.contentResolver.openInputStream(lyric.outputs.first().uri)!!.use { i -> src.outputStream().use { i.copyTo(it) } }
+        val m = media(src)
+        log("vídeo de teste: ${m.width}x${m.height} ${m.durationMs} ms hasVideo=${m.hasVideo}")
+        // 2) exporta com 30 cortes + legenda queimada + mixer
+        val keep = (0 until 30).map { k -> (k * 120L)..(k * 120L + 90L) }.filter { it.last < m.durationMs }
+        val rt = Runtime.getRuntime()
+        var peak = 0L
+        val watcher = Thread { while (!Thread.currentThread().isInterrupted) { peak = maxOf(peak, rt.totalMemory() - rt.freeMemory()); try { Thread.sleep(50) } catch (e: InterruptedException) { break } } }
+        watcher.start()
+        val mix = com.soundless.app.core.MixPresets.all.first { it.id == "condenser" }.apply(CleanSettings())
+        val out = try {
+            kotlinx.coroutines.withTimeout(300_000) {
+                timed("exportar vídeo com ${keep.size} cortes") {
+                    ExportRunner(ctx, fonts).run(RenderRequest(m, mix, ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, doc, true, false, keep = keep)) { }
+                }
+            }
+        } finally { watcher.interrupt() }
+        log("memória Java no pico: ${peak / 1_048_576} MB (limite ${rt.maxMemory() / 1_048_576} MB)")
+        assertTrue(out.outputs.isNotEmpty())
+        assertTrue("memória demais: ${peak / 1_048_576} MB", peak < 160L * 1_048_576)
+    }
+
+    /** Mixer: cada som pronto gera áudio válido (sem NaN, sem estourar) e o reverb deixa cauda. */
+    @Test
+    fun e1_mixerPresets() {
+        for (p in com.soundless.app.core.MixPresets.all) {
+            val s = p.apply(CleanSettings())
+            val chain = com.soundless.app.engine.PostChain(2).also { it.configure(s) }
+            val n = 48_000
+            val buf = FloatArray(n * 2) { i -> val t = i / 2; if (t < n / 2) (0.3 * kotlin.math.sin(2 * Math.PI * 220 * t / 48_000.0)).toFloat() else 0f }
+            chain.process(buf, n)
+            val finite = buf.all { it.isFinite() }
+            val peak = buf.maxOf { kotlin.math.abs(it) }
+            val tail = (n / 2 + 2400 until n / 2 + 24_000).maxOf { kotlin.math.abs(buf[it * 2]) }
+            log("mixer ${p.id}: pico=%.3f cauda=%.4f".format(peak, tail))
+            assertTrue("${p.id}: NaN", finite)
+            assertTrue("${p.id}: estourou", peak <= 1.0f)
+            if (s.reverb > 0f) assertTrue("${p.id}: sem reverb", tail > 0.001f)
+        }
+    }
+
     private fun wavRms(f: File): Double {
         val b = f.readBytes()
         var acc = 0.0
