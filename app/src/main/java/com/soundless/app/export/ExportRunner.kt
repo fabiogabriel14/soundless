@@ -101,7 +101,29 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 val state = LiveState(settings, live = false).apply { extraGainDb = gainDb; noiseProfile = req.noiseProfile; bypass = req.bypassCleaner }
                 val burn = video && req.burnSubtitles && req.subtitles?.isEmpty == false
                 val label = if (burn) Phase("Processando e queimando legendas", 0f) else render
-                transform(req, segments, state, removeVideo = !video, out, burn, analysis) { onPhase(label.copy(progress = it)) }
+                val lyric = req.lyric?.takeIf { video && !req.media.hasVideo }
+                if (lyric != null) {
+                    // vídeo com letra: áudio processado em WAV + quadros desenhados direto no codificador
+                    val wav = File(work, "$base.lyric.wav")
+                    try {
+                        renderWav(areq, segments, settings, Monitor.Processed, gainDb, wav) { onPhase(Phase("Processando o áudio", it)) }
+                        val bg = com.soundless.app.core.LyricBackground.render(context, lyric, lyric.aspect.w, lyric.aspect.h)
+                        val trimRange = req.trim.startMs..req.trim.end(req.media.durationMs)
+                        val subs = req.subtitles?.takeIf { burn }?.without(com.soundless.app.core.CutPlanner.gaps(trimRange, segments))
+                        val renderer = subs?.let { com.soundless.app.subtitles.SubtitleRenderer(fonts) }
+                        try {
+                            LyricVideoEncoder.encode(wav, bg, renderer, subs, segments, lyric.aspect.w, lyric.aspect.h, out) {
+                                onPhase(Phase("Gerando o vídeo com letra", it))
+                            }
+                        } finally {
+                            bg.recycle()
+                        }
+                    } finally {
+                        wav.delete()
+                    }
+                } else {
+                    transform(req, segments, state, removeVideo = !video, out, burn, analysis) { onPhase(label.copy(progress = it)) }
+                }
                 outputs += publishAndDelete(out, if (video) "video/mp4" else "audio/mp4")
             }
             ExportFormat.Wav -> {
@@ -210,35 +232,10 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
         val subs = req.subtitles?.without(com.soundless.app.core.CutPlanner.gaps(trimRange, segments))
         val edit = req.edit
         val moves = !removeVideo && (edit.movesVideo && req.motion != null || edit.frame != com.soundless.app.core.Frame.Original)
-        val lyric = req.lyric?.takeIf { !m.hasVideo && !removeVideo }
-        val (outW, outH) = if (lyric != null) lyric.aspect.w to lyric.aspect.h else m.outputSize(edit.frame)
-        val lyricBg = lyric?.let { com.soundless.app.core.LyricBackground.file(context, it) }
+        val (outW, outH) = m.outputSize(edit.frame)
         val withMusic = req.music?.enabled == true
         var outputStart = 0L
-        val items = if (lyricBg != null) {
-            // vídeo com letra: uma imagem de fundo por trecho, com a letra queimada por cima
-            var lyricStart = 0L
-            segments.map { seg ->
-                val len = (seg.last - seg.first).coerceAtLeast(40)
-                val img = MediaItem.Builder()
-                    .setUri(android.net.Uri.fromFile(lyricBg))
-                    .setMimeType(MimeTypes.IMAGE_PNG)
-                    .setImageDurationMs(len)
-                    .build()
-                val video = mutableListOf<Effect>(
-                    androidx.media3.effect.Presentation.createForWidthAndHeight(outW, outH, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
-                )
-                if (renderer != null && subs != null) {
-                    video += OverlayEffect(ImmutableList.of(BurnOverlay(renderer, subs, seg.first, outW, outH, 0, null, lyricStart)))
-                }
-                lyricStart += len
-                EditedMediaItem.Builder(img)
-                    .setDurationUs(len * 1000)
-                    .setFrameRate(30)
-                    .setEffects(Effects(emptyList(), video))
-                    .build()
-            }
-        } else segments.map { seg ->
+        val items = segments.map { seg ->
             val full = seg.first <= 0 && seg.last >= req.media.durationMs
             val mediaItem = if (full) {
                 MediaItem.fromUri(req.media.uri)
@@ -278,8 +275,8 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 .build()
         }
         val sequences = mutableListOf(EditedMediaItemSequence(items))
-        // IA de áudio (ou vídeo com letra): o som vem de outra faixa, recortada nos mesmos trechos
-        (req.aiAudio ?: if (lyricBg != null) req.media.uri else null)?.let { wav ->
+        // IA de áudio: o som vem do WAV processado, recortado nos mesmos trechos
+        req.aiAudio?.let { wav ->
             val aiItems = segments.map { seg ->
                 val mi = MediaItem.Builder()
                     .setUri(wav)
@@ -306,9 +303,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 .build()
             sequences += EditedMediaItemSequence(listOf(edited), /* isLooping= */ true)
         }
-        val composition = Composition.Builder(sequences)
-            .apply { if (lyricBg != null) experimentalSetForceAudioTrack(true) }
-            .build()
+        val composition = Composition.Builder(sequences).build()
 
         coroutineScope {
             var transformer: Transformer? = null
@@ -324,8 +319,6 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 suspendCancellableCoroutine { cont ->
                     val t = Transformer.Builder(context)
                         .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                        // H.264: abre em qualquer rede social e tem codificador rápido em todo aparelho
-                        .apply { if (lyricBg != null) setVideoMimeType(MimeTypes.VIDEO_H264) }
                         // aparelhos lentos (e vídeos longos) não devem estourar o tempo do muxer
                         .setMaxDelayBetweenMuxerSamplesMs(androidx.media3.common.C.TIME_UNSET)
                         .addListener(object : Transformer.Listener {

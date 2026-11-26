@@ -156,6 +156,7 @@ jobs:
         run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace 2>&1 | tee e2e-build.log
 
       - name: Rodar no emulador
+        timeout-minutes: 35
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

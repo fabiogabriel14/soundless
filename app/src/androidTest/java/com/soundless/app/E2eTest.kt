@@ -148,7 +148,7 @@ class E2eTest {
             lyric = LyricVideo(enabled = true),
         )
         val fonts = (ctx.applicationContext as SoundlessApp).container.fonts
-        val out = timed("exportar vídeo com letra") { ExportRunner(ctx, fonts).run(req) { } }
+        val out = kotlinx.coroutines.withTimeout(300_000) { timed("exportar vídeo com letra") { ExportRunner(ctx, fonts).run(req) { } } }
         val uri = out.outputs.first().uri
         val ex = MediaExtractor()
         ex.setDataSource(ctx, uri, null)

@@ -10,8 +10,6 @@ import android.graphics.Rect
 import android.graphics.Shader
 import android.net.Uri
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
 
 /** Formatos do vídeo com letra. */
 enum class LyricAspect(val label: String, val w: Int, val h: Int) {
@@ -97,18 +95,6 @@ object LyricBackground {
             c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         }
         return out
-    }
-
-    /** Salva o fundo em PNG no tamanho do vídeo (para o exportador). */
-    fun file(context: Context, v: LyricVideo): File {
-        val dir = File(context.cacheDir, "lyric").apply { mkdirs() }
-        val f = File(dir, "bg_${v.hashCode().toUInt()}_${v.aspect.w}x${v.aspect.h}.png")
-        if (!f.exists()) {
-            val b = render(context, v, v.aspect.w, v.aspect.h)
-            FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            b.recycle()
-        }
-        return f
     }
 
     private fun loadImage(context: Context, uri: Uri, w: Int, h: Int): Bitmap? = runCatching {
