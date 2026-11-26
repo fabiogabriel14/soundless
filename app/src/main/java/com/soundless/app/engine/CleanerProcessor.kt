@@ -70,6 +70,7 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
     private var applied: CleanSettings? = null
     private var appliedMonitor: Monitor? = null
     private var appliedExtra = Float.NaN
+    private var appliedBypass = false
 
     private var hpf = Biquad(1)
     private var post = PostChain(1)
@@ -111,14 +112,16 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
 
     private fun sync() {
         val s = state.settings
-        val m = if (state.bypass) Monitor.Original else state.monitor
+        val m = state.monitor
+        val bypass = state.bypass
         val extra = state.extraGainDb
-        if (s === applied && m == appliedMonitor && extra == appliedExtra) return
-        if (handle != 0L) NativeDenoiser.apply(handle, s, m)
-        if (s.highPassHz > CleanSettings.HPF_OFF + 1) hpf.c.highPass(s.highPassHz.toDouble()) else hpf.c.off()
+        if (s === applied && m == appliedMonitor && extra == appliedExtra && bypass == appliedBypass) return
+        // bypass (música na mistura): a limpeza de ruído sai, mas o Mixer continua valendo
+        if (handle != 0L) NativeDenoiser.apply(handle, s, if (bypass && m == Monitor.Processed) Monitor.Original else m)
+        if (s.highPassHz > CleanSettings.HPF_OFF + 1 && !bypass) hpf.c.highPass(s.highPassHz.toDouble()) else hpf.c.off()
         post.configure(s)
         post.extraGain = dbToLin(extra)
-        applied = s; appliedMonitor = m; appliedExtra = extra
+        applied = s; appliedMonitor = m; appliedExtra = extra; appliedBypass = bypass
     }
 
     private fun ensure(frames: Int) {
@@ -174,7 +177,7 @@ class CleanerProcessor(private val state: LiveState) : BaseAudioProcessor() {
         var feed = frames
         val profile = state.noiseProfile
         val strength = applied?.profileReduction ?: 0f
-        val wantSub = !raw && profile != null && strength > 0.01f
+        val wantSub = !raw && !appliedBypass && profile != null && strength > 0.01f
         if (wantSub != subOn) { sub?.reset(); subOn = wantSub }
         if (wantSub && profile != null) {
             feed = sub!!.process(inBuf, frames, profile, strength, subBuf)

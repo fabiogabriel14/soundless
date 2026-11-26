@@ -196,13 +196,13 @@ class Limiter {
 class Saturator {
     private var amount = 0f
     private var k = 1f
-    private val bias = 0.12f
+    private val bias = 0.2f
     private var biasOut = 0f
     val active get() = amount > 0.001f
 
     fun setAmount(a: Float) {
         amount = (a / 100f).coerceIn(0f, 1f)
-        k = 1.5f + 5f * amount
+        k = 1.5f + 9f * amount
         biasOut = kotlin.math.tanh(k * bias) / k
     }
 
@@ -220,7 +220,7 @@ class Exciter(channels: Int) {
     fun setAmount(a: Float) { amount = (a / 100f).coerceIn(0f, 1f) }
     fun process(x: Float, ch: Int): Float {
         val h = hp.process(x, ch)
-        return x + amount * 0.6f * (kotlin.math.tanh(3f * h) / 3f + 0.25f * h)
+        return x + amount * (kotlin.math.tanh(4f * h) / 4f + 0.35f * h)
     }
     fun reset() = hp.reset()
 }
@@ -267,7 +267,7 @@ class Reverb {
     var outR = 0f; private set
 
     fun configure(amount: Float, size: Float) {
-        wet = (amount / 100f).coerceIn(0f, 1f) * 0.45f
+        wet = (amount / 100f).coerceIn(0f, 1f) * 0.7f
         feedback = 0.70f + 0.28f * size.coerceIn(0f, 1f)
     }
 

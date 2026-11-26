@@ -213,6 +213,25 @@ class E2eTest {
         }
     }
 
+    /** Mixer em voz de verdade: quanto cada som pronto muda o áudio (tem que ser audível). */
+    @Test
+    fun e2_mixerIsAudible() {
+        val b = asset("en.wav").readBytes()
+        val n = (b.size - 44) / 2
+        val voice = FloatArray(n) { i -> ((b[44 + 2 * i + 1].toInt() shl 8) or (b[44 + 2 * i].toInt() and 0xFF)).toShort() / 32768f }
+        for (p in com.soundless.app.core.MixPresets.all.filter { it.id != "natural" }) {
+            val s = p.apply(CleanSettings())
+            val chain = com.soundless.app.engine.PostChain(1).also { it.configure(s) }
+            val buf = voice.copyOf()
+            chain.process(buf, n)
+            var d = 0.0; var e = 0.0
+            for (i in 0 until n) { val x = voice[i].toDouble(); val y = buf[i].toDouble(); d += (y - x) * (y - x); e += x * x }
+            val diffDb = 10 * kotlin.math.log10(d / e.coerceAtLeast(1e-12))
+            log("mixer ${p.id}: diferença do original = %.1f dB".format(diffDb))
+            assertTrue("${p.id}: quase não muda (%.1f dB)".format(diffDb), diffDb > -14)
+        }
+    }
+
     private fun wavRms(f: File): Double {
         val b = f.readBytes()
         var acc = 0.0

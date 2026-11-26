@@ -87,28 +87,28 @@ object MixPresets {
     val all = listOf(
         MixPreset("natural", "Natural", "Sem tratamento: o som limpo como está.") { flat(it).copy(leveling = 0f) },
         MixPreset("condenser", "Mic condensador", "Graves cheios, presença e agudos abertos.") {
-            flat(it).copy(highPassHz = maxOf(it.highPassHz, 75f), lowDb = 2f, bodyDb = 2.5f, mudDb = -3f, presenceDb = 2.5f, airDb = 4f, warmth = 15f, exciter = 20f, leveling = 45f, deEss = maxOf(it.deEss, 25f))
+            flat(it).copy(highPassHz = maxOf(it.highPassHz, 75f), lowDb = 3.5f, bodyDb = 4f, mudDb = -4f, presenceDb = 3.5f, airDb = 5f, warmth = 30f, exciter = 35f, leveling = 60f, deEss = maxOf(it.deEss, 25f))
         },
         MixPreset("radio", "Locutor de rádio", "Voz grave, encorpada e bem na frente.") {
-            flat(it).copy(highPassHz = maxOf(it.highPassHz, 70f), lowDb = 4f, bodyDb = 3f, mudDb = -4f, presenceDb = 3f, airDb = 2f, warmth = 25f, exciter = 15f, leveling = 75f)
+            flat(it).copy(highPassHz = maxOf(it.highPassHz, 70f), lowDb = 6f, bodyDb = 5f, mudDb = -5f, presenceDb = 4f, airDb = 2.5f, warmth = 40f, exciter = 20f, leveling = 85f)
         },
         MixPreset("podcast", "Podcast", "Clara, nivelada e confortável de ouvir.") {
-            flat(it).copy(lowDb = 1.5f, bodyDb = 1f, mudDb = -3f, presenceDb = 3f, airDb = 2f, leveling = 60f, deEss = maxOf(it.deEss, 30f))
+            flat(it).copy(lowDb = 2.5f, bodyDb = 2f, mudDb = -4f, presenceDb = 4f, airDb = 3f, warmth = 15f, leveling = 70f, deEss = maxOf(it.deEss, 30f))
         },
         MixPreset("full", "Encorpado", "Mais grave e mais corpo na voz.") {
-            flat(it).copy(lowDb = 5f, bodyDb = 4f, mudDb = -2f, warmth = 30f, leveling = 50f)
+            flat(it).copy(lowDb = 7f, bodyDb = 6f, mudDb = -3f, warmth = 45f, leveling = 60f)
         },
         MixPreset("warm", "Quente (vintage)", "Saturação de válvula e agudos suaves.") {
-            flat(it).copy(lowDb = 3f, bodyDb = 2f, airDb = -3f, warmth = 50f, lowPassHz = 12_000f, leveling = 40f)
+            flat(it).copy(lowDb = 4f, bodyDb = 3f, airDb = -4f, warmth = 70f, lowPassHz = 9_000f, leveling = 50f)
         },
         MixPreset("bright", "Brilhante", "Agudos abertos e voz bem definida.") {
-            flat(it).copy(mudDb = -3f, presenceDb = 4f, airDb = 5f, exciter = 40f, leveling = 30f)
+            flat(it).copy(mudDb = -4f, presenceDb = 5f, airDb = 7f, exciter = 60f, leveling = 40f)
         },
         MixPreset("room", "Ambiente", "Um pouco de sala, soa mais natural ao vivo.") {
-            flat(it).copy(bodyDb = 1f, presenceDb = 1f, reverb = 22f, reverbSize = 0.45f, leveling = 30f)
+            flat(it).copy(bodyDb = 1.5f, presenceDb = 1.5f, reverb = 35f, reverbSize = 0.45f, leveling = 35f)
         },
         MixPreset("stage", "Palco", "Reverberação de show, voz grande.") {
-            flat(it).copy(lowDb = 2f, bodyDb = 2f, presenceDb = 2.5f, reverb = 40f, reverbSize = 0.85f, leveling = 55f, width = 140f)
+            flat(it).copy(lowDb = 3f, bodyDb = 3f, presenceDb = 3f, reverb = 60f, reverbSize = 0.9f, leveling = 65f, width = 150f)
         },
         MixPreset("phone", "Telefone", "Efeito de ligação: só os médios.") {
             flat(it).copy(highPassHz = 300f, lowPassHz = 3400f, mudDb = 2f, presenceDb = 4f, warmth = 40f, leveling = 50f)

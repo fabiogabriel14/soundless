@@ -155,7 +155,11 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                         Toggle("Manter estéreo", s.stereo, { on -> vm.update { it.copy(stereo = on) } }, hint = "Desligado: voz centralizada em mono.")
                     }
                 }
-                AudioTool.Mixer -> MixerPanel(vm, s, mixAdvanced) { mixAdvanced = it }
+                AudioTool.Mixer -> {
+                    // o Mixer só se ouve em "Limpo": troca sozinho se estiver em Original/Removido
+                    androidx.compose.runtime.LaunchedEffect(Unit) { if (u.monitor != com.soundless.app.core.Monitor.Processed) vm.setMonitor(com.soundless.app.core.Monitor.Processed) }
+                    MixerPanel(vm, s, mixAdvanced) { mixAdvanced = it }
+                }
                 AudioTool.Trim -> TrimTool(vm, u)
                 AudioTool.Meters -> MeterPanel(vm, u.monitor, playing, u.spectrogram, vm::toggleSpectrogram)
             }
@@ -171,7 +175,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
 @OptIn(UnstableApi::class)
 @Composable
 private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean, setAdvanced: (Boolean) -> Unit) {
-    Text("Escolha um som pronto e ajuste fino abaixo. Compare em Original/Limpo na prévia.", style = Type.Small, modifier = Modifier.padding(vertical = 6.dp))
+    Text("Escolha um som pronto e ajuste abaixo. Para comparar, alterne Original e Limpo na prévia (o Mixer só toca em Limpo).", style = Type.Small, modifier = Modifier.padding(vertical = 6.dp))
     com.soundless.app.core.MixPresets.all.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { m ->
