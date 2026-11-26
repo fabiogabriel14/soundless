@@ -324,6 +324,10 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 suspendCancellableCoroutine { cont ->
                     val t = Transformer.Builder(context)
                         .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                        // H.264: abre em qualquer rede social e tem codificador rápido em todo aparelho
+                        .apply { if (lyricBg != null) setVideoMimeType(MimeTypes.VIDEO_H264) }
+                        // aparelhos lentos (e vídeos longos) não devem estourar o tempo do muxer
+                        .setMaxDelayBetweenMuxerSamplesMs(androidx.media3.common.C.TIME_UNSET)
                         .addListener(object : Transformer.Listener {
                             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                                 if (cont.isActive) cont.resume(Unit)
