@@ -267,7 +267,7 @@ fun Timeline(
         if (showZoomButtons && peaks != null && maxZoom > 1.01f) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (zoom > 1.01f) "Zoom ${zoom.toInt()}× · arraste para rolar" else "Zoom: use os botões ou dois dedos",
+                    if (zoom > 1.01f) "${zoom.toInt()}×" else "",
                     style = Type.Small, modifier = Modifier.weight(1f),
                 )
                 if (zoom > 1.01f) {

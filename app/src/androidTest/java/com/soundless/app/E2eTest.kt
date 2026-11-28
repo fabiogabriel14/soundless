@@ -405,7 +405,15 @@ class E2eTest {
         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).setClassName(ctx, "com.soundless.app.MainActivity")
             .setDataAndType(uri, "video/mp4").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
         ctx.startActivity(intent)
+        // o emulador às vezes mostra "System UI isn't responding": fecha esperando
+        fun dismiss() {
+            repeat(3) {
+                val w = runCatching { dev.findObject(androidx.test.uiautomator.By.text("Wait")) ?: dev.findObject(androidx.test.uiautomator.By.text("Aguardar")) }.getOrNull()
+                if (w != null) { runCatching { w.click() }; Thread.sleep(800) } else return
+            }
+        }
         fun shot(name: String) {
+            dismiss()
             dev.waitForIdle(1500)
             Thread.sleep(900)
             inst.uiAutomation.takeScreenshot()?.let { b ->
@@ -415,6 +423,7 @@ class E2eTest {
             log("captura $name")
         }
         fun tap(text: String): Boolean {
+            dismiss()
             val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 4000) ?: return false.also { log("não achei: $text") }
             o.click(); return true
         }
@@ -431,7 +440,7 @@ class E2eTest {
             }
             log("não achei ferramenta: $text"); return false
         }
-        dev.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Legendas")), 15000)
+        repeat(6) { dismiss(); if (dev.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Legendas")), 5000)) return@repeat }
         shot("01_audio")
         if (tap("Cortes")) shot("02_cortes")
         if (tap("Música")) shot("03_musica")

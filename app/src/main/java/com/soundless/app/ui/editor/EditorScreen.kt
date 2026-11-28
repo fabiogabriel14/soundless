@@ -199,7 +199,7 @@ fun EditorScreen(
                     showZoomButtons = cutting,
                 )
                 Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor)
-                if (!editingSubs) MeterStrip(vm, u.monitor, playing)
+                if (tab == 0) MeterStrip(vm, u.monitor, playing)
             }
         }
         if (!keyboard) StageHandle(
