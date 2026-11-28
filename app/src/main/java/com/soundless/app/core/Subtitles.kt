@@ -1,5 +1,8 @@
 package com.soundless.app.core
 
+private typealias TR = SubTransition
+private typealias AN = SubAnimation
+
 /**
  * Estilo próprio de UMA palavra. Campos null herdam o estilo geral.
  * É o que permite trocar fonte/tamanho/cor de uma palavra tocando nela.
@@ -44,6 +47,11 @@ data class SubWord(
     val prominence: Float = 0f,
     /** Emoji mostrado acima da palavra quando ela é dita. */
     val emoji: String? = null,
+    /** Transições próprias do BLOCO que começa nesta palavra (null = geral). */
+    val cueIn: SubTransition? = null,
+    val cueOut: SubTransition? = null,
+    /** Efeito das palavras do BLOCO que começa nesta palavra (null = geral). */
+    val cueAnim: SubAnimation? = null,
 )
 
 /** Uma frase com tempo (tradução no modo bilíngue). */
@@ -60,30 +68,104 @@ data class HookTitle(
 
 enum class SubAnimation(val label: String, val detail: String, val group: String) {
     None("Nenhuma", "Bloco inteiro aparece de uma vez", "Básico"),
+    // ---- destaque da palavra falada
     Karaoke("Karaokê", "Palavra falada muda de cor", "Destaque"),
     Pop("Pop", "Palavra falada cresce e muda de cor", "Destaque"),
     Flash("Flash", "Palavra falada pisca com a cor de destaque", "Destaque"),
+    Fill("Preencher", "A cor enche a palavra da esquerda para a direita enquanto ela é dita", "Destaque"),
+    BoxPop("Caixa pula", "Uma caixa colorida salta atrás da palavra falada", "Destaque"),
+    Glow("Acender", "Palavra falada acende com brilho na cor de destaque", "Destaque"),
+    Lift("Levantar", "Palavra falada sobe um pouco e cresce", "Destaque"),
+    Jelly("Gelatina", "Palavra falada estica e volta como gelatina", "Destaque"),
+    Shake("Vibrar", "Palavra falada treme de energia", "Destaque"),
+    Focus("Foco", "Só a palavra falada fica acesa; as outras ficam apagadas", "Destaque"),
     Highlighter("Marca-texto", "Uma faixa colorida passa atrás das palavras ditas", "Destaque"),
     Underline("Sublinhado", "Linha cresce embaixo da palavra falada", "Destaque"),
     Wave("Onda", "Palavras balançam suavemente", "Destaque"),
+    // ---- movimento contínuo
+    Drift("Flutuar", "Palavras flutuam devagar, cada uma no seu ritmo", "Contínuo"),
+    Pulse("Pulsar", "O bloco pulsa como batida", "Contínuo"),
+    NeonPulse("Neon pulsante", "Brilho neon que pulsa e falha de leve", "Contínuo"),
+    Jitter("Agitado", "Tremor leve e constante, estilo caótico", "Contínuo"),
+    // ---- entrada de cada palavra
     Fade("Fade", "Cada palavra surge suavemente quando é dita", "Entrada"),
     Rise("Subir", "Palavras surgem em fade subindo", "Entrada"),
     Drop("Cair", "Palavras caem de cima para o lugar", "Entrada"),
-    Slide("Deslizar", "Palavras entram deslizando da esquerda", "Entrada"),
+    Slide("Da esquerda", "Palavras entram deslizando da esquerda", "Entrada"),
+    SlideRight("Da direita", "Palavras entram deslizando da direita", "Entrada"),
+    SlideUp("Mola", "Palavras sobem rápido de baixo, com mola", "Entrada"),
     Zoom("Zoom", "Palavras surgem crescendo, com mola", "Entrada"),
     Slam("Impacto", "Palavra entra enorme e bate no lugar", "Entrada"),
     Bounce("Quicar", "Palavra cai e quica", "Entrada"),
     Spin("Girar", "Palavra entra girando", "Entrada"),
+    Roll("Rolar", "Palavra rola de lado até o lugar", "Entrada"),
+    BlurIn("Desfoque", "Palavra surge saindo do desfoque", "Entrada"),
+    FlipUp("Virar 3D", "Palavra gira em 3D de baixo para cima", "Entrada"),
+    FlipCard("Cartão 3D", "Palavra vira como uma carta", "Entrada"),
+    MaskUp("Máscara", "Palavra sobe por trás de uma linha invisível", "Entrada"),
+    Wipe("Cortina", "Palavra é revelada da esquerda para a direita", "Entrada"),
+    Elastic("Elástico", "Palavra estica e volta como elástico", "Entrada"),
+    Stretch("Esticar", "Palavra nasce esticada na vertical e se ajusta", "Entrada"),
+    Swing("Pêndulo", "Palavra entra balançando, presa pelo topo", "Entrada"),
+    Flicker("Lâmpada", "Palavra acende piscando como letreiro", "Entrada"),
     Glitch("Glitch", "Palavra entra com tremor digital colorido", "Entrada"),
+    Scramble("Embaralhar", "Letras embaralhadas até formar a palavra", "Entrada"),
+    Cascade("Cascata", "Letras sobem uma a uma", "Entrada"),
+    LetterPop("Letras pop", "Cada letra estoura em sequência", "Entrada"),
+    Tracking("Espaçar", "Letras chegam afastadas e se juntam", "Entrada"),
     Typewriter("Digitando", "Letra por letra, como digitação", "Entrada"),
-    Reveal("Palavra a palavra", "Palavras aparecem sem efeito", "Entrada"),
+    Reveal("Palavra a palavra", "Palavras aparecem no tempo da fala", "Entrada"),
     ;
 
     /** Estes efeitos escondem as palavras que ainda não foram ditas. */
     val revealsWords get() = group == "Entrada"
 
     /** Estes efeitos pintam a palavra falada com a cor de destaque. */
-    val highlightsActive get() = this in setOf(Karaoke, Pop, Flash, Wave, Fade, Rise, Drop, Slide, Zoom, Slam, Bounce, Spin)
+    val highlightsActive get() = this !in setOf(None, Highlighter, Underline, Fill, BoxPop, Typewriter, Reveal, Scramble, Glitch, Flicker, Jitter, NeonPulse)
+
+    companion object {
+        /** Efeitos de entrada que combinam entre si, usados no modo "cada legenda um efeito". */
+        val varied = listOf(Rise, Zoom, BlurIn, Slide, FlipUp, Bounce, MaskUp, SlideRight, Elastic, Cascade, Drop, FlipCard, Stretch, LetterPop, Swing, Wipe, Roll, Tracking, Slam, Spin)
+    }
+}
+
+/**
+ * Transição do BLOCO inteiro (a legenda) ao entrar e ao sair da tela. Combina com o
+ * efeito das palavras: o bloco entra de um jeito e cada palavra ainda tem o seu.
+ */
+enum class SubTransition(val label: String, val detail: String) {
+    None("Nenhuma", "A legenda aparece e some direto"),
+    Fade("Fade", "Surge e some suavemente"),
+    Up("Subir", "Entra subindo de baixo"),
+    Down("Descer", "Entra descendo de cima"),
+    Left("Da esquerda", "Desliza da esquerda"),
+    Right("Da direita", "Desliza da direita"),
+    Pop("Pop", "Estoura do pequeno, com mola"),
+    ZoomIn("Zoom", "Cresce suavemente até o tamanho"),
+    ZoomOut("Aproximar", "Vem grande e encolhe até o lugar"),
+    Blur("Desfoque", "Sai do desfoque"),
+    FlipX("Virar 3D", "Gira em 3D no eixo horizontal"),
+    FlipY("Cartão 3D", "Vira como uma carta"),
+    Swing("Pêndulo", "Balança presa pelo topo"),
+    Wipe("Cortina", "Revelada da esquerda para a direita"),
+    Rise("Máscara", "Sobe por trás de uma linha invisível"),
+    Spin("Girar", "Entra girando"),
+    Bounce("Quicar", "Cai e quica"),
+    Elastic("Elástico", "Estica e volta"),
+    Stretch("Esticar", "Nasce esticada e se ajusta"),
+    Glitch("Glitch", "Tremor digital com cores separadas"),
+    ;
+
+    companion object {
+        /** Ordem do modo "entrada diferente em cada legenda": vizinhas nunca se repetem. */
+        val varied = listOf(Pop, Left, Blur, FlipX, Up, ZoomOut, Right, Bounce, Wipe, Elastic, FlipY, Down, Swing, ZoomIn, Rise, Stretch, Spin, Glitch)
+
+        /** Saída que combina com cada entrada (no modo variado). */
+        fun exitFor(t: SubTransition) = when (t) {
+            Left -> Right; Right -> Left; Up -> Up; Down -> Down; Glitch -> Glitch; FlipX -> FlipX; FlipY -> FlipY
+            Blur -> Blur; ZoomOut, ZoomIn, Pop, Elastic, Stretch -> ZoomIn; else -> Fade
+        }
+    }
 }
 
 enum class SubBox(val label: String, val detail: String) {
@@ -129,6 +211,22 @@ data class SubtitleStyle(
     val alternateColors: Boolean = false,
     /** Alinhamento geral das linhas: 0 esquerda, 1 centro, 2 direita. */
     val align: Int = 1,
+    /** Transição de cada legenda ao entrar e sair. */
+    val transIn: SubTransition = SubTransition.Pop,
+    val transOut: SubTransition = SubTransition.Fade,
+    val transMs: Int = 280,
+    /** Cada legenda entra com uma transição diferente. */
+    val varyIn: Boolean = false,
+    /** Cada legenda usa um efeito de palavra diferente. */
+    val varyWords: Boolean = false,
+    /** Degradê vertical: cor do texto em cima, esta embaixo (null = cor sólida). */
+    val gradientColor: Int? = null,
+    /** Profundidade 3D / sombra dura, em % do tamanho da letra (0 = sem). */
+    val depthPct: Float = 0f,
+    val depthColor: Int = 0xFF000000.toInt(),
+    /** Segundo contorno por fora do primeiro (efeito adesivo), em % da letra. */
+    val outline2Pct: Float = 0f,
+    val outline2Color: Int = 0xFFFFFFFF.toInt(),
 ) {
     val textCase get() = when { lowercase -> TextCase.Lower; uppercase -> TextCase.Upper; else -> TextCase.Normal }
     fun withCase(c: TextCase) = copy(uppercase = c == TextCase.Upper, lowercase = c == TextCase.Lower)
@@ -235,6 +333,21 @@ data class SubtitleDoc(
 
     fun cueAlign(cue: Cue): Int = words[cue.wordIdx.first()].align ?: style.align
     fun cueRotation(cue: Cue): Float = words[cue.wordIdx.first()].rotation ?: 0f
+
+    /** Transição de entrada do bloco [ci] da lista de blocos. */
+    fun cueTransIn(cue: Cue, ci: Int): SubTransition =
+        words[cue.wordIdx.first()].cueIn ?: if (style.varyIn) SubTransition.varied[ci.mod(SubTransition.varied.size)] else style.transIn
+
+    fun cueTransOut(cue: Cue, ci: Int): SubTransition {
+        val w = words[cue.wordIdx.first()]
+        w.cueOut?.let { return it }
+        if (w.cueIn != null && style.transOut != SubTransition.None) return SubTransition.exitFor(w.cueIn)
+        return if (style.varyIn && style.transOut != SubTransition.None) SubTransition.exitFor(cueTransIn(cue, ci)) else style.transOut
+    }
+
+    /** Efeito das palavras do bloco (antes do efeito próprio de cada palavra). */
+    fun cueWordAnim(cue: Cue, ci: Int): SubAnimation =
+        words[cue.wordIdx.first()].cueAnim ?: if (style.varyWords) SubAnimation.varied[(ci * 7).mod(SubAnimation.varied.size)] else style.animation
 }
 
 /**
@@ -297,8 +410,281 @@ object SubtitlePresets {
     private val white = 0xFFFFFFFF.toInt()
     private val yellow = 0xFFFFD43B.toInt()
     private val butter = 0xFFFFF1B5.toInt()
+    private val pink = 0xFFF472B6.toInt()
+    private val cyan = 0xFF5CE1E6.toInt()
+    private val green = 0xFF22C55E.toInt()
+    private val lime = 0xFFA3E635.toInt()
+    private val red = 0xFFEF4444.toInt()
+    private val orange = 0xFFFB923C.toInt()
+    private val purple = 0xFFA78BFA.toInt()
+    private val black = 0xFF000000.toInt()
+    private val ink = 0xFF111111.toInt()
 
-    val all = listOf(
+    /** Novos modelos: cada um com entrada, saída e efeito de palavra próprios. */
+    private val fresh = listOf(
+        // ---- Virais: os pacotes mais copiados dos Reels/TikTok (nomes genéricos)
+        SubPreset("Empreendedor", "Virais", "Caixa-alta pesada, 2 palavras, amarelo na falada e entrada em pop.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 6f, strokePct = 15f, activeColor = yellow, animation = AN.Pop,
+                emphasis = true, emphasisColor = green, emphasisScale = 1.25f, maxWordsPerLine = 2, maxLines = 2, positionY = 0.64f,
+                transIn = TR.Pop, transOut = TR.None, transMs = 200)),
+        SubPreset("Empreendedor 2", "Virais", "Mesma pegada com caixa verde saltando na palavra dita.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 5.8f, strokePct = 12f, activeColor = green, animation = AN.BoxPop,
+                maxWordsPerLine = 3, maxLines = 1, positionY = 0.66f, transIn = TR.ZoomOut, transOut = TR.None, transMs = 220)),
+        SubPreset("Desafio", "Virais", "Letras de desenho, contorno grosso e 3D. Cada palavra quica.",
+            SubtitleStyle(fontId = "luckiest", sizePct = 6.4f, strokePct = 18f, activeColor = yellow, animation = AN.Bounce,
+                alternateColors = false, depthPct = 9f, depthColor = black, maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f,
+                transIn = TR.Bounce, transOut = TR.ZoomIn)),
+        SubPreset("Desafio cores", "Virais", "Palavras alternando amarelo e verde, com estouro letra a letra.",
+            SubtitleStyle(fontId = "luckiest", sizePct = 6.2f, strokePct = 16f, color = yellow, activeColor = lime, animation = AN.LetterPop,
+                alternateColors = true, depthPct = 7f, maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.Pop, transOut = TR.Fade)),
+        SubPreset("Produtivo", "Virais", "Limpo e amigável, minúsculas, sobe suave. Educação e estudo.",
+            SubtitleStyle(fontId = "inter", sizePct = 4.8f, uppercase = false, strokePct = 0f, shadow = true, activeColor = cyan,
+                animation = AN.Rise, maxWordsPerLine = 4, maxLines = 2, positionY = 0.7f, transIn = TR.Up, transOut = TR.Fade)),
+        SubPreset("Minimal luxo", "Virais", "Só branco, sem cor piscando: elegância de marca premium.",
+            SubtitleStyle(fontId = "montserrat_bold", sizePct = 4.4f, strokePct = 0f, shadow = true, activeColor = white, letterSpacing = 0.06f,
+                animation = AN.BlurIn, maxWordsPerLine = 4, maxLines = 1, positionY = 0.72f, transIn = TR.Blur, transOut = TR.Blur, transMs = 380)),
+        SubPreset("Brilho suave", "Virais", "Texto branco com halo; a palavra falada acende em rosa.",
+            SubtitleStyle(fontId = "poppins_bold", sizePct = 5f, uppercase = false, strokePct = 0f, shadow = false, glow = true,
+                activeColor = pink, animation = AN.Glow, maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Blur, transOut = TR.Fade)),
+        SubPreset("Dupla", "Virais", "Duas cores fixas por linha, caixa-alta condensada que desliza.",
+            SubtitleStyle(fontId = "bebas", sizePct = 7f, strokePct = 8f, color = white, activeColor = orange, alternateColors = true,
+                animation = AN.Slide, maxWordsPerLine = 3, maxLines = 1, positionY = 0.66f, transIn = TR.Left, transOut = TR.Right)),
+        SubPreset("Caixa viral", "Virais", "Pílula preta e a palavra dita vira etiqueta amarela.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 5f, strokePct = 0f, shadow = false, box = SubBox.Pill, boxColor = 0xE6000000.toInt(),
+                activeColor = yellow, animation = AN.BoxPop, maxWordsPerLine = 3, maxLines = 1, positionY = 0.7f, transIn = TR.Stretch, transOut = TR.ZoomIn)),
+        SubPreset("Podcast viral", "Virais", "A cor enche cada palavra no ritmo da voz. Cortes de podcast.",
+            SubtitleStyle(fontId = "tiktok_sans", sizePct = 5.4f, strokePct = 12f, activeColor = yellow, animation = AN.Fill,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.66f, transIn = TR.Rise, transOut = TR.Fade)),
+        SubPreset("Páprica", "Virais", "Degradê quente, elástico e cheio de energia.",
+            SubtitleStyle(fontId = "rubik_black", sizePct = 5.8f, strokePct = 10f, strokeColor = 0xFF3B0A0A.toInt(), color = yellow,
+                gradientColor = red, activeColor = white, animation = AN.Elastic, maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f,
+                transIn = TR.Elastic, transOut = TR.ZoomIn)),
+        SubPreset("Silêncio", "Virais", "Serifa itálica em minúsculas que sai do desfoque. Calmo.",
+            SubtitleStyle(fontId = "instrument_italic", sizePct = 6f, lowercase = true, uppercase = false, strokePct = 0f, shadow = true,
+                color = butter, activeColor = butter, animation = AN.BlurIn, maxWordsPerLine = 4, maxLines = 1, positionY = 0.6f,
+                transIn = TR.Blur, transOut = TR.Blur, transMs = 420)),
+        SubPreset("Veludo", "Virais", "Serifa display em degradê lilás, virando em 3D.",
+            SubtitleStyle(fontId = "playfair", sizePct = 5.8f, uppercase = false, strokePct = 0f, shadow = true, color = 0xFFF5D0FE.toInt(),
+                gradientColor = purple, activeColor = white, animation = AN.FlipUp, maxWordsPerLine = 3, maxLines = 2, positionY = 0.62f,
+                transIn = TR.FlipX, transOut = TR.FlipX)),
+        SubPreset("Mix viral", "Virais", "Cada legenda entra de um jeito e cada uma tem seu efeito de palavra.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 5.8f, strokePct = 13f, activeColor = yellow, animation = AN.Pop,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, varyIn = true, varyWords = true)),
+
+        // ---- Minimal 2026 (o que está substituindo o pacote amarelo saturado)
+        SubPreset("Dinâmico minimal", "Minimal 2026", "Branco pesado, 1–2 palavras, zoom sutil. O visual que mais cresce.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 6f, strokePct = 7f, shadow = true, activeColor = white,
+                animation = AN.Zoom, maxWordsPerLine = 2, maxLines = 1, positionY = 0.6f, transIn = TR.ZoomIn, transOut = TR.Fade, transMs = 200)),
+        SubPreset("Nativo 2026", "Minimal 2026", "TikTok Sans pesada, contorno fino, entra subindo por máscara.",
+            SubtitleStyle(fontId = "tiktok_sans", sizePct = 5.6f, strokePct = 8f, activeColor = white, animation = AN.MaskUp,
+                maxWordsPerLine = 2, maxLines = 1, positionY = 0.62f, transIn = TR.Rise, transOut = TR.Fade)),
+        SubPreset("Manteiga", "Minimal 2026", "Minúsculas amarelo-manteiga com desfoque leve.",
+            SubtitleStyle(fontId = "tiktok_sans_medium", sizePct = 4.6f, lowercase = true, uppercase = false, color = butter, activeColor = butter,
+                strokePct = 0f, shadow = true, animation = AN.BlurIn, maxWordsPerLine = 5, maxLines = 1, positionY = 0.6f, transIn = TR.Blur, transOut = TR.Fade)),
+        SubPreset("Pílula preta", "Minimal 2026", "Frase curta numa pílula preta, entra esticando.",
+            SubtitleStyle(fontId = "inter", sizePct = 4.6f, uppercase = false, strokePct = 0f, shadow = false, box = SubBox.Pill,
+                boxColor = 0xF0000000.toInt(), activeColor = yellow, animation = AN.Karaoke, maxWordsPerLine = 4, maxLines = 1, positionY = 0.72f,
+                transIn = TR.Stretch, transOut = TR.ZoomIn)),
+        SubPreset("Pílula vermelha", "Minimal 2026", "Pílula vermelha com texto branco que pula.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 4.8f, strokePct = 0f, shadow = false, box = SubBox.Pill, boxColor = 0xFFE11D48.toInt(),
+                activeColor = white, animation = AN.Lift, maxWordsPerLine = 3, maxLines = 1, positionY = 0.7f, transIn = TR.Pop, transOut = TR.ZoomIn)),
+        SubPreset("Pílula branca", "Minimal 2026", "Pílula branca, texto preto, a falada se enche de vermelho.",
+            SubtitleStyle(fontId = "tiktok_sans", sizePct = 4.8f, uppercase = false, color = ink, activeColor = 0xFFE11D48.toInt(),
+                strokePct = 0f, shadow = false, box = SubBox.Pill, boxColor = white, animation = AN.Fill, maxWordsPerLine = 4, maxLines = 1,
+                positionY = 0.7f, transIn = TR.FlipX, transOut = TR.FlipX)),
+
+        // ---- Transições do bloco (cada uma com uma entrada diferente)
+        SubPreset("Cortina", "Transições", "A legenda é revelada da esquerda para a direita.",
+            SubtitleStyle(fontId = "anton", sizePct = 6.4f, strokePct = 10f, activeColor = yellow, animation = AN.Karaoke,
+                maxWordsPerLine = 3, maxLines = 1, positionY = 0.64f, transIn = TR.Wipe, transOut = TR.Wipe, transMs = 320)),
+        SubPreset("Virada 3D", "Transições", "Gira em 3D no eixo horizontal ao entrar e ao sair.",
+            SubtitleStyle(fontId = "archivo_black", sizePct = 5.6f, strokePct = 12f, activeColor = cyan, animation = AN.Karaoke,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.FlipX, transOut = TR.FlipX, transMs = 340)),
+        SubPreset("Carta 3D", "Transições", "Vira de lado como uma carta de baralho.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 5.6f, strokePct = 12f, activeColor = pink, animation = AN.Pop,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.FlipY, transOut = TR.FlipY, transMs = 360)),
+        SubPreset("Pêndulo", "Transições", "Entra balançando presa pelo topo.",
+            SubtitleStyle(fontId = "bangers", sizePct = 6.6f, strokePct = 14f, activeColor = yellow, animation = AN.Karaoke,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.6f, transIn = TR.Swing, transOut = TR.Down)),
+        SubPreset("Elástico", "Transições", "Estica, passa do ponto e volta.",
+            SubtitleStyle(fontId = "titan_one", sizePct = 6f, strokePct = 14f, activeColor = lime, animation = AN.Jelly,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.62f, transIn = TR.Elastic, transOut = TR.ZoomIn)),
+        SubPreset("Desfoque", "Transições", "Sai do desfoque e volta para ele ao sumir.",
+            SubtitleStyle(fontId = "sora", sizePct = 5.2f, uppercase = false, strokePct = 0f, shadow = true, activeColor = white,
+                animation = AN.Fade, maxWordsPerLine = 4, maxLines = 2, positionY = 0.66f, transIn = TR.Blur, transOut = TR.Blur, transMs = 360)),
+        SubPreset("Aproximar", "Transições", "Vem grande da câmera e assenta no lugar.",
+            SubtitleStyle(fontId = "anton", sizePct = 6.6f, strokePct = 10f, activeColor = red, animation = AN.Karaoke,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.ZoomOut, transOut = TR.ZoomIn, transMs = 240)),
+        SubPreset("Corredor", "Transições", "Entra pela esquerda e sai pela direita.",
+            SubtitleStyle(fontId = "kanit_black", sizePct = 5.8f, strokePct = 12f, activeColor = orange, animation = AN.Slide,
+                maxWordsPerLine = 3, maxLines = 1, positionY = 0.66f, transIn = TR.Left, transOut = TR.Right, transMs = 260)),
+        SubPreset("Elevador", "Transições", "Sobe de trás de uma linha e desce ao sair.",
+            SubtitleStyle(fontId = "oswald", sizePct = 6.2f, strokePct = 8f, activeColor = yellow, animation = AN.MaskUp,
+                maxWordsPerLine = 3, maxLines = 1, positionY = 0.66f, transIn = TR.Rise, transOut = TR.Down, transMs = 300)),
+        SubPreset("Furacão", "Transições", "Entra girando e cresce.",
+            SubtitleStyle(fontId = "dela_gothic", sizePct = 5.4f, strokePct = 12f, activeColor = cyan, animation = AN.Spin,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.Spin, transOut = TR.ZoomIn, transMs = 320)),
+        SubPreset("Quique", "Transições", "Cai do alto e quica no lugar.",
+            SubtitleStyle(fontId = "lilita", sizePct = 6.4f, strokePct = 14f, activeColor = pink, animation = AN.Bounce,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.Bounce, transOut = TR.Fade)),
+        SubPreset("Mola", "Transições", "Nasce esticada e se ajusta com mola.",
+            SubtitleStyle(fontId = "bowlby", sizePct = 5.6f, strokePct = 12f, activeColor = yellow, animation = AN.Stretch,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.Stretch, transOut = TR.Stretch)),
+        SubPreset("Interferência", "Transições", "Entra e sai com glitch digital.",
+            SubtitleStyle(fontId = "rubik_glitch", sizePct = 6f, strokePct = 0f, shadow = false, glow = true, color = white, activeColor = cyan,
+                animation = AN.Glitch, maxWordsPerLine = 3, maxLines = 1, positionY = 0.62f, transIn = TR.Glitch, transOut = TR.Glitch, transMs = 300)),
+        SubPreset("Cada uma um efeito", "Transições", "Toda legenda entra diferente da anterior — nunca repete em seguida.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 5.6f, strokePct = 12f, activeColor = yellow, animation = AN.Karaoke,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, varyIn = true)),
+
+        // ---- Letra a letra
+        SubPreset("Cascata", "Letra a letra", "Letras sobem uma a uma, em onda.",
+            SubtitleStyle(fontId = "fredoka", sizePct = 6f, uppercase = false, strokePct = 12f, activeColor = cyan, animation = AN.Cascade,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Fade, transOut = TR.Up)),
+        SubPreset("Estouro", "Letra a letra", "Cada letra estoura em sequência.",
+            SubtitleStyle(fontId = "bagel", sizePct = 6f, strokePct = 12f, color = white, activeColor = pink, animation = AN.LetterPop,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.Pop, transOut = TR.ZoomIn)),
+        SubPreset("Espaçado", "Letra a letra", "Letras chegam afastadas e se juntam. Cinemático.",
+            SubtitleStyle(fontId = "cinzel", sizePct = 5.4f, strokePct = 0f, shadow = true, activeColor = white, letterSpacing = 0.08f,
+                animation = AN.Tracking, maxWordsPerLine = 3, maxLines = 1, positionY = 0.6f, transIn = TR.Fade, transOut = TR.Blur, transMs = 420)),
+        SubPreset("Código secreto", "Letra a letra", "Letras embaralhadas até formar a palavra.",
+            SubtitleStyle(fontId = "plex_mono", sizePct = 5f, strokePct = 0f, shadow = false, glow = true, color = 0xFF4ADE80.toInt(),
+                activeColor = white, animation = AN.Scramble, maxWordsPerLine = 3, maxLines = 2, positionY = 0.62f, transIn = TR.Fade, transOut = TR.Glitch)),
+        SubPreset("Letreiro", "Letra a letra", "Acende piscando como letreiro de neon.",
+            SubtitleStyle(fontId = "monoton", sizePct = 6f, strokePct = 0f, shadow = false, glow = true, color = pink, activeColor = pink,
+                animation = AN.Flicker, maxWordsPerLine = 2, maxLines = 2, positionY = 0.6f, transIn = TR.Fade, transOut = TR.Fade)),
+        SubPreset("Máquina", "Letra a letra", "Digitação letra a letra num terminal.",
+            SubtitleStyle(fontId = "vt323", sizePct = 6f, uppercase = false, strokePct = 0f, shadow = false, color = 0xFF4ADE80.toInt(),
+                activeColor = 0xFF4ADE80.toInt(), box = SubBox.Line, boxColor = 0xE6000000.toInt(), animation = AN.Typewriter,
+                maxWordsPerLine = 5, maxLines = 2, positionY = 0.7f, transIn = TR.Wipe, transOut = TR.Fade)),
+
+        // ---- Palavra com entrada própria
+        SubPreset("Virar palavra", "Entrada da palavra", "Cada palavra gira em 3D quando é dita.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 5.8f, strokePct = 12f, activeColor = yellow, animation = AN.FlipUp,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Fade, transOut = TR.FlipX)),
+        SubPreset("Carta palavra", "Entrada da palavra", "Cada palavra vira como uma carta.",
+            SubtitleStyle(fontId = "rubik_black", sizePct = 5.8f, strokePct = 12f, activeColor = lime, animation = AN.FlipCard,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Fade, transOut = TR.FlipY)),
+        SubPreset("Desfoque palavra", "Entrada da palavra", "Cada palavra nasce do desfoque.",
+            SubtitleStyle(fontId = "outfit", sizePct = 5.6f, uppercase = false, strokePct = 0f, shadow = true, activeColor = white,
+                animation = AN.BlurIn, maxWordsPerLine = 4, maxLines = 2, positionY = 0.64f, transIn = TR.Fade, transOut = TR.Blur)),
+        SubPreset("Cortina palavra", "Entrada da palavra", "Cada palavra é revelada como cortina.",
+            SubtitleStyle(fontId = "bebas", sizePct = 7f, strokePct = 8f, activeColor = yellow, animation = AN.Wipe,
+                maxWordsPerLine = 3, maxLines = 1, positionY = 0.64f, transIn = TR.Fade, transOut = TR.Wipe)),
+        SubPreset("Pêndulo palavra", "Entrada da palavra", "Palavras entram balançando presas pelo topo.",
+            SubtitleStyle(fontId = "chewy", sizePct = 6.4f, uppercase = false, strokePct = 14f, activeColor = orange, animation = AN.Swing,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.62f, transIn = TR.Fade, transOut = TR.Down)),
+        SubPreset("Rolar", "Entrada da palavra", "Palavras rolam de lado até o lugar.",
+            SubtitleStyle(fontId = "russo", sizePct = 5.6f, strokePct = 12f, activeColor = cyan, animation = AN.Roll,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Fade, transOut = TR.Right)),
+        SubPreset("Da direita", "Entrada da palavra", "Palavras entram deslizando da direita.",
+            SubtitleStyle(fontId = "league_spartan", sizePct = 5.8f, strokePct = 12f, activeColor = yellow, animation = AN.SlideRight,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Right, transOut = TR.Left)),
+        SubPreset("Mola palavra", "Entrada da palavra", "Palavras sobem rápido com mola.",
+            SubtitleStyle(fontId = "paytone", sizePct = 5.8f, strokePct = 12f, activeColor = pink, animation = AN.SlideUp,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Up, transOut = TR.Down)),
+
+        // ---- Destaque da palavra falada
+        SubPreset("Preencher", "Destaque ativo", "A cor enche a palavra enquanto ela é dita.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 5.6f, strokePct = 12f, activeColor = yellow, animation = AN.Fill,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.66f, transIn = TR.Up, transOut = TR.Fade)),
+        SubPreset("Preencher rosa", "Destaque ativo", "Minúsculas com preenchimento rosa e borda fina.",
+            SubtitleStyle(fontId = "poppins_bold", sizePct = 5.4f, uppercase = false, strokePct = 8f, activeColor = pink, animation = AN.Fill,
+                maxWordsPerLine = 4, maxLines = 2, positionY = 0.66f, transIn = TR.Blur, transOut = TR.Fade)),
+        SubPreset("Caixa pula", "Destaque ativo", "Caixa colorida salta atrás da palavra dita.",
+            SubtitleStyle(fontId = "archivo_black", sizePct = 5.4f, strokePct = 10f, activeColor = 0xFF8B5CF6.toInt(), animation = AN.BoxPop,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.66f, transIn = TR.Pop, transOut = TR.ZoomIn)),
+        SubPreset("Acender", "Destaque ativo", "A palavra falada acende com brilho.",
+            SubtitleStyle(fontId = "outfit", sizePct = 5.6f, strokePct = 0f, shadow = true, activeColor = cyan, animation = AN.Glow,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Blur, transOut = TR.Fade)),
+        SubPreset("Levantar", "Destaque ativo", "Palavra dita sobe e cresce, com mola.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 5.6f, strokePct = 12f, activeColor = yellow, animation = AN.Lift,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.66f, transIn = TR.Down, transOut = TR.Up)),
+        SubPreset("Gelatina", "Destaque ativo", "Palavra dita balança como gelatina.",
+            SubtitleStyle(fontId = "fredoka", sizePct = 6f, strokePct = 14f, activeColor = lime, animation = AN.Jelly,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Elastic, transOut = TR.Fade)),
+        SubPreset("Vibrar", "Destaque ativo", "Palavra dita treme de energia. Reação e humor.",
+            SubtitleStyle(fontId = "bangers", sizePct = 6.6f, strokePct = 14f, activeColor = red, animation = AN.Shake,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.ZoomOut, transOut = TR.Glitch)),
+        SubPreset("Foco", "Destaque ativo", "Só a palavra falada fica acesa; o resto apaga.",
+            SubtitleStyle(fontId = "inter", sizePct = 5.2f, strokePct = 0f, shadow = true, activeColor = white, animation = AN.Focus,
+                maxWordsPerLine = 4, maxLines = 2, positionY = 0.66f, transIn = TR.Fade, transOut = TR.Fade)),
+
+        // ---- 3D e contorno
+        SubPreset("Bloco 3D", "3D & contorno", "Letras gordas com profundidade vermelha.",
+            SubtitleStyle(fontId = "titan_one", sizePct = 6f, strokePct = 8f, strokeColor = 0xFF7F1D1D.toInt(), color = yellow, activeColor = white,
+                depthPct = 14f, depthColor = 0xFFB91C1C.toInt(), animation = AN.Pop, maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f,
+                transIn = TR.Bounce, transOut = TR.ZoomIn)),
+        SubPreset("Retrô", "3D & contorno", "Sombra dura deslocada, estilo anos 80.",
+            SubtitleStyle(fontId = "righteous", sizePct = 5.8f, strokePct = 0f, shadow = false, color = 0xFFFDE68A.toInt(), activeColor = white,
+                depthPct = 7f, depthColor = 0xFFDB2777.toInt(), animation = AN.Rise, maxWordsPerLine = 3, maxLines = 2, positionY = 0.62f,
+                transIn = TR.Left, transOut = TR.Right)),
+        SubPreset("Adesivo", "3D & contorno", "Contorno preto + borda branca grossa, como figurinha.",
+            SubtitleStyle(fontId = "lilita", sizePct = 6.2f, strokePct = 10f, color = 0xFFFDE047.toInt(), activeColor = pink,
+                outline2Pct = 9f, outline2Color = white, animation = AN.LetterPop, maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f,
+                transIn = TR.Pop, transOut = TR.ZoomIn)),
+        SubPreset("Contorno duplo", "3D & contorno", "Duas bordas coloridas, bem legível em qualquer fundo.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 5.6f, strokePct = 10f, strokeColor = black, activeColor = cyan,
+                outline2Pct = 6f, outline2Color = 0xFF2563EB.toInt(), animation = AN.Karaoke, maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f,
+                transIn = TR.Stretch, transOut = TR.Fade)),
+        SubPreset("Cartoon", "3D & contorno", "Desenho animado: contorno grosso, 3D e quique.",
+            SubtitleStyle(fontId = "bangers", sizePct = 7f, strokePct = 14f, color = white, activeColor = yellow, depthPct = 8f,
+                animation = AN.Bounce, maxWordsPerLine = 2, maxLines = 2, positionY = 0.6f, transIn = TR.Swing, transOut = TR.Down)),
+        SubPreset("Ouro", "3D & contorno", "Degradê dourado com relevo.",
+            SubtitleStyle(fontId = "cinzel", sizePct = 5.6f, strokePct = 4f, strokeColor = 0xFF3F2A05.toInt(), shadow = false,
+                color = 0xFFFFF3B0.toInt(), gradientColor = 0xFFB7791F.toInt(), depthPct = 5f, depthColor = 0xFF5B3A0A.toInt(),
+                activeColor = white, animation = AN.BlurIn, maxWordsPerLine = 3, maxLines = 1, positionY = 0.62f, transIn = TR.ZoomOut, transOut = TR.Blur)),
+        SubPreset("Cromado", "3D & contorno", "Metal escovado, de branco a cinza.",
+            SubtitleStyle(fontId = "unbounded", sizePct = 5f, strokePct = 6f, strokeColor = 0xFF1F2937.toInt(), color = white,
+                gradientColor = 0xFF6B7280.toInt(), depthPct = 4f, depthColor = 0xFF111827.toInt(), activeColor = cyan, animation = AN.FlipUp,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.FlipX, transOut = TR.ZoomIn)),
+        SubPreset("Pop art", "3D & contorno", "Amarelo com sombra azul dura e contorno preto.",
+            SubtitleStyle(fontId = "bangers", sizePct = 6.8f, strokePct = 12f, color = yellow, activeColor = white, depthPct = 9f,
+                depthColor = 0xFF1D4ED8.toInt(), animation = AN.Slam, maxWordsPerLine = 2, maxLines = 2, positionY = 0.6f, transIn = TR.ZoomOut, transOut = TR.Fade)),
+
+        // ---- Degradê
+        SubPreset("Pôr do sol", "Degradê", "Laranja para rosa, entra subindo.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 5.8f, strokePct = 0f, shadow = true, color = 0xFFFDBA74.toInt(),
+                gradientColor = 0xFFEC4899.toInt(), activeColor = white, animation = AN.Rise, maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f,
+                transIn = TR.Up, transOut = TR.Fade)),
+        SubPreset("Oceano", "Degradê", "Ciano para azul profundo, vira em 3D.",
+            SubtitleStyle(fontId = "outfit", sizePct = 6f, strokePct = 0f, shadow = true, color = 0xFF67E8F9.toInt(),
+                gradientColor = 0xFF2563EB.toInt(), activeColor = white, animation = AN.FlipCard, maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f,
+                transIn = TR.FlipY, transOut = TR.FlipY)),
+        SubPreset("Aurora", "Degradê", "Verde para roxo com brilho.",
+            SubtitleStyle(fontId = "syne", sizePct = 5.8f, strokePct = 0f, shadow = false, glow = true, color = 0xFF86EFAC.toInt(),
+                gradientColor = 0xFFA855F7.toInt(), activeColor = white, animation = AN.Drift, maxWordsPerLine = 3, maxLines = 2, positionY = 0.62f,
+                transIn = TR.Blur, transOut = TR.Blur)),
+        SubPreset("Fogo", "Degradê", "Amarelo para vermelho, entra com impacto.",
+            SubtitleStyle(fontId = "anton", sizePct = 7f, strokePct = 8f, strokeColor = 0xFF450A0A.toInt(), color = 0xFFFDE047.toInt(),
+                gradientColor = 0xFFDC2626.toInt(), activeColor = white, animation = AN.Slam, maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f,
+                transIn = TR.ZoomOut, transOut = TR.Glitch)),
+        SubPreset("Algodão doce", "Degradê", "Rosa para ciano, arredondada e fofa.",
+            SubtitleStyle(fontId = "fredoka", sizePct = 6f, uppercase = false, strokePct = 10f, strokeColor = white, color = 0xFFF9A8D4.toInt(),
+                gradientColor = 0xFF67E8F9.toInt(), activeColor = 0xFFF472B6.toInt(), animation = AN.Jelly, maxWordsPerLine = 3, maxLines = 2,
+                positionY = 0.64f, transIn = TR.Elastic, transOut = TR.ZoomIn)),
+        SubPreset("Noite", "Degradê", "Branco para lilás, minúsculas elegantes.",
+            SubtitleStyle(fontId = "dm_serif_italic", sizePct = 6.2f, lowercase = true, uppercase = false, strokePct = 0f, shadow = true,
+                color = white, gradientColor = 0xFFC4B5FD.toInt(), activeColor = white, animation = AN.Tracking, maxWordsPerLine = 3, maxLines = 1,
+                positionY = 0.6f, transIn = TR.Fade, transOut = TR.Blur)),
+
+        // ---- Movimento contínuo
+        SubPreset("Flutuar", "Contínuo", "Palavras flutuam devagar, cada uma no seu ritmo.",
+            SubtitleStyle(fontId = "baloo", sizePct = 6f, uppercase = false, strokePct = 12f, activeColor = cyan, animation = AN.Drift,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Up, transOut = TR.Up)),
+        SubPreset("Batida", "Contínuo", "A legenda pulsa como batida. Música e treino.",
+            SubtitleStyle(fontId = "anton", sizePct = 6.6f, strokePct = 10f, activeColor = red, animation = AN.Pulse,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.Pop, transOut = TR.ZoomIn)),
+        SubPreset("Neon pulsante", "Contínuo", "Neon que pulsa e falha de leve.",
+            SubtitleStyle(fontId = "audiowide", sizePct = 5.4f, strokePct = 0f, shadow = false, color = cyan, activeColor = cyan,
+                animation = AN.NeonPulse, maxWordsPerLine = 3, maxLines = 2, positionY = 0.62f, transIn = TR.Glitch, transOut = TR.Fade)),
+        SubPreset("Caos", "Contínuo", "Tremor constante, energia de meme.",
+            SubtitleStyle(fontId = "rubik_paint", sizePct = 6.4f, strokePct = 12f, activeColor = lime, animation = AN.Jitter,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.ZoomOut, transOut = TR.Glitch)),
+    )
+
+
+    private val classicRaw = listOf(
         // ---- Em alta
         SubPreset("Minimal bold", "Em alta", "Branco, contorno fino, cada palavra surge suave. Sem cores piscando.",
             SubtitleStyle(fontId = "montserrat_bold", sizePct = 5.4f, strokePct = 9f, shadow = true, activeColor = white,
@@ -559,6 +945,25 @@ object SubtitlePresets {
         SubPreset("Cassino", "Temático", "Dourado brilhante com impacto.",
             SubtitleStyle(fontId = "ultra", sizePct = 5f, color = 0xFFFACC15.toInt(), activeColor = white, strokePct = 12f, strokeColor = 0xFF7C2D12.toInt(), animation = SubAnimation.Pop, maxWordsPerLine = 2, maxLines = 2, glow = true)),
     )
+
+    /** Os modelos antigos ganham, cada um, uma entrada e saída próprias. */
+    private val classic: List<SubPreset> = run {
+        val calm = listOf(TR.Fade, TR.Up, TR.Blur, TR.Rise)
+        val lively = listOf(TR.Pop, TR.Up, TR.ZoomOut, TR.Left, TR.Blur, TR.Bounce, TR.FlipX, TR.Right, TR.Elastic, TR.Wipe, TR.Down, TR.Stretch, TR.FlipY, TR.Swing, TR.Spin)
+        var c = 0
+        var l = 0
+        classicRaw.map { p ->
+            val calmCat = p.category in setOf("Minimal", "Discreto") || p.name.startsWith("Quiet")
+            val tin = when {
+                p.category == "Neon & Tech" && l % 3 == 0 -> TR.Glitch.also { l++ }
+                calmCat -> calm[c++ % calm.size]
+                else -> lively[l++ % lively.size]
+            }
+            p.copy(style = p.style.copy(transIn = tin, transOut = SubTransition.exitFor(tin)))
+        }
+    }
+
+    val all: List<SubPreset> = classic.filter { it.category == "Em alta" } + fresh + classic.filter { it.category != "Em alta" }
 
     val categories get() = all.map { it.category }.distinct()
 

@@ -243,4 +243,112 @@ class E2eTest {
         }
         return sqrt(acc / n.coerceAtLeast(1))
     }
+
+    /**
+     * Legendas: todos os efeitos de palavra, todas as transições e todos os modelos desenham
+     * sem erro, as transições mudam de fato o quadro e cada quadro sai rápido. Gera folhas de
+     * contato (PNG) para conferência visual.
+     */
+    @Test
+    fun f1_subtitleEffectsRender() {
+        val fonts = (ctx.applicationContext as SoundlessApp).container.fonts
+        val r = com.soundless.app.subtitles.SubtitleRenderer(fonts)
+        val outDir = File(ctx.filesDir, "e2e_frames").apply { deleteRecursively(); mkdirs() }
+        val W = 360
+        val H = 640
+        val bmp = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(bmp)
+        fun frame(doc: SubtitleDoc, t: Long): IntArray {
+            bmp.eraseColor(0xFF30343A.toInt())
+            r.draw(cv, W, H, doc, doc.cues(), t)
+            val px = IntArray(W * H); bmp.getPixels(px, 0, W, 0, 0, W, H); return px
+        }
+        fun diff(a: IntArray, b: IntArray): Double { var d = 0L; for (i in a.indices) if (a[i] != b[i]) d++; return d.toDouble() / a.size }
+        val base = SubtitleDoc(words("isso muda tudo agora", 0, 400)).let { it.copy(style = it.style.copy(maxWordsPerLine = 4, maxLines = 1, positionY = 0.5f)) }
+
+        // folha de contato: linhas = itens, colunas = instantes
+        fun sheet(name: String, rows: List<Pair<String, SubtitleDoc>>, times: LongArray) {
+            val cw = 180; val ch = 120
+            val sheet = android.graphics.Bitmap.createBitmap(cw * times.size + 150, ch * rows.size, android.graphics.Bitmap.Config.ARGB_8888)
+            val sc = android.graphics.Canvas(sheet)
+            sc.drawColor(0xFF15171A.toInt())
+            val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = -1; textSize = 15f }
+            rows.forEachIndexed { ri, (n, d) ->
+                sc.drawText(n, 6f, ri * ch + ch / 2f, label)
+                times.forEachIndexed { ti, t ->
+                    frame(d, t)
+                    val src = android.graphics.Rect(0, H / 2 - 120, W, H / 2 + 120)
+                    sc.drawBitmap(bmp, src, android.graphics.Rect(150 + ti * cw, ri * ch, 150 + ti * cw + cw - 2, ri * ch + ch - 2), null)
+                }
+            }
+            File(outDir, "$name.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+            sheet.recycle()
+        }
+
+        // 1) cada transição de bloco: o início é diferente do quadro final, e a saída anima
+        val noMove = base.copy(style = base.style.copy(animation = com.soundless.app.core.SubAnimation.None))
+        val dead = mutableListOf<String>()
+        for (tr in com.soundless.app.core.SubTransition.entries) {
+            val d = noMove.copy(style = noMove.style.copy(transIn = tr, transOut = tr))
+            val early = frame(d, 40)
+            val settled = frame(d, 1200)
+            val exit = frame(d, d.cues().last().endMs + 120)
+            val dIn = diff(early, settled)
+            val dOut = diff(exit, settled)
+            log("transição ${tr.name}: entrada ${"%.3f".format(dIn)} saída ${"%.3f".format(dOut)}")
+            if (tr != com.soundless.app.core.SubTransition.None && (dIn < 0.002 || dOut < 0.002)) dead += tr.name
+        }
+        sheet("transicoes", com.soundless.app.core.SubTransition.entries.map { tr ->
+            tr.label to noMove.copy(style = noMove.style.copy(transIn = tr, transOut = tr))
+        }, longArrayOf(30, 90, 170, 260, 600, 1600, 1680, 1760))
+
+        // 2) cada efeito de palavra muda algo ao longo do tempo
+        val words = mutableListOf<String>()
+        for (a in com.soundless.app.core.SubAnimation.entries) {
+            val d = base.copy(style = base.style.copy(animation = a, transIn = com.soundless.app.core.SubTransition.None))
+            val f1 = frame(d, 430); val f2 = frame(d, 700); val f3 = frame(d, 900)
+            val dd = maxOf(diff(f1, f2), diff(f2, f3))
+            log("efeito ${a.name}: ${"%.3f".format(dd)}")
+            if (a != com.soundless.app.core.SubAnimation.None && dd < 0.001) words += a.name
+        }
+        sheet("efeitos", com.soundless.app.core.SubAnimation.entries.map { a ->
+            a.label to base.copy(style = base.style.copy(animation = a, transIn = com.soundless.app.core.SubTransition.None))
+        }, longArrayOf(30, 420, 470, 540, 640, 860, 1300))
+
+        // 3) todos os modelos desenham, com custo de quadro medido
+        var worst = 0L
+        var worstName = ""
+        for (p in com.soundless.app.core.SubtitlePresets.all) {
+            val d = base.copy(style = p.style.copy(positionY = 0.5f))
+            for (t in longArrayOf(20, 120, 420, 900, 1500, 1650)) {
+                val t0 = System.nanoTime(); frame(d, t); val ns = System.nanoTime() - t0
+                if (ns > worst) { worst = ns; worstName = p.name }
+            }
+        }
+        log("modelos: ${com.soundless.app.core.SubtitlePresets.all.size}, quadro mais lento ${worst / 1_000_000} ms ($worstName)")
+        com.soundless.app.core.SubtitlePresets.all.chunked(40).forEachIndexed { k, part ->
+            sheet("modelos_$k", part.map { p -> p.name to base.copy(style = p.style.copy(positionY = 0.5f)) }, longArrayOf(60, 200, 520, 1300))
+        }
+
+        // 4) efeitos por legenda e modo variado: legendas vizinhas nunca repetem a entrada
+        val many = SubtitleDoc(words((1..24).joinToString(" ") { "palavra$it" }, 0, 300)).let { it.copy(style = it.style.copy(maxWordsPerLine = 2, maxLines = 1, varyIn = true, varyWords = true)) }
+        val cs = many.cues()
+        for (i in 1 until cs.size) {
+            assertTrue(many.cueTransIn(cs[i], i) != many.cueTransIn(cs[i - 1], i - 1))
+            assertTrue(many.cueWordAnim(cs[i], i) != many.cueWordAnim(cs[i - 1], i - 1))
+        }
+        // persistência dos efeitos por legenda
+        val custom = many.copy(words = many.words.mapIndexed { i, w -> if (i == 0) w.copy(cueIn = com.soundless.app.core.SubTransition.Swing, cueAnim = com.soundless.app.core.SubAnimation.Cascade) else w },
+            style = many.style.copy(gradientColor = 0xFFFF0000.toInt(), depthPct = 8f, outline2Pct = 5f))
+        val back = com.soundless.app.subtitles.SubtitleStore.fromJson(com.soundless.app.subtitles.SubtitleStore.toJson(custom))
+        assertEquals(com.soundless.app.core.SubTransition.Swing, back.words[0].cueIn)
+        assertEquals(com.soundless.app.core.SubAnimation.Cascade, back.words[0].cueAnim)
+        assertEquals(custom.style, back.style)
+
+        bmp.recycle()
+        assertTrue("transições sem efeito visível: $dead", dead.isEmpty())
+        assertTrue("efeitos de palavra parados: $words", words.isEmpty())
+        assertTrue("quadro lento demais: ${worst / 1_000_000} ms", worst < 120_000_000L)
+    }
+
 }

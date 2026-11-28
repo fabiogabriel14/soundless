@@ -2,6 +2,8 @@ package com.soundless.app.subtitles
 
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
@@ -9,6 +11,7 @@ import com.soundless.app.core.Cue
 import com.soundless.app.core.Keywords
 import com.soundless.app.core.SubAnimation
 import com.soundless.app.core.SubBox
+import com.soundless.app.core.SubTransition
 import com.soundless.app.core.SubWord
 import com.soundless.app.core.SubtitleDoc
 import kotlin.math.PI
@@ -52,14 +55,52 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val pos: Int,
         val emphasized: Boolean,
         val since: Float,
-        val alpha: Float,
-        val dx: Float,
-        val dy: Float,
-        val scale: Float,
-        val rotation: Float,
-        val chars: Int?,
-        val glitch: Float,
-    )
+    ) {
+        var alpha = 1f
+        var dx = 0f
+        var dy = 0f
+        var scale = 1f
+        var sx = 1f
+        var sy = 1f
+        var rotation = 0f
+        var pivotTop = false
+        var rotX = 0f
+        var rotY = 0f
+        var chars: Int? = null
+        var glitch = 0f
+        var blur = 0f
+        var wipe = 1f
+        var mask = false
+        /** Preenchimento com a cor de destaque (0..1), -1 = sem. */
+        var fill = -1f
+        var glow = 0f
+        /** Letras já resolvidas no "embaralhar" (-1 = palavra normal). */
+        var scramble = -1
+        /** 0 palavra inteira, 1 cascata, 2 letras pop, 3 espaçar. */
+        var charMode = 0
+    }
+
+    /** Transformação do bloco inteiro durante a transição de entrada/saída. */
+    private class BlockFx {
+        var alpha = 1f
+        var dx = 0f
+        var dy = 0f
+        var sx = 1f
+        var sy = 1f
+        var rot = 0f
+        var pivotTop = false
+        var rotX = 0f
+        var rotY = 0f
+        var wipe = 1f
+        /** Máscara: quanto falta subir (0..1), -1 = sem máscara. */
+        var rise = -1f
+        var blur = 0f
+        var glitch = 0f
+    }
+
+    private val noFx = BlockFx()
+    private val camera = android.graphics.Camera()
+    private val camMatrix = Matrix()
 
     private var keyDoc: SubtitleDoc? = null
     private var keySet: Set<Int> = emptySet()
@@ -86,10 +127,36 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         outputMs: Long? = null,
     ): List<WordBox> {
         doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
-        val cue = doc.cueAt(timeMs, cues)
+        var ci = cues.indexOfFirst { timeMs >= it.startMs && timeMs < it.endMs }
+        var fx = noFx
+        if (ci >= 0) {
+            val c = cues[ci]
+            val tr = doc.cueTransIn(c, ci)
+            if (tr != SubTransition.None) {
+                val dur = min(transDur(doc, tr, true), max(90f, (c.endMs - c.startMs) * 0.7f))
+                val p = (timeMs - c.startMs) / dur
+                if (p < 1f) fx = blockFx(tr, p, true, width, height, timeMs)
+            }
+        } else {
+            // saída: o bloco que acabou de terminar sai animado enquanto o próximo não começa
+            val pi = cues.indexOfLast { it.endMs <= timeMs }
+            if (pi >= 0) {
+                val c = cues[pi]
+                val tr = doc.cueTransOut(c, pi)
+                if (tr != SubTransition.None) {
+                    val next = cues.getOrNull(pi + 1)?.startMs ?: Long.MAX_VALUE
+                    val tail = min(transDur(doc, tr, false).toLong(), next - c.endMs)
+                    if (tail >= 80 && timeMs < c.endMs + tail) {
+                        ci = pi
+                        fx = blockFx(tr, 1f - (timeMs - c.endMs) / tail.toFloat(), false, width, height, timeMs)
+                    }
+                }
+            }
+        }
+        val cue = cues.getOrNull(ci)
         var bottom: Float? = null
         var blockTop: Float? = null
-        val boxes = if (cue != null) drawBlock(canvas, width, height, doc, cues, cue, timeMs, selected) { t, b -> blockTop = t; bottom = b } else emptyList()
+        val boxes = if (cue != null) drawBlock(canvas, width, height, doc, cues, cue, ci, fx, timeMs, selected) { t, b -> blockTop = t; bottom = b } else emptyList()
         cue?.let { doc.translationIndexFor(it) }?.let { i -> drawTranslation(canvas, width, height, doc, doc.translation[i].text, blockTop, bottom) }
         return boxes
     }
@@ -101,6 +168,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         doc: SubtitleDoc,
         cues: List<Cue>,
         cue: Cue,
+        ci: Int,
+        fx: BlockFx,
         timeMs: Long,
         selected: Int?,
         onBounds: (Float, Float) -> Unit,
@@ -112,7 +181,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         // o destaque entra um pouco antes do som: na tela, parece exatamente no tempo
         val t = timeMs + SubtitleDoc.WORD_LEAD_MS
 
-        val items = cue.wordIdx.mapIndexed { pos, i -> measure(doc, i, pos, t, timeMs, base, i in keys) }
+        val cueAnim = doc.cueWordAnim(cue, ci)
+        val items = cue.wordIdx.mapIndexed { pos, i -> measure(doc, i, pos, t, timeMs, base, i in keys, cueAnim) }
 
         // linhas: quebra manual, limite de palavras e de largura
         configure(fill, st.fontId, base, false, false, st.letterSpacing)
@@ -172,6 +242,22 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             if (rot != 0f) postRotate(rot, cx, cy)
         }
 
+        // transição do bloco (entrada/saída)
+        if (fx !== noFx) {
+            if (fx.rise >= 0f) {
+                canvas.clipRect(cx - width.toFloat(), cy - height.toFloat(), cx + width.toFloat(), cy + totalH / 2f + base * 0.35f)
+                canvas.translate(0f, fx.rise * (totalH + base * 0.6f))
+            }
+            if (fx.wipe < 1f) {
+                val pad = base * 0.8f
+                canvas.clipRect(blockLeft - pad, top - totalH, blockLeft - pad + (blockW + 2 * pad) * fx.wipe, top + totalH * 2f)
+            }
+            canvas.translate(fx.dx, fx.dy)
+            if (fx.rot != 0f) canvas.rotate(fx.rot, cx, if (fx.pivotTop) cy - totalH / 2f else cy)
+            if (fx.sx != 1f || fx.sy != 1f) canvas.scale(fx.sx, fx.sy, cx, cy)
+            if (fx.rotX != 0f || fx.rotY != 0f) apply3d(canvas, fx.rotX, fx.rotY, cx, cy, max(blockW, totalH))
+        }
+
         val boxes = mutableListOf<WordBox>()
         val strokeW = base * st.strokePct / 100f
         lines.forEachIndexed { li, line ->
@@ -186,7 +272,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             }
             if (st.box == SubBox.Line || st.box == SubBox.Pill) {
                 val pad = base * if (st.box == SubBox.Pill) 0.42f else 0.28f
-                boxPaint.color = st.boxColor
+                boxPaint.color = withAlpha(st.boxColor, fx.alpha)
                 val r = RectF(x - pad, lineTop - pad * 0.45f, x + lw + pad, lineTop + lineHeights[li] - emojiExtra[li] + pad * 0.45f)
                 val radius = if (st.box == SubBox.Pill) r.height() / 2f else base * 0.2f
                 canvas.drawRoundRect(r, radius, radius, boxPaint)
@@ -195,8 +281,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 val rect = RectF(x, baseline - it.ascent, x + it.width, baseline + it.descent)
                 val screen = RectF(rect).also { r -> toScreen.mapRect(r) }
                 boxes += WordBox(it.index, screen)
-                if (it.visible) drawWord(canvas, it, x, baseline, rect, doc, strokeW, base, timeMs)
-                it.word.emoji?.let { e -> if (it.visible || it.spoken) drawEmoji(canvas, e, rect, it) }
+                if (it.visible) drawWord(canvas, it, x, baseline, rect, doc, strokeW, base, timeMs, fx)
+                it.word.emoji?.let { e -> if (it.visible || it.spoken) drawEmoji(canvas, e, rect, it, fx.alpha) }
                 if (selected == it.index) {
                     selPaint.color = 0xFFF2B84B.toInt()
                     selPaint.strokeWidth = max(2f, base * 0.05f)
@@ -216,13 +302,13 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
     /** Emoji acima da palavra: entra com um "pop" quando a palavra é dita. */
-    private fun drawEmoji(canvas: Canvas, emoji: String, rect: RectF, it: Item) {
+    private fun drawEmoji(canvas: Canvas, emoji: String, rect: RectF, it: Item, blockAlpha: Float) {
         if (!it.spoken) return
         val k = (it.since / 260f).coerceIn(0f, 1f)
         val s = backOut(k).coerceAtLeast(0f)
         if (s <= 0.01f) return
         emojiPaint.textSize = it.size * 0.95f
-        emojiPaint.alpha = (255 * min(1f, k * 3f)).toInt()
+        emojiPaint.alpha = (255 * min(1f, k * 3f) * blockAlpha.coerceIn(0f, 1f)).toInt()
         val save = canvas.save()
         val cx = rect.centerX()
         val by = rect.top - it.size * 0.08f
@@ -375,11 +461,11 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         }
     }
 
-    private fun measure(doc: SubtitleDoc, i: Int, pos: Int, t: Long, timeMs: Long, base: Float, emphasized: Boolean): Item {
+    private fun measure(doc: SubtitleDoc, i: Int, pos: Int, t: Long, timeMs: Long, base: Float, emphasized: Boolean, cueAnim: SubAnimation): Item {
         val st = doc.style
         val w = doc.words[i]
         val ws = w.style
-        val anim = ws.anim ?: st.animation
+        val anim = ws.anim ?: cueAnim
         val text = st.display(w.text.trim())
         val next = doc.words.getOrNull(i + 1)
         // a palavra fica ativa até a próxima começar (sem "buracos" entre palavras)
@@ -388,127 +474,286 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val spoken = t >= w.startMs
         val visible = !anim.revealsWords || spoken
         val size = base * (ws.scale ?: if (emphasized) st.emphasisScale else 1f)
-
         val since = (t - w.startMs).toFloat()
+
+        configure(fill, ws.fontId ?: st.fontId, size, ws.bold == true, ws.italic == true, st.letterSpacing)
+        val fm = fill.fontMetrics
+        val it = Item(i, w, anim, text, size, fill.measureText(text), -fm.ascent, fm.descent, active, spoken, visible, pos, emphasized, since)
+
         val e = (since / ENTER_MS).coerceIn(0f, 1f)
-        val easeOut = 1f - (1f - e) * (1f - e) * (1f - e)
-        var alpha = 1f
-        var dx = 0f
-        var dy = 0f
-        var scale = 1f
-        var rotation = 0f
-        var chars: Int? = null
-        var glitch = 0f
+        val easeOut = cubicOut(e)
+        fun k(ms: Float) = (since / ms).coerceIn(0f, 1f)
+        val twoPi = (2.0 * PI).toFloat()
         when (anim) {
             SubAnimation.Pop -> if (active) {
-                val k = (since / 120f).coerceIn(0f, 1f)
-                scale = 1f + 0.14f * (1f - (1f - k) * (1f - k)) * (1f - ((since - 120) / 200f).coerceIn(0f, 1f) * 0.5f)
+                val a = (since / 120f).coerceIn(0f, 1f)
+                it.scale = 1f + 0.14f * (1f - (1f - a) * (1f - a)) * (1f - ((since - 120) / 200f).coerceIn(0f, 1f) * 0.5f)
             }
-            SubAnimation.Flash -> if (active) scale = 1f + 0.08f * (1f - (since / 160f).coerceIn(0f, 1f))
-            SubAnimation.Wave -> dy = sin(timeMs / 1000f * 2f * PI.toFloat() * 1.1f + pos * 0.9f) * size * 0.07f
-            SubAnimation.Fade -> alpha = easeOut
-            SubAnimation.Rise -> { alpha = easeOut; dy = (1f - easeOut) * size * 0.45f }
-            SubAnimation.Drop -> { alpha = easeOut; dy = -(1f - easeOut) * size * 0.9f }
-            SubAnimation.Slide -> { alpha = easeOut; dx = -(1f - easeOut) * size * 1.1f }
-            SubAnimation.Zoom -> { alpha = easeOut; scale = 0.55f + 0.45f * backOut(e) }
+            SubAnimation.Flash -> if (active) it.scale = 1f + 0.08f * (1f - (since / 160f).coerceIn(0f, 1f))
+            SubAnimation.Fill -> if (spoken) it.fill = if (active) ((t - w.startMs).toFloat() / (activeEnd - w.startMs).coerceAtLeast(1)).coerceIn(0f, 1f) else 1f
+            SubAnimation.Glow -> if (active) it.glow = 0.4f + 0.6f * k(140f)
+            SubAnimation.Lift -> if (active) { val b = backOut(k(220f)); it.dy = -size * 0.14f * b; it.scale = 1f + 0.12f * b }
+            SubAnimation.Jelly -> if (active) {
+                val a = k(480f)
+                val s = sin(a * PI.toFloat() * 3f) * (1f - a)
+                it.sx = 1f + 0.22f * s; it.sy = 1f - 0.18f * s
+            }
+            SubAnimation.Shake -> if (active) {
+                val d = 1f - k(500f) * 0.6f
+                it.dx = sin(since * 0.11f) * size * 0.05f * d
+                it.rotation = sin(since * 0.07f) * 4f * d
+            }
+            SubAnimation.Focus -> it.alpha = if (active) 1f else 0.38f
+            SubAnimation.Wave -> it.dy = sin(timeMs / 1000f * twoPi * 1.1f + pos * 0.9f) * size * 0.07f
+            SubAnimation.Drift -> {
+                val ph = timeMs / 1000f * twoPi * 0.45f + pos * 1.7f
+                it.dy = sin(ph) * size * 0.06f
+                it.rotation = sin(ph * 0.8f + 1f) * 2.5f
+            }
+            SubAnimation.Pulse -> { val b = 1f + 0.06f * (0.5f + 0.5f * sin(timeMs / 1000f * twoPi * 1.5f)); it.scale = b }
+            SubAnimation.NeonPulse -> {
+                it.glow = 0.55f + 0.45f * sin(timeMs / 1000f * twoPi * 1.2f + pos)
+                if (((timeMs / 90) + pos * 13) % 23 == 0L) it.alpha = 0.35f
+            }
+            SubAnimation.Jitter -> {
+                val b = (timeMs / 70) + pos * 31L
+                it.dx = (hash(b) - 0.5f) * size * 0.05f
+                it.dy = (hash(b + 7) - 0.5f) * size * 0.05f
+                it.rotation = (hash(b + 3) - 0.5f) * 4f
+            }
+            SubAnimation.Fade -> it.alpha = easeOut
+            SubAnimation.Rise -> { it.alpha = easeOut; it.dy = (1f - easeOut) * size * 0.45f }
+            SubAnimation.Drop -> { it.alpha = easeOut; it.dy = -(1f - easeOut) * size * 0.9f }
+            SubAnimation.Slide -> { it.alpha = easeOut; it.dx = -(1f - easeOut) * size * 1.1f }
+            SubAnimation.SlideRight -> { it.alpha = easeOut; it.dx = (1f - easeOut) * size * 1.1f }
+            SubAnimation.SlideUp -> { val a = k(320f); it.alpha = min(1f, a * 3f); it.dy = (1f - backOut(a)) * size * 0.9f }
+            SubAnimation.Zoom -> { it.alpha = easeOut; it.scale = 0.55f + 0.45f * backOut(e) }
             SubAnimation.Slam -> {
-                val k = (since / 160f).coerceIn(0f, 1f)
-                alpha = min(1f, k * 3f)
-                scale = 1f + 1.3f * (1f - k) * (1f - k)
+                val a = (since / 160f).coerceIn(0f, 1f)
+                it.alpha = min(1f, a * 3f)
+                it.scale = 1f + 1.3f * (1f - a) * (1f - a)
             }
             SubAnimation.Bounce -> {
-                val k = (since / 420f).coerceIn(0f, 1f)
-                alpha = min(1f, k * 4f)
-                dy = -(1f - bounceOut(k)) * size * 0.9f
+                val a = (since / 420f).coerceIn(0f, 1f)
+                it.alpha = min(1f, a * 4f)
+                it.dy = -(1f - bounceOut(a)) * size * 0.9f
             }
-            SubAnimation.Spin -> { alpha = easeOut; rotation = -(1f - easeOut) * 120f; scale = 0.6f + 0.4f * easeOut }
+            SubAnimation.Spin -> { it.alpha = easeOut; it.rotation = -(1f - easeOut) * 120f; it.scale = 0.6f + 0.4f * easeOut }
+            SubAnimation.Roll -> { val a = cubicOut(k(340f)); it.alpha = a; it.dx = -(1f - a) * size * 1.4f; it.rotation = -(1f - a) * 200f }
+            SubAnimation.BlurIn -> { val a = cubicOut(k(320f)); it.alpha = a; it.blur = 1f - a; it.scale = 1.12f - 0.12f * a }
+            SubAnimation.FlipUp -> { val a = k(320f); it.alpha = min(1f, a * 2.5f); it.rotX = (1f - backOut(a)) * 85f }
+            SubAnimation.FlipCard -> { val a = k(360f); it.alpha = min(1f, a * 3f); it.rotY = (1f - cubicOut(a)) * 90f }
+            SubAnimation.MaskUp -> { it.mask = true; it.dy = (1f - cubicOut(k(280f))) * (it.ascent + it.descent) * 1.05f }
+            SubAnimation.Wipe -> it.wipe = cubicOut(k(280f))
+            SubAnimation.Elastic -> { val a = k(620f); val el = elasticOut(a); it.alpha = min(1f, a * 5f); it.sx = el; it.sy = 0.6f + 0.4f * el }
+            SubAnimation.Stretch -> {
+                val a = k(300f); val b = backOut(a)
+                it.alpha = min(1f, a * 3f); it.sy = 1f + 1.4f * (1f - b); it.sx = 1f - 0.35f * (1f - b)
+            }
+            SubAnimation.Swing -> {
+                val a = k(700f)
+                it.pivotTop = true
+                it.alpha = min(1f, a * 6f)
+                it.rotation = 55f * Math.exp(-5.0 * a).toFloat() * kotlin.math.cos(a * 14f) * (1f - a)
+            }
+            SubAnimation.Flicker -> {
+                val seq = FLICKER
+                val idx = (since / 45f).toInt()
+                if (idx < seq.size) { it.alpha = seq[idx]; it.glow = 0.8f * seq[idx] }
+            }
             SubAnimation.Glitch -> {
-                alpha = min(1f, e * 2.5f)
-                glitch = (1f - (since / 260f).coerceIn(0f, 1f))
-                if (glitch > 0f) dx = ((since.toInt() / 30) % 3 - 1) * size * 0.05f * glitch
+                it.alpha = min(1f, e * 2.5f)
+                it.glitch = (1f - (since / 260f).coerceIn(0f, 1f))
+                if (it.glitch > 0f) it.dx = ((since.toInt() / 30) % 3 - 1) * size * 0.05f * it.glitch
             }
+            SubAnimation.Scramble -> {
+                val dur = (w.endMs - w.startMs).coerceIn(200, 520).toFloat()
+                val n = (text.length * (since / dur)).toInt()
+                it.scramble = if (n >= text.length) -1 else n.coerceAtLeast(0)
+                it.alpha = min(1f, since / 60f)
+            }
+            SubAnimation.Cascade -> it.charMode = 1
+            SubAnimation.LetterPop -> it.charMode = 2
+            SubAnimation.Tracking -> { it.charMode = 3; it.alpha = cubicOut(k(300f)) }
             SubAnimation.Typewriter -> {
                 val dur = (w.endMs - w.startMs).coerceIn(120, 450).toFloat()
-                chars = ceil(text.length * (since / dur).coerceIn(0f, 1f)).toInt().coerceIn(0, text.length)
+                it.chars = ceil(text.length * (since / dur).coerceIn(0f, 1f)).toInt().coerceIn(0, text.length)
             }
             else -> Unit
         }
-        configure(fill, ws.fontId ?: st.fontId, size, ws.bold == true, ws.italic == true, st.letterSpacing)
-        val fm = fill.fontMetrics
-        return Item(
-            i, w, anim, text, size, fill.measureText(text), -fm.ascent, fm.descent, active, spoken, visible, pos, emphasized,
-            since, alpha, dx, dy, scale, rotation, chars, glitch,
-        )
+        return it
     }
 
-    private fun drawWord(canvas: Canvas, it: Item, x: Float, baseline: Float, rect: RectF, doc: SubtitleDoc, strokeW: Float, base: Float, timeMs: Long) {
+    private fun drawWord(canvas: Canvas, it: Item, x: Float, baseline: Float, rect: RectF, doc: SubtitleDoc, strokeW: Float, base: Float, timeMs: Long, fx: BlockFx) {
         val st = doc.style
         val ws = it.word.style
+        val boxPop = it.anim == SubAnimation.BoxPop && it.active
+        val onBand = it.anim == SubAnimation.Highlighter && it.spoken
         val color = when {
             ws.color != null -> ws.color
-            // sobre a faixa do marca-texto, texto escuro ou claro conforme a cor da faixa
-            it.anim == SubAnimation.Highlighter && it.spoken -> if (luminance(st.activeColor) > 0.55f) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
+            // sobre faixa/caixa da cor de destaque, texto escuro ou claro conforme a cor
+            onBand || boxPop -> if (luminance(st.activeColor) > 0.55f) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
             it.emphasized -> st.emphasisColor
             st.alternateColors -> if (it.pos % 2 == 1) st.activeColor else st.color
             it.anim.highlightsActive && it.active -> st.activeColor
             else -> st.color
         }
-        val a = it.alpha.coerceIn(0f, 1f)
+        val a = (it.alpha * fx.alpha).coerceIn(0f, 1f)
         if (a <= 0.01f) return
         val save = canvas.save()
+        // recortes antes do movimento: a palavra "entra" por trás deles
+        val padX = it.size * 0.6f + strokeW
+        if (it.mask) canvas.clipRect(rect.left - padX, rect.top - it.size * 3f, rect.right + padX, rect.bottom + strokeW * 0.6f + it.size * st.depthPct / 100f)
+        if (it.wipe < 1f) canvas.clipRect(rect.left - padX, rect.top - it.size * 2f, rect.left - padX + (rect.width() + 2 * padX) * it.wipe, rect.bottom + it.size * 2f)
         canvas.translate(it.dx, it.dy)
-        if (it.rotation != 0f) canvas.rotate(it.rotation, rect.centerX(), rect.centerY())
-        if (it.scale != 1f) canvas.scale(it.scale, it.scale, rect.centerX(), rect.centerY())
+        if (it.rotation != 0f) canvas.rotate(it.rotation, rect.centerX(), if (it.pivotTop) rect.top else rect.centerY())
+        val sx = it.scale * it.sx
+        val sy = it.scale * it.sy
+        if (sx != 1f || sy != 1f) canvas.scale(sx, sy, rect.centerX(), rect.centerY())
+        if (it.rotX != 0f || it.rotY != 0f) apply3d(canvas, it.rotX, it.rotY, rect.centerX(), rect.centerY(), rect.width())
         val n = it.chars ?: it.text.length
         val fontId = ws.fontId ?: st.fontId
 
         // marca-texto: faixa que cresce da esquerda para a direita atrás das palavras ditas
-        if (it.anim == SubAnimation.Highlighter && it.spoken) {
+        if (onBand) {
             val k = (it.since / 220f).coerceIn(0f, 1f)
             val k2 = 1f - (1f - k) * (1f - k)
             boxPaint.color = withAlpha(st.activeColor, a * 0.9f)
-            val padX = base * 0.12f
+            val px = base * 0.12f
             val h = rect.height() * 0.62f
-            val r = RectF(rect.left - padX, rect.bottom - h, rect.left - padX + (rect.width() + 2 * padX) * k2, rect.bottom - rect.height() * 0.06f)
+            val r = RectF(rect.left - px, rect.bottom - h, rect.left - px + (rect.width() + 2 * px) * k2, rect.bottom - rect.height() * 0.06f)
             canvas.drawRoundRect(r, base * 0.08f, base * 0.08f, boxPaint)
         }
 
-        // caixa atrás da palavra: destaque próprio, ou a palavra ativa no modo "caixa na palavra"
-        val boxColor = ws.highlight ?: if (st.box == SubBox.Word && it.active) st.boxColor else null
+        // caixa atrás da palavra: destaque próprio, a palavra ativa no modo "caixa na palavra" ou a caixa que pula
+        val boxColor = ws.highlight ?: if ((st.box == SubBox.Word && it.active)) st.boxColor else if (boxPop) st.activeColor else null
         if (boxColor != null) {
             boxPaint.color = withAlpha(boxColor, a)
             val px = base * 0.16f
-            canvas.drawRoundRect(RectF(rect.left - px, rect.top - px * 0.3f, rect.right + px, rect.bottom + px * 0.3f), base * 0.16f, base * 0.16f, boxPaint)
-        }
-
-        // glitch: cópias deslocadas em ciano e magenta
-        if (it.glitch > 0.02f) {
-            configure(fill, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
-            fill.clearShadowLayer()
-            val off = it.size * 0.06f * it.glitch
-            fill.color = withAlpha(0xFF00E5FF.toInt(), a * 0.8f)
-            canvas.drawText(it.text, 0, n, x - off, baseline, fill)
-            fill.color = withAlpha(0xFFFF2BD6.toInt(), a * 0.8f)
-            canvas.drawText(it.text, 0, n, x + off, baseline, fill)
+            val r = RectF(rect.left - px, rect.top - px * 0.3f, rect.right + px, rect.bottom + px * 0.3f)
+            val bs = if (boxPop) backOut((it.since / 220f).coerceIn(0f, 1f)).coerceAtLeast(0f) else 1f
+            val save2 = canvas.save()
+            if (bs != 1f) canvas.scale(bs, bs, r.centerX(), r.centerY())
+            if (boxPop) canvas.rotate(-3f, r.centerX(), r.centerY())
+            canvas.drawRoundRect(r, base * 0.16f, base * 0.16f, boxPaint)
+            canvas.restoreToCount(save2)
         }
 
         configure(fill, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
-        val onBand = it.anim == SubAnimation.Highlighter && it.spoken
-        if (strokeW > 0f && boxColor == null && !onBand) {
-            configure(stroke, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
-            stroke.strokeWidth = strokeW * (it.size / base)
-            stroke.color = withAlpha(st.strokeColor, a)
-            if (st.shadow && !st.glow) stroke.setShadowLayer(base * 0.12f, 0f, base * 0.06f, withAlpha(0x99000000.toInt(), a)) else stroke.clearShadowLayer()
-            canvas.drawText(it.text, 0, n, x, baseline, stroke)
+        configure(stroke, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
+        val ratio = it.size / base
+        val sw = strokeW * ratio
+        val depth = it.size * st.depthPct / 100f
+        val o2 = it.size * st.outline2Pct / 100f
+        val blur = max(it.blur, fx.blur)
+        val glitch = max(it.glitch, fx.glitch)
+        val drawStroke = sw > 0f && boxColor == null && !onBand
+        val glowAmt = if (st.glow) max(1f, it.glow) else it.glow
+        val glowColor = if (it.anim == SubAnimation.Glow || it.anim == SubAnimation.NeonPulse) (if (it.anim == SubAnimation.Glow) st.activeColor else color) else color
+        val gradient = st.gradientColor?.takeIf { color == st.color && ws.color == null }
+
+        /** Todas as camadas do texto (3D, contorno duplo, glitch, contorno, preenchimento). */
+        fun layers(str: String, start: Int, end: Int, tx: Float, ty: Float, am: Float) {
+            val aa = (a * am).coerceIn(0f, 1f)
+            if (aa <= 0.01f || end <= start) return
+            val soft = 1f - 0.85f * blur
+            if (depth > 0.5f) {
+                val steps = ceil(depth / max(1f, it.size * 0.014f)).toInt().coerceIn(1, 28)
+                fill.shader = null; fill.clearShadowLayer(); stroke.clearShadowLayer()
+                fill.color = withAlpha(st.depthColor, aa * soft)
+                stroke.color = fill.color
+                stroke.strokeWidth = sw + 2 * o2
+                for (k in steps downTo 1) {
+                    val off = depth * k / steps
+                    if (sw + o2 > 0f) canvas.drawText(str, start, end, tx + off, ty + off, stroke)
+                    canvas.drawText(str, start, end, tx + off, ty + off, fill)
+                }
+            }
+            if (o2 > 0.3f && boxColor == null) {
+                stroke.clearShadowLayer()
+                stroke.strokeWidth = sw + 2 * o2
+                stroke.color = withAlpha(st.outline2Color, aa * soft)
+                canvas.drawText(str, start, end, tx, ty, stroke)
+            }
+            if (glitch > 0.02f) {
+                fill.shader = null; fill.clearShadowLayer()
+                val off = it.size * 0.06f * glitch
+                fill.color = withAlpha(0xFF00E5FF.toInt(), aa * 0.8f)
+                canvas.drawText(str, start, end, tx - off, ty, fill)
+                fill.color = withAlpha(0xFFFF2BD6.toInt(), aa * 0.8f)
+                canvas.drawText(str, start, end, tx + off, ty, fill)
+            }
+            if (drawStroke) {
+                stroke.strokeWidth = sw
+                stroke.color = withAlpha(st.strokeColor, aa * soft)
+                if (st.shadow && glowAmt <= 0f && depth <= 0.5f) stroke.setShadowLayer(base * 0.12f, 0f, base * 0.06f, withAlpha(0x99000000.toInt(), aa)) else stroke.clearShadowLayer()
+                canvas.drawText(str, start, end, tx, ty, stroke)
+                stroke.clearShadowLayer()
+            }
+            when {
+                blur > 0.02f -> fill.setShadowLayer(max(0.5f, it.size * 0.45f * blur), 0f, 0f, withAlpha(color, aa))
+                glowAmt > 0f -> fill.setShadowLayer(it.size * 0.32f * glowAmt.coerceAtMost(1.4f), 0f, 0f, withAlpha(glowColor, aa * 0.95f))
+                st.shadow && boxColor == null && sw <= 0f && !onBand && depth <= 0.5f -> fill.setShadowLayer(base * 0.14f, 0f, base * 0.05f, withAlpha(0xB3000000.toInt(), aa))
+                else -> fill.clearShadowLayer()
+            }
+            fill.color = withAlpha(color, aa * soft)
+            fill.shader = gradient?.let { g -> LinearGradient(0f, ty - it.ascent, 0f, ty + it.descent, color or 0xFF000000.toInt(), g, Shader.TileMode.CLAMP) }
+            if (fill.shader != null) fill.alpha = (255 * aa * soft).toInt().coerceIn(0, 255)
+            canvas.drawText(str, start, end, tx, ty, fill)
+            fill.shader = null
+            fill.clearShadowLayer()
         }
+
         when {
-            st.glow -> fill.setShadowLayer(it.size * 0.32f, 0f, 0f, withAlpha(color, a * 0.95f))
-            st.shadow && boxColor == null && strokeW <= 0f && !onBand -> fill.setShadowLayer(base * 0.14f, 0f, base * 0.05f, withAlpha(0xB3000000.toInt(), a))
-            else -> fill.clearShadowLayer()
+            it.charMode != 0 && n > 0 -> {
+                // letra a letra
+                val len = n
+                var j = 0
+                var idx = 0
+                val count = it.text.codePointCount(0, len)
+                while (j < len) {
+                    val cc = Character.charCount(it.text.codePointAt(j))
+                    val cx0 = x + fill.measureText(it.text, 0, j)
+                    val cw = fill.measureText(it.text, j, j + cc)
+                    var am = 1f
+                    var cdy = 0f
+                    var cs = 1f
+                    var cdx = 0f
+                    when (it.charMode) {
+                        1 -> { val kk = cubicOut((it.since - idx * 28f) / 220f); am = kk; cdy = (1f - kk) * it.size * 0.55f }
+                        2 -> { val kk = ((it.since - idx * 30f) / 240f).coerceIn(0f, 1f); cs = backOut(kk).coerceAtLeast(0f); am = min(1f, kk * 4f) }
+                        3 -> { val kk = cubicOut(it.since / 380f); cdx = (idx - (count - 1) / 2f) * (1f - kk) * it.size * 0.35f }
+                    }
+                    if (am > 0.01f && cs > 0.01f) {
+                        val s3 = canvas.save()
+                        canvas.translate(cdx, cdy)
+                        if (cs != 1f) canvas.scale(cs, cs, cx0 + cw / 2f, baseline - it.ascent * 0.4f)
+                        layers(it.text, j, j + cc, cx0, baseline, am)
+                        canvas.restoreToCount(s3)
+                    }
+                    j += cc
+                    idx++
+                }
+            }
+            it.scramble >= 0 -> {
+                val sb = StringBuilder(it.text)
+                for (j in it.scramble until sb.length) {
+                    if (!sb[j].isLetterOrDigit()) continue
+                    sb.setCharAt(j, SCRAMBLE[(hash(timeMs / 50 + j * 7L) * SCRAMBLE.length).toInt().coerceIn(0, SCRAMBLE.length - 1)])
+                }
+                layers(sb.toString(), 0, sb.length, x, baseline, 1f)
+            }
+            else -> layers(it.text, 0, n, x, baseline, 1f)
         }
-        fill.color = withAlpha(color, a)
-        canvas.drawText(it.text, 0, n, x, baseline, fill)
-        fill.clearShadowLayer()
+
+        // preenchimento: a cor de destaque enche a palavra enquanto ela é dita
+        if (it.fill > 0f) {
+            val s2 = canvas.save()
+            canvas.clipRect(rect.left - sw, rect.top - it.size, rect.left + rect.width() * it.fill, rect.bottom + it.size)
+            fill.color = withAlpha(st.activeColor, a)
+            canvas.drawText(it.text, 0, n, x, baseline, fill)
+            canvas.restoreToCount(s2)
+        }
 
         // sublinhado que cresce embaixo da palavra falada
         if (it.anim == SubAnimation.Underline && it.active) {
@@ -553,8 +798,101 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         }
     }
 
+    private fun elasticOut(x: Float): Float {
+        if (x <= 0f) return 0f
+        if (x >= 1f) return 1f
+        val c4 = (2.0 * PI / 3.0).toFloat()
+        return (Math.pow(2.0, -10.0 * x).toFloat() * sin((x * 10f - 0.75f) * c4)) + 1f
+    }
+
+    private fun cubicOut(x: Float): Float { val k = 1f - x.coerceIn(0f, 1f); return 1f - k * k * k }
+
+    /** Pseudo-aleatório estável (o mesmo quadro sempre sai igual, na prévia e na exportação). */
+    private fun hash(n: Long): Float = (((n * 2654435761L) ushr 8) and 0xFFFF) / 65535f
+
+    /** Rotação 3D com perspectiva proporcional ao tamanho do objeto (vale em qualquer resolução). */
+    private fun apply3d(canvas: Canvas, rx: Float, ry: Float, cx: Float, cy: Float, extent: Float) {
+        camera.save()
+        camera.setLocation(0f, 0f, -max(8f, extent / 72f * 3.2f))
+        camera.rotateX(rx)
+        camera.rotateY(ry)
+        camera.getMatrix(camMatrix)
+        camera.restore()
+        camMatrix.preTranslate(-cx, -cy)
+        camMatrix.postTranslate(cx, cy)
+        canvas.concat(camMatrix)
+    }
+
+    private fun transDur(doc: SubtitleDoc, tr: SubTransition, entering: Boolean): Float {
+        val ms = doc.style.transMs.coerceIn(80, 1200).toFloat()
+        if (!entering) return ms
+        return ms * when (tr) {
+            SubTransition.Bounce, SubTransition.Elastic, SubTransition.Swing -> 1.9f
+            SubTransition.Pop, SubTransition.Stretch -> 1.3f
+            else -> 1f
+        }
+    }
+
+    /**
+     * Estado do bloco na transição. [p] = progresso 0..1 (na saída, quanto ainda resta visível).
+     * Entrada desacelera no fim; saída acelera para sumir.
+     */
+    private fun blockFx(tr: SubTransition, p: Float, entering: Boolean, width: Int, height: Int, timeMs: Long): BlockFx {
+        val f = BlockFx()
+        val q = p.coerceIn(0f, 1f)
+        val e = if (entering) cubicOut(q) else 1f - (1f - q) * (1f - q)
+        val inv = 1f - e
+        val base = height * 0.05f
+        when (tr) {
+            SubTransition.None -> Unit
+            SubTransition.Fade -> f.alpha = e
+            SubTransition.Up -> { f.alpha = e; f.dy = inv * base * 1.8f }
+            SubTransition.Down -> { f.alpha = e; f.dy = -inv * base * 1.8f }
+            SubTransition.Left -> { f.alpha = e; f.dx = -inv * width * 0.35f }
+            SubTransition.Right -> { f.alpha = e; f.dx = inv * width * 0.35f }
+            SubTransition.Pop -> if (entering) {
+                f.alpha = min(1f, q * 3f)
+                val s = 0.3f + 0.7f * backOut(q)
+                f.sx = s; f.sy = s
+            } else { f.alpha = e; f.sx = 0.6f + 0.4f * e; f.sy = f.sx }
+            SubTransition.ZoomIn -> { f.alpha = e; f.sx = 0.7f + 0.3f * e; f.sy = f.sx }
+            SubTransition.ZoomOut -> { f.alpha = e; f.sx = 1f + 0.9f * inv; f.sy = f.sx }
+            SubTransition.Blur -> { f.alpha = e; f.blur = inv; f.sx = 1.06f - 0.06f * e; f.sy = f.sx }
+            SubTransition.FlipX -> { f.alpha = min(1f, e * 1.6f); f.rotX = inv * 90f }
+            SubTransition.FlipY -> { f.alpha = min(1f, e * 1.6f); f.rotY = -inv * 90f }
+            SubTransition.Swing -> {
+                f.pivotTop = true
+                f.alpha = if (entering) min(1f, q * 4f) else e
+                f.rot = if (entering) 32f * Math.exp(-4.0 * q).toFloat() * kotlin.math.cos(q * 11f) * (1f - q) else inv * 28f
+            }
+            SubTransition.Wipe -> f.wipe = e
+            SubTransition.Rise -> { f.rise = inv; f.alpha = min(1f, e * 2f) }
+            SubTransition.Spin -> { f.alpha = e; f.rot = -inv * 180f; f.sx = 0.5f + 0.5f * e; f.sy = f.sx }
+            SubTransition.Bounce -> if (entering) {
+                f.alpha = min(1f, q * 4f); f.dy = -(1f - bounceOut(q)) * base * 3f
+            } else { f.alpha = e; f.dy = inv * base * 2f }
+            SubTransition.Elastic -> if (entering) {
+                val el = elasticOut(q)
+                f.alpha = min(1f, q * 4f); f.sx = el; f.sy = 0.5f + 0.5f * el
+            } else { f.alpha = e; f.sx = e; f.sy = e }
+            SubTransition.Stretch -> if (entering) {
+                val k = backOut(q)
+                f.alpha = min(1f, q * 3f); f.sy = 1f + 1.2f * (1f - k); f.sx = 1f - 0.4f * (1f - k)
+            } else { f.alpha = e; f.sy = 1f + inv * 0.8f; f.sx = 1f - inv * 0.4f }
+            SubTransition.Glitch -> {
+                f.alpha = if (entering) min(1f, q * 2.5f) else e
+                f.glitch = inv
+                f.dx = ((timeMs / 40) % 3 - 1) * base * 0.25f * inv
+                f.dy = ((timeMs / 55) % 3 - 1) * base * 0.08f * inv
+            }
+        }
+        return f
+    }
+
     private companion object {
         const val ENTER_MS = 220f
+        const val SCRAMBLE = "#%&@$*!?<>/=+XZKQ0123456789"
+        val FLICKER = floatArrayOf(0f, 1f, 0f, 0f, 1f, 0.3f, 1f, 0f, 0.7f, 1f)
     }
 
     private fun configure(p: Paint, fontId: String, size: Float, bold: Boolean, italic: Boolean, spacing: Float) {

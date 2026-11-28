@@ -278,6 +278,47 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun wordStyle(i: Int, f: (WordStyle) -> WordStyle) = word(i) { it.copy(style = f(it.style)) }
+    /** Primeira palavra do bloco (legenda) que contém a palavra [i]: lá ficam os efeitos do bloco. */
+    fun cueHead(i: Int): Int? {
+        val d = _ui.value.doc ?: return null
+        return d.cues().firstOrNull { i in it.wordIdx }?.wordIdx?.first()
+    }
+
+    fun setCueIn(i: Int, t: com.soundless.app.core.SubTransition?) { cueHead(i)?.let { h -> word(h, coalesce = false) { it.copy(cueIn = t) } } }
+    fun setCueOut(i: Int, t: com.soundless.app.core.SubTransition?) { cueHead(i)?.let { h -> word(h, coalesce = false) { it.copy(cueOut = t) } } }
+    fun setCueAnim(i: Int, a: com.soundless.app.core.SubAnimation?) { cueHead(i)?.let { h -> word(h, coalesce = false) { it.copy(cueAnim = a) } } }
+
+    /**
+     * Dá a CADA legenda uma entrada, saída e efeito de palavra próprios, sem repetir o da
+     * legenda anterior. Fica gravado em cada legenda: dá para trocar um por um depois.
+     */
+    fun shuffleCueEffects() {
+        val d = _ui.value.doc ?: return
+        val ins = com.soundless.app.core.SubTransition.varied
+        val anims = com.soundless.app.core.SubAnimation.varied
+        val rnd = java.util.Random(System.nanoTime())
+        var lastIn: com.soundless.app.core.SubTransition? = null
+        var lastAnim: com.soundless.app.core.SubAnimation? = null
+        val words = d.words.toMutableList()
+        for (c in d.cues()) {
+            var tin: com.soundless.app.core.SubTransition
+            do { tin = ins[rnd.nextInt(ins.size)] } while (tin == lastIn)
+            var an: com.soundless.app.core.SubAnimation
+            do { an = anims[rnd.nextInt(anims.size)] } while (an == lastAnim)
+            lastIn = tin; lastAnim = an
+            val h = c.wordIdx.first()
+            words[h] = words[h].copy(cueIn = tin, cueOut = com.soundless.app.core.SubTransition.exitFor(tin), cueAnim = an)
+        }
+        setDoc(d.copy(words = words))
+    }
+
+    /** Remove os efeitos próprios de cada legenda (todas voltam a seguir o geral). */
+    fun clearCueEffects() {
+        val d = _ui.value.doc ?: return
+        if (d.words.none { it.cueIn != null || it.cueOut != null || it.cueAnim != null }) return
+        setDoc(d.copy(words = d.words.map { it.copy(cueIn = null, cueOut = null, cueAnim = null) }))
+    }
+
     /** Aplica o texto enquanto o usuário digita (um único passo de desfazer por palavra). */
     fun wordText(i: Int, text: String) {
         if (text.isBlank()) return

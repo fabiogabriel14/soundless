@@ -170,14 +170,16 @@ jobs:
           script: |
             adb logcat -G 16M || true
             adb logcat -c || true
-            ./gradlew connectedDebugAndroidTest --stacktrace > e2e.log 2>&1 || echo "TESTES FALHARAM" >> e2e.log
+            ./gradlew connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace > e2e.log 2>&1 || echo "TESTES FALHARAM" >> e2e.log
             adb logcat -d -v time > logcat.txt || true
+            adb exec-out run-as com.soundless.app.debug tar c -C files e2e_frames > frames.tar 2>/dev/null || true
 
       - name: Publicar resultado
         if: always()
         run: |
           mkdir -p e2eout
           cp e2e.log e2e-build.log logcat.txt e2eout/ 2>/dev/null || true
+          (mkdir -p e2eout/frames && tar xf frames.tar -C e2eout/frames) 2>/dev/null || true
           grep -E " E2E|AndroidRuntime|Soundless|onnx|TestRunner" logcat.txt > e2eout/e2e_logcat.txt 2>/dev/null || true
           cp -r app/build/outputs/androidTest-results e2eout/ 2>/dev/null || true
           cp -r app/build/reports/androidTests e2eout/ 2>/dev/null || true

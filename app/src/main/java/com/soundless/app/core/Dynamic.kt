@@ -194,6 +194,11 @@ object DynamicThemes {
  * O resultado é uma legenda comum, 100% editável palavra a palavra.
  */
 object DynamicLayout {
+    private val THEME_IN = listOf(
+        SubTransition.Up, SubTransition.ZoomOut, SubTransition.Blur, SubTransition.Bounce, SubTransition.Glitch, SubTransition.Swing,
+        SubTransition.Left, SubTransition.Pop, SubTransition.FlipX, SubTransition.Rise, SubTransition.Elastic, SubTransition.Wipe,
+        SubTransition.Stretch, SubTransition.FlipY, SubTransition.Right, SubTransition.Down,
+    )
 
     fun generate(doc: SubtitleDoc, theme: DynamicTheme, energy: Energy): SubtitleDoc {
         if (doc.words.isEmpty()) return doc
@@ -265,7 +270,15 @@ object DynamicLayout {
             words[first] = words[first].copy(align = align, rotation = if (rot != 0f) rot else null, posX = px, posY = py)
         }
 
-        val style = theme.base.copy(maxWordsPerLine = 6, maxLines = 3, emphasis = false)
+        // cada tema entra do seu jeito; na energia alta, cada bloco entra diferente
+        val ti = DynamicThemes.all.indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
+        val own = THEME_IN[ti % THEME_IN.size]
+        val style = theme.base.copy(
+            maxWordsPerLine = 6, maxLines = 3, emphasis = false,
+            transIn = if (energy == Energy.Low) SubTransition.Blur else own,
+            transOut = SubTransition.exitFor(own),
+            varyIn = energy == Energy.High,
+        )
         return doc.copy(words = words, style = style)
     }
 

@@ -3,6 +3,7 @@ package com.soundless.app.subtitles
 import android.content.Context
 import android.net.Uri
 import com.soundless.app.core.SubAnimation
+import com.soundless.app.core.SubTransition
 import com.soundless.app.core.SubBox
 import com.soundless.app.core.SubWord
 import com.soundless.app.core.SubLine
@@ -51,6 +52,9 @@ class SubtitleStore(context: Context) {
                         if (w.prominence > 0f) put("pr", w.prominence.toDouble())
                         if (!w.style.isEmpty) put("st", wordStyleJson(w.style))
                         w.emoji?.let { put("em", it) }
+                        w.cueIn?.let { put("ci", it.name) }
+                        w.cueOut?.let { put("co", it.name) }
+                        w.cueAnim?.let { put("ca", it.name) }
                     })
                 }
             })
@@ -85,6 +89,9 @@ class SubtitleStore(context: Context) {
                     rotation = if (w.has("rot")) w.getDouble("rot").toFloat() else null,
                     prominence = w.optDouble("pr", 0.0).toFloat(),
                     emoji = w.optString("em").ifBlank { null },
+                    cueIn = w.optString("ci").ifBlank { null }?.let { n -> runCatching { SubTransition.valueOf(n) }.getOrNull() },
+                    cueOut = w.optString("co").ifBlank { null }?.let { n -> runCatching { SubTransition.valueOf(n) }.getOrNull() },
+                    cueAnim = w.optString("ca").ifBlank { null }?.let { n -> runCatching { SubAnimation.valueOf(n) }.getOrNull() },
                 )
             }
             val tr = o.optJSONArray("tr")
@@ -135,6 +142,9 @@ class SubtitleStore(context: Context) {
             put("anim", s.animation.name); put("ls", s.letterSpacing.toDouble())
             put("lower", s.lowercase); put("emph", s.emphasis); put("emphColor", s.emphasisColor)
             put("emphScale", s.emphasisScale.toDouble()); put("glow", s.glow); put("alt", s.alternateColors); put("align", s.align)
+            put("tin", s.transIn.name); put("tout", s.transOut.name); put("tms", s.transMs); put("vin", s.varyIn); put("vw", s.varyWords)
+            s.gradientColor?.let { put("grad", it) }
+            put("depth", s.depthPct.toDouble()); put("depthColor", s.depthColor); put("o2", s.outline2Pct.toDouble()); put("o2Color", s.outline2Color)
         }
 
         fun styleFrom(o: JSONObject): SubtitleStyle {
@@ -163,6 +173,16 @@ class SubtitleStore(context: Context) {
                 glow = o.optBoolean("glow", d.glow),
                 alternateColors = o.optBoolean("alt", d.alternateColors),
                 align = o.optInt("align", d.align),
+                transIn = runCatching { SubTransition.valueOf(o.optString("tin")) }.getOrDefault(d.transIn),
+                transOut = runCatching { SubTransition.valueOf(o.optString("tout")) }.getOrDefault(d.transOut),
+                transMs = o.optInt("tms", d.transMs),
+                varyIn = o.optBoolean("vin", d.varyIn),
+                varyWords = o.optBoolean("vw", d.varyWords),
+                gradientColor = if (o.has("grad")) o.getInt("grad") else null,
+                depthPct = o.optDouble("depth", 0.0).toFloat(),
+                depthColor = o.optInt("depthColor", d.depthColor),
+                outline2Pct = o.optDouble("o2", 0.0).toFloat(),
+                outline2Color = o.optInt("o2Color", d.outline2Color),
             )
         }
 

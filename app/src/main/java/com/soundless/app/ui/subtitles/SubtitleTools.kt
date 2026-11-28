@@ -52,6 +52,12 @@ import androidx.media3.common.util.UnstableApi
 import com.soundless.app.core.MediaInfo
 import com.soundless.app.core.SubAnimation
 import com.soundless.app.core.SubBox
+import com.soundless.app.core.SubTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import com.soundless.app.core.SubtitleDoc
 import com.soundless.app.core.SubtitlePresets
 import com.soundless.app.core.TextCase
@@ -88,6 +94,7 @@ class SubtitleHost(
 private enum class SubTool(val label: String, val icon: ImageVector) {
     Dynamic("Dinâmico", Ph.Lightning),
     Templates("Modelos", Ph.Stack),
+    Effects("Efeitos", Ph.Sparkle),
     Hook("Título", Ph.TextT),
     Translate("Traduzir", Ph.Translate),
     Emoji("Emojis", Ph.Smiley),
@@ -163,6 +170,7 @@ fun SubtitleTools(
             when (tool) {
                 SubTool.Dynamic -> DynamicTool(vm, doc, u.dynamicTheme, u.energy, u.dynamicApplied)
                 SubTool.Templates -> TemplatesTool(vm, doc)
+                SubTool.Effects -> EffectsTool(vm, doc, selected)
                 SubTool.Hook -> HookTool(vm, doc)
                 SubTool.Translate -> TranslateTool(vm, doc, u, host)
                 SubTool.Emoji -> EmojiTool(vm, doc, selected, u.autoEmoji, host)
@@ -325,7 +333,7 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
 @UnstableApi
 @Composable
 private fun TemplatesTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
-    Hint("Aplica fonte, cores, contorno, posição e animação de uma vez. Palavras que você personalizou mantêm o próprio estilo.")
+    Hint("${SubtitlePresets.all.size} modelos. Cada um traz fonte, cores, contorno, posição, entrada, saída e efeito das palavras. O escolhido fica animando aqui. Palavras que você personalizou mantêm o próprio estilo.")
     // miniaturas em duas colunas por categoria, desenhadas pelo mesmo renderizador da exportação
     SubtitlePresets.categories.forEach { cat ->
         Overline(cat, Modifier.padding(top = 12.dp, bottom = 4.dp))
@@ -344,6 +352,11 @@ private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundl
     val style = p.style
     val on = doc.style == style
     val sample = remember(style) { SubtitlePresets.sample(style) }
+    // o modelo escolhido fica animando (entrada, palavras e saída)
+    val tt = if (on) {
+        val loop = rememberInfiniteTransition(label = "tpl")
+        loop.animateFloat(0f, 2600f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "t").value
+    } else 1300f
     Column(
         modifier
             .clip(RoundedCornerShape(12.dp))
@@ -363,7 +376,7 @@ private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundl
                     nc.save()
                     nc.scale(scale, scale)
                     nc.translate(0f, (size.height / scale - vh) / 2f)
-                    vm.renderer.draw(nc, vw.toInt(), vh.toInt(), sample, sample.cues(), 1300)
+                    vm.renderer.draw(nc, vw.toInt(), vh.toInt(), sample, sample.cues(), tt.toLong())
                     nc.restore()
                 }
             }
@@ -511,23 +524,18 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
 @Composable
 private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
     val st = doc.style
-    if (selected != null) {
-        val ws = doc.words[selected].style
-        Overline("Efeito desta palavra")
-        AnimationChips(ws.anim, allowInherit = true) { a -> vm.wordStyle(selected) { it.copy(anim = a) } }
-        Text((ws.anim ?: st.animation).detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
-        Divider()
-        AppliesToAll(vm)
-    } else {
-        Overline("Efeito")
-        AnimationChips(st.animation, allowInherit = false) { a -> if (a != null) vm.style { it.copy(animation = a) } }
-        Text(st.animation.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
-        Divider()
-    }
+    if (selected != null) AppliesToAll(vm)
+    Hint("Efeitos de entrada, saída e animação ficam na aba Efeitos.")
     ParamFader("Contorno", st.strokePct, 0f..30f, 14f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(strokePct = v) } }, step = 1f)
     if (st.strokePct >= 0.5f) LabeledRow("Cor do contorno") { ColorRow(st.strokeColor, { c -> c?.let { col -> vm.style { it.copy(strokeColor = col) } } }) }
     Toggle("Sombra", st.shadow, { on -> vm.style { it.copy(shadow = on) } })
     Toggle("Brilho neon", st.glow, { on -> vm.style { it.copy(glow = on) } }, hint = "Halo na cor do texto. Fica melhor sem contorno.")
+    Toggle("Degradê", st.gradientColor != null, { on -> vm.style { it.copy(gradientColor = if (on) 0xFFF472B6.toInt() else null) } }, hint = "Cor do texto em cima, segunda cor embaixo.")
+    st.gradientColor?.let { g -> LabeledRow("Cor de baixo do degradê") { ColorRow(g, { c -> c?.let { col -> vm.style { it.copy(gradientColor = col) } } }) } }
+    ParamFader("3D / sombra dura", st.depthPct, 0f..20f, 0f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(depthPct = if (v < 0.5f) 0f else v) } }, step = 1f)
+    if (st.depthPct >= 0.5f) LabeledRow("Cor do 3D") { ColorRow(st.depthColor, { c -> c?.let { col -> vm.style { it.copy(depthColor = col) } } }) }
+    ParamFader("Contorno externo (adesivo)", st.outline2Pct, 0f..14f, 0f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(outline2Pct = if (v < 0.5f) 0f else v) } }, step = 1f)
+    if (st.outline2Pct >= 0.5f) LabeledRow("Cor do contorno externo") { ColorRow(st.outline2Color, { c -> c?.let { col -> vm.style { it.copy(outline2Color = col) } } }) }
     LabeledRow("Caixa de fundo") {
         Segmented(SubBox.entries.toList(), st.box, { it.label }, { b -> vm.style { it.copy(box = b) } }, Modifier.fillMaxWidth())
         Text(st.box.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
@@ -853,6 +861,113 @@ private fun AppliesToAll(vm: SubtitlesViewModel) {
         Spacer(Modifier.width(8.dp))
         Text("Estes ajustes valem para todas as legendas.", style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.weight(1f))
     }
+}
+
+/** Prévia em loop do efeito (entrada, palavras e saída), desenhada pelo renderizador da exportação. */
+@UnstableApi
+@Composable
+private fun EffectPreview(vm: SubtitlesViewModel, sample: SubtitleDoc) {
+    val loop = rememberInfiniteTransition(label = "fx")
+    val t by loop.animateFloat(0f, 2600f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "t")
+    Box(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).height(92.dp).clip(RoundedCornerShape(12.dp))
+            .background(androidx.compose.ui.graphics.Color(0xFF2A2D33)),
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            drawIntoCanvas { c ->
+                val scale = 0.55f
+                val vw = size.width / scale
+                val vh = size.height / scale * 2.2f
+                val nc = c.nativeCanvas
+                nc.save()
+                nc.scale(scale, scale)
+                nc.translate(0f, (size.height / scale - vh) / 2f)
+                vm.renderer.draw(nc, vw.toInt(), vh.toInt(), sample, sample.cues(), t.toLong())
+                nc.restore()
+            }
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TransitionChips(selected: SubTransition?, allowInherit: Boolean, onPick: (SubTransition?) -> Unit) {
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (allowInherit) Chip("Igual ao geral", selected == null, { onPick(null) })
+        SubTransition.entries.forEach { t -> Chip(t.label, selected == t, { onPick(t) }) }
+    }
+}
+
+/**
+ * Efeitos: como cada legenda entra e sai e como as palavras aparecem. Com uma palavra
+ * selecionada, os ajustes valem só para a legenda dela (ou só para a palavra).
+ */
+@UnstableApi
+@Composable
+private fun EffectsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
+    val st = doc.style
+    val cues = remember(doc) { doc.cues() }
+    val ci = selected?.let { s -> cues.indexOfFirst { s in it.wordIdx } }?.takeIf { it >= 0 }
+    if (selected != null && ci != null) {
+        val c = cues[ci]
+        val head = doc.words[c.wordIdx.first()]
+        val ws = doc.words[selected].style
+        val sample = remember(doc.style, head.cueIn, head.cueOut, head.cueAnim, ws.anim) {
+            val s = SubtitlePresets.sample(doc.style)
+            val tin = doc.cueTransIn(c, ci)
+            val tout = doc.cueTransOut(c, ci)
+            val an = doc.cueWordAnim(c, ci)
+            s.copy(
+                style = s.style.copy(varyIn = false, varyWords = false),
+                words = s.words.mapIndexed { i, w ->
+                    w.copy(cueIn = tin, cueOut = tout, cueAnim = an, style = if (ws.anim != null && i == 2) w.style.copy(anim = ws.anim) else w.style)
+                },
+            )
+        }
+        EffectPreview(vm, sample)
+        Overline("Esta legenda")
+        Text(
+            "“" + c.wordIdx.joinToString(" ") { doc.words[it].text.trim() } + "”",
+            style = Type.Small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp),
+        )
+        Text("Entrada — agora: ${doc.cueTransIn(c, ci).label}", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+        TransitionChips(head.cueIn, allowInherit = true) { vm.setCueIn(selected, it) }
+        Text("Saída — agora: ${doc.cueTransOut(c, ci).label}", style = Type.Small, modifier = Modifier.padding(top = 10.dp))
+        TransitionChips(head.cueOut, allowInherit = true) { vm.setCueOut(selected, it) }
+        Text("Efeito das palavras desta legenda — agora: ${doc.cueWordAnim(c, ci).label}", style = Type.Small, modifier = Modifier.padding(top = 10.dp))
+        AnimationChips(head.cueAnim, allowInherit = true) { vm.setCueAnim(selected, it) }
+        Divider()
+        Overline("Só esta palavra")
+        AnimationChips(ws.anim, allowInherit = true) { a -> vm.wordStyle(selected) { it.copy(anim = a) } }
+        Text((ws.anim ?: doc.cueWordAnim(c, ci)).detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+        Divider()
+        AppliesToAll(vm)
+        return
+    }
+    val sample = remember(doc.style) { SubtitlePresets.sample(doc.style) }
+    EffectPreview(vm, sample)
+    Hint("Toda legenda entra, anima as palavras e sai com efeito. Toque numa palavra no vídeo para dar um efeito só para a legenda dela.")
+    Overline("Entrada de cada legenda")
+    TransitionChips(st.transIn, allowInherit = false) { t -> if (t != null) vm.style { it.copy(transIn = t) } }
+    Text(st.transIn.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+    Overline("Saída", Modifier.padding(top = 12.dp))
+    TransitionChips(st.transOut, allowInherit = false) { t -> if (t != null) vm.style { it.copy(transOut = t) } }
+    ParamFader("Duração da transição", st.transMs.toFloat(), 120f..800f, 280f, { "${it.toInt()} ms" }, { v -> vm.style { it.copy(transMs = v.toInt()) } }, step = 20f)
+    Toggle("Cada legenda entra diferente", st.varyIn, { on -> vm.style { it.copy(varyIn = on) } }, hint = "A entrada muda a cada legenda e nunca repete a anterior.")
+    Toggle("Cada legenda com efeito de palavra diferente", st.varyWords, { on -> vm.style { it.copy(varyWords = on) } }, hint = "As palavras de cada legenda aparecem de um jeito próprio.")
+    val custom = doc.words.count { it.cueIn != null || it.cueAnim != null || it.cueOut != null }
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("Sortear efeito único por legenda", false, { vm.shuffleCueEffects() }, icon = Ph.MagicWand)
+        if (custom > 0) Chip("Limpar", false, { vm.clearCueEffects() }, icon = Ph.ArrowCounterClockwise)
+    }
+    Hint(
+        if (custom > 0) "$custom legendas têm efeito próprio. Toque numa palavra para trocar o da legenda dela."
+        else "Sortear grava um efeito diferente em cada legenda; depois dá para trocar um por um.",
+    )
+    Divider()
+    Overline("Efeito das palavras")
+    AnimationChips(st.animation, allowInherit = false) { a -> if (a != null) vm.style { it.copy(animation = a) } }
+    Text(st.animation.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
 }
 
 @kotlin.OptIn(ExperimentalLayoutApi::class)
