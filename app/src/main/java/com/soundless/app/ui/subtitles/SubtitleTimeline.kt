@@ -53,6 +53,7 @@ fun SubtitleTimeline(
     positionMs: Long,
     durationMs: Long,
     selected: Int?,
+    peaks: FloatArray? = null,
     onSeek: (Long) -> Unit,
     onSelect: (Int) -> Unit,
     onRetime: (first: Int, last: Int, start: Long, end: Long) -> Unit,
@@ -77,7 +78,7 @@ fun SubtitleTimeline(
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(78.dp)
+                .height(96.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .pointerInput(Unit) {
                     val edge = 16.dp.toPx()
@@ -166,6 +167,25 @@ fun SubtitleTimeline(
             val top = ruler + 6.dp.toPx()
             val h = size.height - top - 6.dp.toPx()
             val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 12.dp.toPx() }
+            // onda do áudio atrás dos blocos: mostra onde a fala começa e termina
+            if (peaks != null && peaks.size > 1 && durationMs > 0) {
+                val bar = 2.dp.toPx()
+                val mid = top + h / 2
+                var x = 0f
+                while (x < size.width) {
+                    val a = viewStart + (x * msPerPx).toLong()
+                    val b = viewStart + ((x + bar) * msPerPx).toLong()
+                    if (a in 0 until durationMs) {
+                        val i0 = (a * peaks.size / durationMs).toInt().coerceIn(0, peaks.size - 1)
+                        val i1 = maxOf(i0 + 1, (b * peaks.size / durationMs).toInt()).coerceAtMost(peaks.size)
+                        var m = 0f
+                        for (k in i0 until i1) if (peaks[k] > m) m = peaks[k]
+                        val amp = (m.coerceIn(0f, 1f) * h * 0.48f).coerceAtLeast(0.6f)
+                        drawLine(Palette.TextFaint.copy(alpha = 0.55f), Offset(x + bar / 2, mid - amp), Offset(x + bar / 2, mid + amp), bar * 0.6f)
+                    }
+                    x += bar
+                }
+            }
             cues.forEachIndexed { k, c ->
                 val s = doc.words[c.wordIdx.first()].startMs
                 val e = doc.words[c.wordIdx.last()].endMs
@@ -174,8 +194,9 @@ fun SubtitleTimeline(
                 val x2 = max(x1 + 6.dp.toPx(), (e - viewStart) / msPerPx)
                 val on = k == selCue || k == activeCue
                 val playing = positionMs in s until e
+                // blocos translúcidos: a onda continua visível por trás
                 drawRoundRect(
-                    if (on) Palette.SignalDeep else if (playing) Palette.Raised else Palette.Panel,
+                    (if (on) Palette.SignalDeep else if (playing) Palette.Raised else Palette.Panel).copy(alpha = if (on) 0.75f else 0.6f),
                     Offset(x1, top), Size(x2 - x1, h), CornerRadius(7.dp.toPx()),
                 )
                 drawRoundRect(

@@ -124,6 +124,8 @@ fun SubtitleTools(
     modifier: Modifier = Modifier,
     /** Teclado aberto: esconde barras para o campo de texto ficar à vista. */
     compact: Boolean = false,
+    /** Onda do áudio (para a linha do tempo das legendas). */
+    peaks: FloatArray? = null,
 ) {
     val u by vm.ui.collectAsState()
     val doc = u.doc
@@ -180,7 +182,7 @@ fun SubtitleTools(
                 SubTool.Color -> ColorTool(vm, doc, selected)
                 SubTool.Style -> StyleTool(vm, doc, selected)
                 SubTool.Position -> PositionTool(vm, doc, selected, u.moveScope, positionMs)
-                SubTool.Timing -> TimingTool(vm, doc, selected, positionMs, media.durationMs, host)
+                SubTool.Timing -> TimingTool(vm, doc, selected, positionMs, media.durationMs, host, peaks)
                 SubTool.Lyric -> LyricTool(vm, u.lyric)
             }
             Spacer(Modifier.height(24.dp))
@@ -590,9 +592,10 @@ private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int
 
 @UnstableApi
 @Composable
-private fun TimingTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, durationMs: Long, host: SubtitleHost) {
+private fun TimingTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, durationMs: Long, host: SubtitleHost, peaks: FloatArray?) {
     SubtitleTimeline(
         doc, positionMs, durationMs, selected,
+        peaks = peaks,
         onSeek = host.seek,
         onSelect = { i -> vm.select(i); host.pause() },
         onRetime = { f, l, s, e -> vm.retimeCue(f, l, s, e) },

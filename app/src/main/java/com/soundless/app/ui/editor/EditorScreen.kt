@@ -213,7 +213,7 @@ fun EditorScreen(
         when (tab) {
             0 -> AudioTools(vm, u, playing, Modifier.weight(1f))
             1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.weight(1f))
-            2 -> SubtitleTools(subs, media, subHost, position, Modifier.weight(1f), compact = keyboard)
+            2 -> SubtitleTools(subs, media, subHost, position, Modifier.weight(1f), compact = keyboard, peaks = u.peaks)
             else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f))
         }
     }
