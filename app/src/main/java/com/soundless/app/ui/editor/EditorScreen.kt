@@ -7,6 +7,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -525,7 +526,7 @@ private fun StageHandle(onDrag: (Float) -> Unit, onToggle: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().height(16.dp)
             .pointerInput(Unit) {
-                androidx.compose.foundation.gestures.detectVerticalDragGestures { change, dy ->
+                detectVerticalDragGestures { change, dy ->
                     change.consume()
                     onDrag(with(density) { dy.toDp().value })
                 }
