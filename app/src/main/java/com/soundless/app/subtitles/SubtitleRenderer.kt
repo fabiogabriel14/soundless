@@ -137,6 +137,17 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 val p = (timeMs - c.startMs) / dur
                 if (p < 1f) fx = blockFx(tr, p, true, width, height, timeMs)
             }
+            // saída no fim do bloco: as legendas ficam coladas (uma termina quando a outra
+            // começa), então a saída acontece nos últimos instantes, depois da última palavra
+            if (fx === noFx) {
+                val out = doc.cueTransOut(c, ci)
+                if (out != SubTransition.None) {
+                    val lastEnd = doc.words[c.wordIdx.last()].endMs
+                    val outDur = minOf(transDur(doc, out, false), max(160f, (c.endMs - lastEnd).toFloat()), (c.endMs - c.startMs) * 0.35f)
+                    val left = (c.endMs - timeMs).toFloat()
+                    if (outDur >= 60f && left < outDur) fx = blockFx(out, left / outDur, false, width, height, timeMs)
+                }
+            }
         } else {
             // saída: o bloco que acabou de terminar sai animado enquanto o próximo não começa
             val pi = cues.indexOfLast { it.endMs <= timeMs }
@@ -559,7 +570,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             SubAnimation.Flicker -> {
                 val seq = FLICKER
                 val idx = (since / 45f).toInt()
-                if (idx < seq.size) { it.alpha = seq[idx]; it.glow = 0.8f * seq[idx] }
+                if (idx in seq.indices) { it.alpha = seq[idx]; it.glow = 0.8f * seq[idx] }
             }
             SubAnimation.Glitch -> {
                 it.alpha = min(1f, e * 2.5f)

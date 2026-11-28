@@ -292,7 +292,7 @@ class E2eTest {
             val d = noMove.copy(style = noMove.style.copy(transIn = tr, transOut = tr))
             val early = frame(d, 40)
             val settled = frame(d, 1200)
-            val exit = frame(d, d.cues().last().endMs + 120)
+            val exit = frame(d, d.cues().last().endMs - 90)
             val dIn = diff(early, settled)
             val dOut = diff(exit, settled)
             log("transição ${tr.name}: entrada ${"%.3f".format(dIn)} saída ${"%.3f".format(dOut)}")
@@ -300,7 +300,7 @@ class E2eTest {
         }
         sheet("transicoes", com.soundless.app.core.SubTransition.entries.map { tr ->
             tr.label to noMove.copy(style = noMove.style.copy(transIn = tr, transOut = tr))
-        }, longArrayOf(30, 90, 170, 260, 600, 1600, 1680, 1760))
+        }, longArrayOf(30, 90, 170, 260, 600, 1960, 2040, 2110))
 
         // 2) cada efeito de palavra muda algo ao longo do tempo
         val words = mutableListOf<String>()
