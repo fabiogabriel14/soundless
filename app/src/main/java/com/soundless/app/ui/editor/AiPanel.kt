@@ -47,21 +47,21 @@ fun AiAudioPanel(vm: EditorViewModel, durationMs: Long) {
     Overline("Voz de estúdio", Modifier.padding(top = 10.dp))
     Toggle(
         "Voz de estúdio (IA)", s.studio, { on -> vm.setAi(s.copy(studio = on)) },
-        hint = "Reconstrói a voz: tira ruído, eco de sala, vento e chiado, e deixa a fala limpa e encorpada.",
+        hint = "Tira ruído, eco e vento; voz limpa e encorpada.",
     )
     if (s.studio) {
         ParamFader(
             "Intensidade", s.strengthDb, 6f..40f, 40f,
             { if (it >= 39.5f) "máx." else String.format(Locale.US, "−%.0f dB", it) },
             { v -> vm.setAi(s.copy(strengthDb = v)) },
-            hint = "Menos = mais natural, mantém um pouco do ambiente.", step = 1f,
+            hint = "Menos = mais natural.", step = 1f,
         )
     }
 
     Overline("Separar voz e música", Modifier.padding(top = 16.dp))
     Toggle(
         "Separar voz e música (IA)", s.separate, { on -> vm.setAi(s.copy(separate = on, voice = 1f, music = if (on) 0f else s.music)) },
-        hint = "Isola a fala do fundo musical. Serve para tirar uma música com direitos autorais ou para usar só a trilha.",
+        hint = "Isola a voz da música de fundo.",
     )
     if (s.separate) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {

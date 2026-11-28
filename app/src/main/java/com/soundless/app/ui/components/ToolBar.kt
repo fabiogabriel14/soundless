@@ -53,7 +53,7 @@ fun ToolBar(items: List<ToolItem>, selected: Int, onSelect: (Int) -> Unit, modif
             val itemW = if (fits) fitW else 64.dp
             LazyRow(
                 state = state,
-                contentPadding = PaddingValues(horizontal = pad, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = pad, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 userScrollEnabled = !fits,
             ) {
@@ -65,14 +65,14 @@ fun ToolBar(items: List<ToolItem>, selected: Int, onSelect: (Int) -> Unit, modif
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (on) Palette.Raised else Palette.Bg)
                             .clickable { onSelect(i) }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box {
-                            Icon(it.icon, it.label, tint = if (on) Palette.Signal else Palette.TextDim, modifier = Modifier.size(20.dp))
+                            Icon(it.icon, it.label, tint = if (on) Palette.Signal else Palette.TextDim, modifier = Modifier.size(18.dp))
                             if (it.badge) Box(Modifier.align(Alignment.TopEnd).size(6.dp).clip(RoundedCornerShape(3.dp)).background(Palette.Signal))
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             it.label, style = Type.Small.copy(color = if (on) Palette.Text else Palette.TextFaint),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,

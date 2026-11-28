@@ -166,9 +166,9 @@ fun ExportSheet(
                 Spacer(Modifier.height(10.dp))
                 Overline("Legendas")
                 if (media.hasVideo && o.format == ExportFormat.Mp4) {
-                    Toggle("Queimar legendas no vídeo", su.burn, subs::setBurn, hint = "Com o estilo e as palavras personalizadas. O vídeo é recodificado.")
+                    Toggle("Queimar legendas no vídeo", su.burn, subs::setBurn)
                 }
-                Toggle("Salvar arquivo .srt", su.saveSrt, subs::setSaveSrt, hint = "Para YouTube, Premiere, CapCut etc. Vai para Downloads/Soundless.")
+                Toggle("Salvar arquivo .srt", su.saveSrt, subs::setSaveSrt, hint = "Vai para Downloads/Soundless.")
             }
 
             Spacer(Modifier.height(16.dp))

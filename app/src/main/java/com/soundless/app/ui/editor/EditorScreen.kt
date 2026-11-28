@@ -150,7 +150,7 @@ fun EditorScreen(
     // a prévia ocupa no máximo ~40% da altura da tela (22% com o teclado aberto)
     // a prévia tem altura ajustável: arraste a alça abaixo dela (toque alterna pequena/grande)
     val screenH = LocalConfiguration.current.screenHeightDp
-    var stageFrac by rememberSaveable { mutableStateOf(0.30f) }
+    var stageFrac by rememberSaveable { mutableStateOf(if (screenH < 720) 0.24f else 0.28f) }
     val maxStage = (screenH * if (keyboard) 0.22f else stageFrac).dp
 
     Column(Modifier.fillMaxSize()) {
@@ -192,7 +192,7 @@ fun EditorScreen(
                 Timeline(
                     u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
                     vm::seekTo, vm::setTrim,
-                    Modifier.fillMaxWidth().height(if (cutting) 56.dp else if (media.hasVideo || editingSubs) 40.dp else 96.dp),
+                    Modifier.fillMaxWidth().height(if (cutting) 56.dp else if (editingSubs) 30.dp else if (media.hasVideo) 38.dp else 96.dp),
                     cuts = u.cuts.marks,
                     onToggleCut = if (cutting) vm::toggleCut else null,
                     playing = playing,
@@ -228,23 +228,27 @@ private fun displayName(vm: EditorViewModel, uri: android.net.Uri): String = run
 
 @Composable
 private fun TabBar(tab: Int, hasSubs: Boolean, hasCuts: Boolean, hasMusic: Boolean, onTab: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
+    // telas estreitas: só o texto (os ícones espremiam os nomes)
+    val narrow = LocalConfiguration.current.screenWidthDp < 380
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp)) {
         listOf("Áudio" to Ph.Waveform, "Cortes" to Ph.Scissors, "Legendas" to Ph.Subtitles, "Música" to Ph.MusicNotes).forEachIndexed { i, (label, icon) ->
             val on = tab == i
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onTab(i) }.padding(top = 8.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onTab(i) }.padding(top = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, tint = if (on) Palette.Text else Palette.TextFaint, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                    if (!narrow) {
+                        Icon(icon, null, tint = if (on) Palette.Text else Palette.TextFaint, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(label, style = Type.Label.copy(color = if (on) Palette.Text else Palette.TextFaint), maxLines = 1)
                     if (i == 1 && hasCuts || i == 2 && hasSubs || i == 3 && hasMusic) {
                         Spacer(Modifier.width(6.dp))
                         Box(Modifier.size(6.dp).clip(CircleShape).background(Palette.Signal))
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(7.dp))
                 Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) Palette.Signal else Palette.Line))
             }
         }
@@ -369,15 +373,15 @@ private fun Transport(
     onLoop: () -> Unit,
     onMonitor: (Monitor) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(46.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = onPlay),
+            Modifier.size(42.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = onPlay),
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.width(76.dp)) {
+        Column(Modifier.width(68.dp)) {
             Text(fmtTime(pos, tenths = true), style = Type.Value)
             val end = u.trim.end(duration)
             val trimmed = u.trim.startMs > 0 || end < duration
@@ -388,7 +392,7 @@ private fun Transport(
         }
         IconBtn(Ph.Repeat, "Repetir", onLoop, active = u.loop, size = 38.dp)
         Spacer(Modifier.width(6.dp))
-        Segmented(Monitor.entries.toList(), u.monitor, label = { it.label }, onSelect = onMonitor, modifier = Modifier.weight(1f))
+        Segmented(Monitor.entries.toList(), u.monitor, label = { when (it) { Monitor.Processed -> "Limpo"; Monitor.Original -> "Antes"; Monitor.Removed -> "Ruído" } }, onSelect = onMonitor, modifier = Modifier.weight(1f))
     }
 }
 

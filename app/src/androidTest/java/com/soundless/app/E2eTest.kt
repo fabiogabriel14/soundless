@@ -418,14 +418,16 @@ class E2eTest {
             val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 4000) ?: return false.also { log("não achei: $text") }
             o.click(); return true
         }
+        // a barra de ferramentas rola na horizontal: procura indo para a esquerda e depois voltando
+        var toolY = 0
         fun tapTool(text: String): Boolean {
-            repeat(4) {
-                dev.findObject(androidx.test.uiautomator.By.text(text))?.let { it.click(); return true }
-                // barra de ferramentas rola na horizontal
-                val y = dev.findObject(androidx.test.uiautomator.By.text("Modelos"))?.visibleCenter?.y
-                    ?: dev.findObject(androidx.test.uiautomator.By.text("Fonte"))?.visibleCenter?.y ?: return false
-                dev.swipe(dev.displayWidth * 4 / 5, y, dev.displayWidth / 5, y, 20)
-                Thread.sleep(400)
+            for (dir in listOf(1, -1)) repeat(5) {
+                val hit = runCatching { dev.findObject(androidx.test.uiautomator.By.text(text))?.also { toolY = it.visibleCenter.y }?.click() }.getOrNull()
+                if (hit != null) return true
+                if (toolY == 0) toolY = runCatching { dev.findObject(androidx.test.uiautomator.By.text("Efeitos"))?.visibleCenter?.y }.getOrNull() ?: return false
+                if (dir > 0) dev.swipe(dev.displayWidth * 4 / 5, toolY, dev.displayWidth / 5, toolY, 15)
+                else dev.swipe(dev.displayWidth / 5, toolY, dev.displayWidth * 4 / 5, toolY, 15)
+                Thread.sleep(350)
             }
             log("não achei ferramenta: $text"); return false
         }
@@ -436,7 +438,7 @@ class E2eTest {
         if (tap("Legendas")) {
             shot("04_legendas")
             for ((i, t) in listOf("Modelos", "Efeitos", "Estilo", "Tempo", "Texto", "Fonte", "Cor", "Posição", "Título", "Traduzir", "Emojis").withIndex()) {
-                if (tapTool(t)) shot("%02d_%s".format(5 + i, t.lowercase().replace("í", "i").replace("ç", "c").replace("ã", "a").replace("é", "e")))
+                if (runCatching { tapTool(t) }.getOrDefault(false)) shot("%02d_%s".format(5 + i, t.lowercase().replace("í", "i").replace("ç", "c").replace("ã", "a").replace("é", "e")))
             }
             // ferramentas rolam: captura também a parte de baixo de Efeitos
             if (tapTool("Efeitos")) {

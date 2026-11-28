@@ -204,7 +204,7 @@ private fun StylesTool(vm: EditorViewModel, e: VideoEdit, video: Boolean) {
 private fun PausesTool(vm: EditorViewModel, u: EditorUi) {
     val e = u.edit
     Toggle("Cortar pausas", e.pauses, { on -> vm.updateEdit { it.copy(pauses = on) } },
-        hint = "Tira os silêncios entre as falas (jump cut). Usa as palavras do reconhecimento de fala para nunca cortar no meio de uma palavra, e o áudio limpo para achar o ponto mais silencioso.")
+        hint = "Jump cut entre as falas, sem cortar palavras.")
     if (e.pauses && u.cuts.needsTranscript.not() && (u.media != null) && vm.hasWords().not()) {
         Text("Dica: gere as legendas para cortes ainda mais precisos (a IA sabe onde cada palavra começa e termina).",
             style = Type.Small.copy(color = Palette.Signal), modifier = Modifier.padding(bottom = 6.dp))
@@ -214,10 +214,10 @@ private fun PausesTool(vm: EditorViewModel, u: EditorUi) {
         hint = "Menor = ritmo mais acelerado.")
     ParamFader("Respiro antes e depois", e.breathMs.toFloat(), 0f..400f, 110f, { "${it.toInt()} ms" },
         { v -> vm.updateEdit { it.copy(breathMs = v.toInt()) } }, step = 10f, enabled = e.pauses,
-        hint = "Quanto de silêncio fica em volta de cada fala. Pouco demais corta sílabas.")
+        hint = "Silêncio mantido em volta de cada fala.")
     ParamFader("Sensibilidade", e.sensitivity, -10f..10f, 0f, { if (kotlin.math.abs(it) < 0.5f) "automática" else String.format(Locale.US, "%+.0f dB", it) },
         { v -> vm.updateEdit { it.copy(sensitivity = v) } }, step = 1f, enabled = e.pauses,
-        hint = "O ponto entre voz e silêncio é medido do próprio áudio. Para + corta respirações e ruídos; para − só silêncio total.")
+        hint = "+ corta respirações · − só silêncio total.")
     val stale = (u.analysis as? AnalysisState.Ready)?.stale == true
     if (e.pauses && stale) {
         Spacer(Modifier.height(6.dp))
@@ -233,11 +233,11 @@ private fun PausesTool(vm: EditorViewModel, u: EditorUi) {
 private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit, onNeedSubtitles: () -> Unit) {
     val e = u.edit
     Toggle("Cortar vícios de linguagem", e.fillers, { on -> vm.updateEdit { it.copy(fillers = on) } },
-        hint = "“é…”, “hum”, “ahn” e “tipo,” / “né?” quando estão soltos na frase.")
+        hint = "“é…”, “hum”, “tipo”, “né?” soltos.")
     Toggle("Cortar repetições", e.repeats, { on -> vm.updateEdit { it.copy(repeats = on) } },
-        hint = "“eu eu”, “que que”, “a gente a gente”: fica só a última.")
+        hint = "“eu eu”, “que que”: fica a última.")
     Toggle("Cortar sons sem palavra", e.sounds, { on -> vm.updateEdit { it.copy(sounds = on) } },
-        hint = "Gaguejos e “ééé” que o reconhecimento ouviu mas não escreveu.")
+        hint = "Gaguejos e “ééé” não escritos.")
     if (u.cuts.needsTranscript) {
         Column(
             Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
@@ -314,11 +314,11 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
         enabled = e.transition != Transition.None || e.slowZoom || e.emphasisZoom)
     Overline("Extras (somam ao efeito acima)", Modifier.padding(top = 10.dp))
     Toggle("Zoom nas palavras de ênfase", e.emphasisZoom, { on -> vm.updateEdit { it.copy(emphasisZoom = on) } },
-        hint = "Aproxima rápido quando você enfatiza uma palavra (precisa das legendas).")
+        hint = "Zoom nas palavras enfatizadas.")
     Toggle("Aproximação lenta", e.slowZoom, { on -> vm.updateEdit { it.copy(slowZoom = on) } },
         hint = "A câmera chega mais perto devagar durante a fala.")
     Toggle("Mirar no rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
-        hint = "Os zooms vão na direção do rosto em vez do centro.")
+        hint = "Zoom na direção do rosto.")
     if (e.transition != Transition.None || e.emphasisZoom || e.slowZoom) {
         Spacer(Modifier.height(6.dp))
         Chip("Tirar todos os efeitos", false, {
@@ -357,5 +357,5 @@ private fun FrameTool(vm: EditorViewModel, u: EditorUi) {
         }
     }
     Toggle("Seguir o rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
-        hint = "Detecta o rosto no aparelho e mantém a pessoa no quadro.")
+        hint = "Mantém a pessoa no quadro.")
 }

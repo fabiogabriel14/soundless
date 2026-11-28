@@ -210,13 +210,12 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
                 .padding(start = 10.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
-                Text("EDITANDO", style = Type.Overline.copy(color = if (word != null) Palette.Signal else Palette.TextFaint))
-                Text(
-                    if (word != null) "Palavra “${word.text.trim()}”" else "Todas as legendas",
-                    style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                if (word != null) "“${word.text.trim()}”" else "Todas as legendas",
+                style = Type.Label.copy(color = if (word != null) Palette.Signal else Palette.Text),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(vertical = 9.dp),
+            )
             if (selected != null) {
                 val accent = com.soundless.app.core.DynamicLayout.isAccent(doc.words[selected])
                 IconBtn(if (accent) Ph.StarFill else Ph.Star, if (accent) "Tirar do destaque" else "Colocar em destaque",
@@ -229,12 +228,6 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
         IconBtn(Ph.ArrowUUpLeft, "Desfazer", vm::undo, enabled = canUndo, size = 38.dp)
         IconBtn(Ph.ArrowUUpRight, "Refazer", vm::redo, enabled = canRedo, size = 38.dp)
         IconBtn(Ph.DotsThreeVertical, "Mais opções", { menu = true }, size = 38.dp)
-    }
-    if (selected == null) {
-        Text(
-            "Toque numa palavra para editar só ela · toque duas vezes para destacar · arraste para mover",
-            style = Type.Small, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
-        )
     }
 
     if (menu) {
@@ -253,7 +246,7 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
     if (confirmRegen) ConfirmDialog("Gerar de novo?", "As edições de texto e de palavras serão substituídas. O estilo geral é mantido.", "Gerar",
         onConfirm = { confirmRegen = false; host.generate() }, onDismiss = { confirmRegen = false })
     if (replacing) TextInputDialog("Substituir palavra", "", "Próximo", { replaceFrom = it; replacing = false }, { replacing = false },
-        hint = "Qual palavra corrigir em todo o texto? Ex.: um nome que o reconhecimento errou.")
+        hint = "Ex.: um nome que saiu errado.")
     replaceFrom?.let { from ->
         TextInputDialog("Trocar “$from” por", from, "Substituir", { vm.replaceAll(from, it); replaceFrom = null }, { replaceFrom = null })
     }
@@ -264,10 +257,6 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
 @UnstableApi
 @Composable
 private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: String, energy: com.soundless.app.core.Energy, applied: Boolean) {
-    Hint(
-        "Monta a legenda no estilo dos vídeos virais: as palavras que você enfatizou ao falar (volume e duração) e as de mais " +
-            "peso no texto ganham outra fonte, tamanho e posição. Tudo continua editável palavra a palavra.",
-    )
     LabeledRow("Energia") {
         Segmented(com.soundless.app.core.Energy.entries.toList(), energy, { it.label }, { e -> vm.applyDynamic(themeId, e) }, Modifier.fillMaxWidth())
         Text(
@@ -327,7 +316,7 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
             Chip("Refazer escolhas", false, { vm.applyDynamic() }, icon = Ph.ArrowsClockwise)
             Chip("Voltar ao simples", false, { vm.clearDynamic() }, icon = Ph.ArrowCounterClockwise)
         }
-        Hint("Toque duas vezes numa palavra no vídeo (ou na ★ do topo) para colocar ou tirar do destaque. Um toque só seleciona a palavra para trocar fonte, tamanho ou efeito.")
+        Hint("Toque duas vezes numa palavra para destacar.")
     }
 }
 
@@ -335,7 +324,7 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
 @Composable
 private fun TemplatesTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
     MyStylesSection(vm, doc)
-    Hint("${SubtitlePresets.all.size} modelos. Cada um traz fonte, cores, contorno, posição, entrada, saída e efeito das palavras. O escolhido fica animando aqui. Palavras que você personalizou mantêm o próprio estilo.")
+    
     // miniaturas em duas colunas por categoria, desenhadas pelo mesmo renderizador da exportação
     SubtitlePresets.categories.forEach { cat ->
         Overline(cat, Modifier.padding(top = 12.dp, bottom = 4.dp))
@@ -503,11 +492,10 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
         LabeledRow(if (st.alternateColors) "Segunda cor (alternada)" else "Palavra sendo falada") {
             ColorRow(st.activeColor, { c -> c?.let { col -> vm.style { it.copy(activeColor = col) } } })
         }
-        Toggle("Cores alternadas", st.alternateColors, { on -> vm.style { it.copy(alternateColors = on) } },
-            hint = "Uma palavra em cada cor. Bom para clipes curtos e com música.")
+        Toggle("Cores alternadas", st.alternateColors, { on -> vm.style { it.copy(alternateColors = on) } })
         Divider()
         Toggle("Destacar palavras-chave", st.emphasis, { on -> vm.style { it.copy(emphasis = on) } },
-            hint = "Números, valores e palavras de peso ganham cor e tamanho sozinhos. Palavras que você editou mantêm o seu estilo.")
+            hint = "Números, nomes e palavras de peso em destaque.")
         if (st.emphasis) {
             LabeledRow("Cor das palavras-chave") { ColorRow(st.emphasisColor, { c -> c?.let { col -> vm.style { it.copy(emphasisColor = col) } } }) }
             ParamFader("Tamanho das palavras-chave", st.emphasisScale, 1f..1.8f, 1.25f, { String.format(Locale.US, "%.0f%%", it * 100) },
@@ -527,7 +515,7 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
 private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
     val st = doc.style
     if (selected != null) AppliesToAll(vm)
-    Hint("Efeitos de entrada, saída e animação ficam na aba Efeitos.")
+    
     ParamFader("Contorno", st.strokePct, 0f..30f, 14f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(strokePct = v) } }, step = 1f)
     if (st.strokePct >= 0.5f) LabeledRow("Cor do contorno") { ColorRow(st.strokeColor, { c -> c?.let { col -> vm.style { it.copy(strokeColor = col) } } }) }
     Toggle("Sombra", st.shadow, { on -> vm.style { it.copy(shadow = on) } })
@@ -557,7 +545,7 @@ private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
 @Composable
 private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, scope: MoveScope, positionMs: Long) {
     val st = doc.style
-    Hint("Arraste a legenda na prévia para mover. Ela gruda no centro da tela.")
+    Hint("Na prévia: arraste para mover, pinça para o tamanho.")
     LabeledRow("O arraste move") {
         Segmented(MoveScope.entries.toList(), scope, { it.label }, vm::setMoveScope, Modifier.fillMaxWidth())
     }
@@ -587,7 +575,7 @@ private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int
         }
         ParamFader("Horizontal", st.positionX, 0.05f..0.95f, 0.5f, { "${(it * 100).toInt()}%" }, { v -> vm.moveAll(v, st.positionY) }, step = 0.01f)
         ParamFader("Vertical", st.positionY, 0.05f..0.95f, 0.78f, { "${(it * 100).toInt()}%" }, { v -> vm.moveAll(st.positionX, v) }, step = 0.01f,
-            hint = "Em Reels/TikTok, fique entre 65% e 80% para não cobrir botões.")
+            hint = "Reels/TikTok: entre 65% e 80%.")
         if (doc.words.any { it.posX != null || it.posY != null }) {
             Row(Modifier.padding(top = 6.dp)) {
                 Chip("Alinhar todos os blocos movidos", false, { vm.resetAllBlockPositions() }, icon = Ph.CrosshairSimple)
@@ -622,7 +610,7 @@ private fun TimingTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?,
         Divider()
     }
     Overline("Todas as legendas", Modifier.padding(top = 4.dp))
-    Hint("Se as legendas aparecem antes ou depois da fala, desloque tudo.")
+    
     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(-500L, -100L, 100L, 500L).forEach { d -> Chip(if (d > 0) "+$d ms" else "$d ms", false, { vm.shiftAll(d) }) }
     }
@@ -636,7 +624,7 @@ private fun TimingTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?,
 @Composable
 private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
     val hook = doc.hook
-    Hint("Texto grande nos primeiros segundos para segurar quem está rolando o feed. Aparece no vídeo exportado.")
+    Hint("Texto grande nos primeiros segundos.")
     var text by remember(hook == null) { mutableStateOf(hook?.text ?: "") }
     val focus = LocalFocusManager.current
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -708,7 +696,7 @@ private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
 @Composable
 private fun TranslateTool(vm: SubtitlesViewModel, doc: SubtitleDoc, u: SubtitlesUi, host: SubtitleHost) {
     val busy = u.phase is SubPhase.Working
-    Hint("Traduz as legendas no próprio celular. Cada idioma é baixado uma vez (~30 MB); depois funciona sem internet.")
+    Hint("Cada idioma baixa uma vez (~30 MB) e depois funciona offline.")
     Overline("Para qual idioma", Modifier.padding(top = 4.dp))
     com.soundless.app.subtitles.SubTranslator.languages.filter { it.code != doc.language }.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -757,7 +745,7 @@ private fun TranslationSync(vm: SubtitlesViewModel, doc: SubtitleDoc, host: Subt
     val cues = remember(doc) { doc.cues() }
     val owned = remember(doc, cues) { doc.translationCues(cues) }
     Overline("Sincronizar a tradução", Modifier.padding(top = 18.dp))
-    Hint("Toque numa frase para ouvir. Se a tradução aparece junto da frase errada, mova para a anterior ou a próxima.")
+    Hint("Tradução na frase errada? Mova para a anterior ou a próxima.")
     doc.translation.forEachIndexed { i, line ->
         val on = sel == i
         val ks = owned[i].orEmpty()
@@ -813,7 +801,7 @@ private fun TranslationSync(vm: SubtitlesViewModel, doc: SubtitleDoc, host: Subt
 private fun EmojiTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, auto: Boolean, host: SubtitleHost) {
     if (selected == null) {
         Toggle("Emojis automáticos", auto, { on -> vm.setAutoEmoji(on) },
-            hint = "Escolhe um emoji que combina com as palavras de destaque (no máximo um por bloco).")
+            hint = "Um por legenda, nas palavras de destaque.")
         val withEmoji = doc.words.withIndex().filter { it.value.emoji != null }
         Hint(if (withEmoji.isEmpty()) "Toque numa palavra no vídeo para colocar um emoji nela." else "${withEmoji.size} palavras com emoji. Toque numa para trocar:")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -825,7 +813,7 @@ private fun EmojiTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
     }
     val w = doc.words[selected]
     val suggestion = remember(w.text) { com.soundless.app.core.Emojis.forWord(w.text) }
-    Hint("Emoji acima de “${w.text.trim()}”. Aparece com um pop quando a palavra é dita.")
+    Hint("Emoji acima de “${w.text.trim()}”.")
     if (suggestion != null && suggestion != w.emoji) {
         Chip("Sugerido: $suggestion", false, { vm.setEmoji(selected, suggestion) }, icon = Ph.MagicWand)
         Spacer(Modifier.height(6.dp))
@@ -1046,24 +1034,21 @@ private fun EffectsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?
     }
     val sample = remember(doc.style) { SubtitlePresets.sample(doc.style) }
     EffectPreview(vm, sample)
-    Hint("Toda legenda entra, anima as palavras e sai com efeito. Toque numa palavra no vídeo para dar um efeito só para a legenda dela.")
+    
     Overline("Entrada de cada legenda")
     TransitionChips(st.transIn, allowInherit = false) { t -> if (t != null) vm.style { it.copy(transIn = t) } }
     Text(st.transIn.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
     Overline("Saída", Modifier.padding(top = 12.dp))
     TransitionChips(st.transOut, allowInherit = false) { t -> if (t != null) vm.style { it.copy(transOut = t) } }
     ParamFader("Duração da transição", st.transMs.toFloat(), 120f..800f, 280f, { "${it.toInt()} ms" }, { v -> vm.style { it.copy(transMs = v.toInt()) } }, step = 20f)
-    Toggle("Cada legenda entra diferente", st.varyIn, { on -> vm.style { it.copy(varyIn = on) } }, hint = "A entrada muda a cada legenda e nunca repete a anterior.")
-    Toggle("Cada legenda com efeito de palavra diferente", st.varyWords, { on -> vm.style { it.copy(varyWords = on) } }, hint = "As palavras de cada legenda aparecem de um jeito próprio.")
+    Toggle("Cada legenda entra diferente", st.varyIn, { on -> vm.style { it.copy(varyIn = on) } })
+    Toggle("Cada legenda com efeito de palavra diferente", st.varyWords, { on -> vm.style { it.copy(varyWords = on) } })
     val custom = doc.words.count { it.cueIn != null || it.cueAnim != null || it.cueOut != null }
     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Chip("Sortear efeito único por legenda", false, { vm.shuffleCueEffects() }, icon = Ph.MagicWand)
         if (custom > 0) Chip("Limpar", false, { vm.clearCueEffects() }, icon = Ph.ArrowCounterClockwise)
     }
-    Hint(
-        if (custom > 0) "$custom legendas têm efeito próprio. Toque numa palavra para trocar o da legenda dela."
-        else "Sortear grava um efeito diferente em cada legenda; depois dá para trocar um por um.",
-    )
+    if (custom > 0) Hint("$custom legendas com efeito próprio.")
     Divider()
     SfxSection(vm, st)
     Divider()
@@ -1166,7 +1151,7 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
         val auto by vm.ui.collectAsState()
         Toggle(
             "É música (letra)", auto.musicMode ?: auto.audioOnly, { on -> vm.setMusicMode(on) },
-            hint = "Separa a voz dos instrumentos antes de transcrever: a IA não inventa letra nos trechos só com música.",
+            hint = "Separa a voz antes de transcrever.",
         )
         Spacer(Modifier.height(8.dp))
         Overline("Língua da legenda")
@@ -1178,9 +1163,8 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
             style = Type.Small, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(4.dp))
         Toggle("Gerar já no modo dinâmico", auto.autoDynamic, vm::setAutoDynamic,
-            hint = "Palavras de ênfase com outra fonte, tamanho e posição, como nos vídeos virais. Dá para trocar depois.")
-        Toggle("Emojis automáticos", auto.autoEmoji, { on -> vm.setAutoEmoji(on) },
-            hint = "Um emoji que combina aparece acima das palavras de destaque.")
+            hint = "Ênfases com outra fonte e posição.")
+        Toggle("Emojis automáticos", auto.autoEmoji, { on -> vm.setAutoEmoji(on) })
         Spacer(Modifier.height(8.dp))
         PrimaryButton(Ph.Subtitles, if (vm.models.isReady(model)) "Gerar legendas" else "Baixar modelo e gerar", onClick = onGenerate)
         Text("O modelo é baixado uma vez (precisa de internet só nessa hora).", style = Type.Small, modifier = Modifier.padding(top = 8.dp))
@@ -1210,7 +1194,7 @@ private fun LyricTool(vm: SubtitlesViewModel, v: com.soundless.app.core.LyricVid
             vm.setLyric(v.copy(enabled = true, imageUri = uri.toString()))
         }
     }
-    Hint("Transforme o áudio num vídeo com a letra: escolha o fundo e exporte como Vídeo MP4.")
+    Hint("Escolha o fundo e exporte como Vídeo MP4.")
     Toggle("Vídeo com letra", v.enabled, { on -> vm.setLyric(v.copy(enabled = on)) }, hint = "A prévia mostra o fundo com a letra por cima.")
     if (!v.enabled) return
     Overline("Formato", Modifier.padding(top = 10.dp))
@@ -1244,5 +1228,5 @@ private fun LyricTool(vm: SubtitlesViewModel, v: com.soundless.app.core.LyricVid
         Toggle("Desfocar a imagem", v.blur, { on -> vm.setLyric(v.copy(blur = on)) })
         Chip("Tirar a imagem", false, { vm.setLyric(v.copy(imageUri = null)) }, icon = Ph.X)
     }
-    Hint("Dica: em Modelos e Dinâmico você escolhe o estilo da letra.")
+    
 }

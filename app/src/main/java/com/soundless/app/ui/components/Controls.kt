@@ -198,7 +198,7 @@ fun <T> Segmented(
                     .padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label(opt), style = Type.Label.copy(color = if (on) Palette.Text else Palette.TextDim))
+                Text(label(opt), style = Type.Label.copy(color = if (on) Palette.Text else Palette.TextDim), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
             }
         }
     }

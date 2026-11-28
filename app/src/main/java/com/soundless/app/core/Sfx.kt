@@ -43,18 +43,25 @@ object SfxSynth {
         val n = (rate * dur).toInt()
         val out = FloatArray(n)
         var seed = 0x2545F491L
-        var low = 0f
-        var band = 0f
+        var ic1 = 0f
+        var ic2 = 0f
+        val k = 1f / q
         for (i in 0 until n) {
             seed = seed * 6364136223846793005L + 1442695040888963407L
             val noise = ((seed ushr 33).toInt() and 0xFFFF) / 32768f - 1f
             val t = i / n.toFloat()
             val f = f0 * (f1 / f0).pow(t)
-            val g = 2f * sin(PI.toFloat() * min(f, rate * 0.45f) / rate)
-            // filtro de estado variável (passa-banda)
-            low += g * band
-            val high = noise - low - band / q
-            band += g * high
+            // filtro de estado variável "TPT" (estável em qualquer frequência)
+            val g = kotlin.math.tan(PI * min(f, rate * 0.45f) / rate).toFloat()
+            val a1 = 1f / (1f + g * (g + k))
+            val a2 = g * a1
+            val a3 = g * a2
+            val v3 = noise - ic2
+            val v1 = a1 * ic1 + a2 * v3
+            val v2 = ic2 + a2 * ic1 + a3 * v3
+            ic1 = 2f * v1 - ic1
+            ic2 = 2f * v2 - ic2
+            val band = v1
             val env = if (t < attackFrac) (t / attackFrac).pow(1.6f) else ((1f - t) / (1f - attackFrac)).pow(2.2f)
             out[i] = band * env
         }

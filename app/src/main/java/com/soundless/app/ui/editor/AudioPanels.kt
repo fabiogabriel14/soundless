@@ -97,7 +97,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                     Overline("Quanto tirar", Modifier.padding(top = 18.dp))
                     ParamFader(
                         "Intensidade", s.reductionDb, 6f..100f, 100f, ::fmtReduction, { v -> vm.update { it.copy(engine = if (it.engine == Engine.Off) Engine.DeepFilter else it.engine, reductionDb = v) } },
-                        hint = "Menos = mais natural (deixa um pouco do ambiente).", step = 1f,
+                        hint = "Menos = mais natural.", step = 1f,
                     )
                     ParamFader(
                         "Eco da sala", s.dereverb, 0f..1f, 0f, { if (it <= 0f) "desl." else pct(it) },
@@ -130,7 +130,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                         ParamFader(
                             "Pós-filtro", s.postFilter, 0f..0.05f, 0f, { if (it <= 0f) "desl." else pct(it / 0.05f) },
                             { v -> vm.update { it.copy(postFilter = v) } },
-                            hint = "Limpa o resíduo entre palavras. Exagerado, afina a voz.", enabled = df, step = 0.0005f,
+                            hint = "Exagerado, afina a voz.", enabled = df, step = 0.0005f,
                         )
                         ParamFader(
                             "Sensibilidade a ruído", s.noiseFloorDb, -25f..0f, -15f, { String.format(Locale.US, "%+.0f dB", it) },
@@ -146,7 +146,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                         )
                         ParamFader(
                             "Noise gate", s.gateDb, -80f..-20f, CleanSettings.GATE_OFF, ::fmtGate, { v -> vm.update { it.copy(gateDb = v) } },
-                            hint = "Silencia o que fica abaixo do limiar entre as frases.", step = 1f,
+                            hint = "Silencia o fundo entre as frases.", step = 1f,
                         )
                         ParamFader(
                             "Tamanho da sala (eco)", s.roomT60, 0.3f..1.5f, 0.6f, { String.format(Locale.US, "%.1f s", it) },
@@ -207,7 +207,7 @@ private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean,
     Overline("Cor do som", Modifier.padding(top = 18.dp))
     ParamFader("Calor (válvula)", s.warmth, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(warmth = v) } }, step = 1f, hint = "Saturação suave: som mais cheio e analógico.")
     ParamFader("Brilho harmônico", s.exciter, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(exciter = v) } }, step = 1f, hint = "Agudos mais vivos sem chiado.")
-    ParamFader("Compressão", s.leveling, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(leveling = v) } }, step = 1f, hint = "Nivela a voz: falas baixas e altas ficam parecidas.")
+    ParamFader("Compressão", s.leveling, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(leveling = v) } }, step = 1f, hint = "Falas baixas e altas ficam parecidas.")
 
     Overline("Ambiente", Modifier.padding(top = 18.dp))
     ParamFader("Reverb", s.reverb, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(reverb = v) } }, step = 1f)
@@ -298,12 +298,12 @@ private fun LearnNoiseCard(vm: EditorViewModel, u: EditorUi) {
             ParamFader(
                 "Quanto tirar", s.profileReduction, 0f..1f, 0.7f, { if (it < 0.02f) "desligado" else "${(it * 100).toInt()}%" },
                 { v -> vm.update { it.copy(profileReduction = v) } }, step = 0.01f,
-                hint = "Muito alto pode deixar a voz metálica nas frequências do barulho.",
+                hint = "Alto demais deixa a voz metálica.",
             )
             Toggle(
                 "Só este ruído (manter o ambiente)", s.engine == Engine.Off,
                 { only -> vm.update { it.copy(engine = if (only) Engine.Off else Engine.DeepFilter) } },
-                hint = "Desliga a IA geral: sai só o barulho aprendido e o resto do som continua.",
+                hint = "Remove só o barulho aprendido.",
             )
         }
     }

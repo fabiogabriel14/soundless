@@ -96,7 +96,7 @@ fun RecorderScreen(recorder: Recorder, settings: CleanSettings, onBack: () -> Un
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel).border(1.dp, Palette.Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
         ) {
-            Toggle("Ouvir a voz limpa no fone", ui.monitoring, recorder::setMonitoring, hint = "Use fone com fio para não realimentar o microfone.")
+            Toggle("Ouvir a voz limpa no fone", ui.monitoring, recorder::setMonitoring, hint = "Use fone com fio.")
         }
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
