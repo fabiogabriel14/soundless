@@ -98,6 +98,72 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
     val userFonts: StateFlow<List<FontEntry>> = c.fonts.user
 
+    // ---------- meus estilos ----------
+    private val myStore = com.soundless.app.subtitles.MyStyleStore(app)
+    private val _myStyles = MutableStateFlow(myStore.all())
+    val myStyles: StateFlow<List<com.soundless.app.subtitles.MyStyle>> = _myStyles.asStateFlow()
+
+    /** Salva o estilo atual (fonte, cores, efeitos, transições, som) com um nome. */
+    fun saveMyStyle(name: String) {
+        val d = _ui.value.doc ?: return
+        myStore.add(name.trim().ifBlank { "Meu estilo" }.take(32), d.style)
+        _myStyles.value = myStore.all()
+        _ui.update { it.copy(notice = "Estilo salvo em Meus estilos") }
+    }
+
+    fun renameMyStyle(id: String, name: String) { myStore.rename(id, name.trim().take(32)); _myStyles.value = myStore.all() }
+    fun deleteMyStyle(id: String) { myStore.delete(id); _myStyles.value = myStore.all() }
+    fun applyMyStyle(m: com.soundless.app.subtitles.MyStyle) = style { m.style }
+
+    // ---------- som de entrada na prévia ----------
+    private val sfx by lazy { com.soundless.app.media.SfxPlayer(app) }
+    private var sfxDoc: SubtitleDoc? = null
+    private var sfxStarts: LongArray = LongArray(0)
+    private var lastHead = -1L
+
+    /** Chamado a cada quadro da prévia: toca o som quando uma legenda entra. */
+    fun onPlayhead(ms: Long, playing: Boolean) {
+        val d = _ui.value.doc
+        if (d == null || d.style.sfx == com.soundless.app.core.SubSfx.None) { lastHead = ms; return }
+        if (sfxDoc !== d) {
+            sfxDoc = d
+            sfxStarts = d.cues().map { it.startMs }.toLongArray()
+            sfx.prepare(d.style.sfx)
+        }
+        val prev = lastHead
+        lastHead = ms
+        if (!playing || prev < 0 || ms <= prev || ms - prev > 400) return
+        val k = java.util.Arrays.binarySearch(sfxStarts, prev + 1).let { if (it < 0) -it - 1 else it }
+        if (k < sfxStarts.size && sfxStarts[k] <= ms) sfx.play(d.style.sfx, d.style.sfxDb, k)
+    }
+
+    /** Toca o som escolhido uma vez (ao escolher na lista). */
+    fun previewSfx(kind: com.soundless.app.core.SubSfx, db: Float) = sfx.play(kind, db, 0)
+
+    // ---------- linha do tempo das legendas ----------
+    /**
+     * Novo início/fim de uma legenda (palavras [first]..[last]): as palavras de dentro são
+     * reescaladas proporcionalmente, então o karaokê continua batendo. Não invade as vizinhas.
+     */
+    fun retimeCue(first: Int, last: Int, newStart: Long, newEnd: Long) {
+        val d = _ui.value.doc ?: return
+        if (first !in d.words.indices || last !in d.words.indices || last < first) return
+        val oldS = d.words[first].startMs
+        val oldE = d.words[last].endMs
+        val minS = d.words.getOrNull(first - 1)?.endMs ?: 0L
+        val maxE = d.words.getOrNull(last + 1)?.startMs ?: Long.MAX_VALUE
+        var s = newStart.coerceAtLeast(minS)
+        var e = newEnd.coerceAtMost(maxE)
+        val minLen = 80L * (last - first + 1)
+        if (e - s < minLen) { if (newStart != oldS) s = e - minLen else e = s + minLen }
+        if (s < minS || e > maxE) return
+        val k = (e - s).toDouble() / (oldE - oldS).coerceAtLeast(1)
+        fun map(t: Long) = s + ((t - oldS) * k).toLong()
+        val words = d.words.toMutableList()
+        for (i in first..last) words[i] = words[i].copy(startMs = map(words[i].startMs), endMs = map(words[i].endMs).coerceAtLeast(map(words[i].startMs) + 30))
+        setDoc(d.copy(words = words), coalesce = true)
+    }
+
     private var uri: Uri? = null
     private var job: Job? = null
     private var saveJob: Job? = null
@@ -642,6 +708,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
     override fun onCleared() {
+        runCatching { sfx.release() }
         transcriber.abort()
         val u = uri
         val d = _ui.value.doc

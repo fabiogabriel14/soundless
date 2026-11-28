@@ -1,5 +1,7 @@
 package com.soundless.app.core
 
+import kotlin.math.max
+
 private typealias TR = SubTransition
 private typealias AN = SubAnimation
 
@@ -227,6 +229,9 @@ data class SubtitleStyle(
     /** Segundo contorno por fora do primeiro (efeito adesivo), em % da letra. */
     val outline2Pct: Float = 0f,
     val outline2Color: Int = 0xFFFFFFFF.toInt(),
+    /** Som quando cada legenda entra. */
+    val sfx: SubSfx = SubSfx.None,
+    val sfxDb: Float = -10f,
 ) {
     val textCase get() = when { lowercase -> TextCase.Lower; uppercase -> TextCase.Upper; else -> TextCase.Normal }
     fun withCase(c: TextCase) = copy(uppercase = c == TextCase.Upper, lowercase = c == TextCase.Lower)
@@ -334,6 +339,19 @@ data class SubtitleDoc(
     fun cueAlign(cue: Cue): Int = words[cue.wordIdx.first()].align ?: style.align
     fun cueRotation(cue: Cue): Float = words[cue.wordIdx.first()].rotation ?: 0f
 
+    /**
+     * Mesma legenda adaptada a outro formato de vídeo: o tamanho acompanha a largura
+     * (com limite) e, ao virar paisagem, a legenda desce para a faixa de baixo.
+     */
+    fun forAspect(fromAspect: Float, toAspect: Float): SubtitleDoc {
+        if (fromAspect <= 0f || toAspect <= 0f || kotlin.math.abs(fromAspect - toAspect) < 0.01f) return this
+        val k = kotlin.math.sqrt(toAspect / fromAspect).coerceIn(0.7f, 1.6f)
+        var st = style.copy(sizePct = (style.sizePct * k).coerceIn(2f, 14f))
+        if (toAspect > 1.05f && fromAspect < 1f) st = st.copy(positionY = maxOf(st.positionY, 0.8f))
+        if (toAspect < 1f && fromAspect > 1.05f) st = st.copy(positionY = minOf(st.positionY, 0.72f))
+        return copy(style = st)
+    }
+
     /** Transição de entrada do bloco [ci] da lista de blocos. */
     fun cueTransIn(cue: Cue, ci: Int): SubTransition =
         words[cue.wordIdx.first()].cueIn ?: if (style.varyIn) SubTransition.varied[ci.mod(SubTransition.varied.size)] else style.transIn
@@ -370,26 +388,69 @@ object Keywords {
         "have", "has", "had", "do", "does", "did", "what", "when", "where", "which", "who", "about", "there", "their",
     )
 
+    /** Palavras que costumam carregar a mensagem (promessa, alerta, contraste). */
+    private val power = setOf(
+        "nunca", "sempre", "tudo", "nada", "ninguém", "todos", "grátis", "gratuito", "segredo", "secreto", "erro", "erros",
+        "melhor", "pior", "maior", "menor", "rápido", "fácil", "simples", "difícil", "importante", "atenção", "cuidado",
+        "proibido", "incrível", "absurdo", "dinheiro", "lucro", "resultado", "resultados", "verdade", "mentira", "agora",
+        "hoje", "nunca", "jamais", "único", "única", "primeiro", "último", "chave", "perigo", "problema", "solução", "milhão",
+        "milhões", "mil", "bilhão", "dobro", "metade", "zero", "sim", "não",
+        "never", "always", "everything", "nothing", "free", "secret", "mistake", "best", "worst", "biggest", "fast", "easy",
+        "simple", "important", "money", "truth", "now", "today", "only", "first", "last", "key", "million", "billion", "zero",
+    )
+    private val numberWords = setOf(
+        "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "cem", "cento", "mil", "milhão",
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "hundred", "thousand",
+    )
+
+    private fun clean(raw: String) = raw.lowercase().trim().trim { !it.isLetterOrDigit() && it != '%' && it != '$' }
+
     fun isStop(raw: String): Boolean {
-        val w = raw.lowercase().trim().trim { !it.isLetterOrDigit() }
-        return w.isEmpty() || w in stop
+        val w = clean(raw).trim { !it.isLetterOrDigit() }
+        return w.isEmpty() || (w in stop && w !in power)
     }
 
+    /** Peso da palavra só pelo texto (0 = nunca destacar). */
     fun score(raw: String): Int {
-        val w = raw.lowercase().trim().trim { !it.isLetterOrDigit() && it != '%' && it != '$' }
-        if (w.isEmpty() || w in stop) return 0
+        val w = clean(raw)
+        if (w.isEmpty() || (w in stop && w !in power)) return 0
         if (w.any { it.isDigit() } || "%" in w || "$" in w || w.startsWith("r$")) return 100
+        if (w in numberWords) return 70
+        if (w in power) return 60
         val letters = w.count { it.isLetter() }
         return if (letters >= 6) letters else 0
     }
 
-    /** Índices (em doc.words) destacados em cada bloco: 1 palavra, ou 2 em blocos com 6+ palavras. */
+    /**
+     * Peso no contexto: soma o texto, nomes próprios (maiúscula no meio da frase), exclamação
+     * e a ênfase medida na fala (volume/duração).
+     */
+    fun scoreAt(doc: SubtitleDoc, i: Int): Float {
+        val w = doc.words[i]
+        var s = score(w.text).toFloat()
+        val t = w.text.trim()
+        val prev = doc.words.getOrNull(i - 1)?.text?.trim()
+        val sentenceStart = prev == null || prev.lastOrNull()?.let { it in ".!?…" } == true
+        if (!sentenceStart && t.firstOrNull()?.isUpperCase() == true && t.length >= 3 && !isStop(t)) s = max(s, 65f)
+        if (s <= 0f && w.prominence < 0.7f) return 0f
+        if (t.endsWith("!")) s += 15f
+        s += w.prominence * 40f
+        return s
+    }
+
+    /** Índices (em doc.words) destacados em cada bloco: 1 palavra, ou 2 em blocos com 6+ palavras (nunca vizinhas). */
     fun pick(doc: SubtitleDoc, cues: List<Cue>): Set<Int> {
         val out = HashSet<Int>()
         for (c in cues) {
             val n = if (c.wordIdx.size >= 6) 2 else 1
-            c.wordIdx.map { it to score(doc.words[it].text) }.filter { it.second > 0 }
-                .sortedByDescending { it.second }.take(n).forEach { out += it.first }
+            val ranked = c.wordIdx.map { it to scoreAt(doc, it) }.filter { it.second >= 6f }.sortedByDescending { it.second }
+            val chosen = mutableListOf<Int>()
+            for ((i, _) in ranked) {
+                if (chosen.size >= n) break
+                if (chosen.any { kotlin.math.abs(it - i) <= 1 }) continue
+                chosen += i
+            }
+            out += chosen
         }
         return out
     }

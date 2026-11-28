@@ -107,6 +107,11 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                     val wav = File(work, "$base.lyric.wav")
                     try {
                         renderWav(areq, segments, settings, Monitor.Processed, gainDb, wav) { onPhase(Phase("Processando o áudio", it)) }
+                        req.subtitles?.takeIf { burn && it.style.sfx != com.soundless.app.core.SubSfx.None }?.let { sd ->
+                            val tr = req.trim.startMs..req.trim.end(req.media.durationMs)
+                            val cut = sd.without(com.soundless.app.core.CutPlanner.gaps(tr, segments))
+                            runCatching { SfxTrack.mixInto(wav, sd.style.sfx, sd.style.sfxDb, SfxTrack.cueTimes(cut, segments)) }
+                        }
                         val bg = com.soundless.app.core.LyricBackground.render(context, lyric, lyric.aspect.w, lyric.aspect.h)
                         val trimRange = req.trim.startMs..req.trim.end(req.media.durationMs)
                         val subs = req.subtitles?.takeIf { burn }?.without(com.soundless.app.core.CutPlanner.gaps(trimRange, segments))
@@ -304,6 +309,18 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 .build()
             sequences += EditedMediaItemSequence(listOf(edited), /* isLooping= */ true)
         }
+        // som de entrada de cada legenda (whoosh, pop...): trilha própria do tamanho do vídeo
+        val sfxFile: File? = subs?.takeIf { renderer != null && it.style.sfx != com.soundless.app.core.SubSfx.None }?.let { sd ->
+            val total = segments.sumOf { it.last - it.first }
+            val f = File(Publisher.workDir(context), "sfx_${System.nanoTime()}.wav")
+            runCatching {
+                withContext(Dispatchers.IO) { SfxTrack.writeTrack(f, sd.style.sfx, sd.style.sfxDb, SfxTrack.cueTimes(sd, segments), total) }
+                f
+            }.getOrNull()
+        }
+        sfxFile?.let { f ->
+            sequences += EditedMediaItemSequence(listOf(EditedMediaItem.Builder(MediaItem.fromUri(android.net.Uri.fromFile(f))).setRemoveVideo(true).build()))
+        }
         val composition = Composition.Builder(sequences)
             // vídeo HDR (ex.: 4K HDR10+ da câmera Samsung) com legenda/efeitos: converte para SDR.
             // Sem isso o Media3 trata a legenda como imagem HDR e a exportação falha.
@@ -344,6 +361,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 }
             } finally {
                 poller.cancel()
+                sfxFile?.delete()
             }
         }
     }

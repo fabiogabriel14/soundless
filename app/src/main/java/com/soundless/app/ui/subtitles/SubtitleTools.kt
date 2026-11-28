@@ -179,7 +179,7 @@ fun SubtitleTools(
                 SubTool.Color -> ColorTool(vm, doc, selected)
                 SubTool.Style -> StyleTool(vm, doc, selected)
                 SubTool.Position -> PositionTool(vm, doc, selected, u.moveScope, positionMs)
-                SubTool.Timing -> TimingTool(vm, doc, selected)
+                SubTool.Timing -> TimingTool(vm, doc, selected, positionMs, media.durationMs, host)
                 SubTool.Lyric -> LyricTool(vm, u.lyric)
             }
             Spacer(Modifier.height(24.dp))
@@ -333,6 +333,7 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
 @UnstableApi
 @Composable
 private fun TemplatesTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
+    MyStylesSection(vm, doc)
     Hint("${SubtitlePresets.all.size} modelos. Cada um traz fonte, cores, contorno, posição, entrada, saída e efeito das palavras. O escolhido fica animando aqui. Palavras que você personalizou mantêm o próprio estilo.")
     // miniaturas em duas colunas por categoria, desenhadas pelo mesmo renderizador da exportação
     SubtitlePresets.categories.forEach { cat ->
@@ -600,7 +601,14 @@ private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int
 
 @UnstableApi
 @Composable
-private fun TimingTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
+private fun TimingTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, durationMs: Long, host: SubtitleHost) {
+    SubtitleTimeline(
+        doc, positionMs, durationMs, selected,
+        onSeek = host.seek,
+        onSelect = { i -> vm.select(i); host.pause() },
+        onRetime = { f, l, s, e -> vm.retimeCue(f, l, s, e) },
+    )
+    Divider()
     if (selected != null) {
         val w = doc.words[selected]
         Overline("Esta palavra")
@@ -863,6 +871,97 @@ private fun AppliesToAll(vm: SubtitlesViewModel) {
     }
 }
 
+/** Meus estilos: salvar o visual atual e reaplicar com um toque (segure para renomear/excluir). */
+@kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@UnstableApi
+@Composable
+private fun MyStylesSection(vm: SubtitlesViewModel, doc: SubtitleDoc) {
+    val mine by vm.myStyles.collectAsState()
+    var naming by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<com.soundless.app.subtitles.MyStyle?>(null) }
+    var renaming by remember { mutableStateOf<com.soundless.app.subtitles.MyStyle?>(null) }
+    Overline("Meus estilos", Modifier.padding(bottom = 6.dp))
+    val cards: List<com.soundless.app.subtitles.MyStyle?> = listOf<com.soundless.app.subtitles.MyStyle?>(null) + mine
+    cards.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { m ->
+                if (m == null) {
+                    // cartão "salvar o atual"
+                    Column(
+                        Modifier.weight(1f).height(118.dp).clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, Palette.LineStrong, RoundedCornerShape(12.dp))
+                            .clickable { naming = true },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(Ph.Plus, null, tint = Palette.Signal, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Text("Salvar estilo atual", style = Type.Label)
+                    }
+                } else {
+                    val on = doc.style == m.style
+                    val sample = remember(m.style) { SubtitlePresets.sample(m.style) }
+                    Column(
+                        Modifier.weight(1f).height(118.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                            .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
+                            .combinedClickable(onClick = { vm.applyMyStyle(m) }, onLongClick = { menuFor = m }),
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(80.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                drawIntoCanvas { c ->
+                                    val scale = 0.5f
+                                    val vw = size.width / scale
+                                    val vh = size.height / scale * 2.6f
+                                    val nc = c.nativeCanvas
+                                    nc.save(); nc.scale(scale, scale); nc.translate(0f, (size.height / scale - vh) / 2f)
+                                    vm.renderer.draw(nc, vw.toInt(), vh.toInt(), sample, sample.cues(), 1300)
+                                    nc.restore()
+                                }
+                            }
+                        }
+                        Row(Modifier.padding(horizontal = 10.dp).weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Text(m.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Icon(Ph.DotsThreeVertical, "Opções", tint = Palette.TextFaint, modifier = Modifier.size(16.dp).clickable { menuFor = m })
+                        }
+                    }
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    if (naming) TextInputDialog("Nome do estilo", "Meu estilo ${mine.size + 1}", "Salvar", { vm.saveMyStyle(it); naming = false }, { naming = false })
+    renaming?.let { m -> TextInputDialog("Renomear", m.name, "Salvar", { vm.renameMyStyle(m.id, it); renaming = null }, { renaming = null }) }
+    menuFor?.let { m ->
+        com.soundless.app.ui.components.AppDialog({ menuFor = null }) {
+            Text(m.name, style = Type.Title)
+            Spacer(Modifier.height(10.dp))
+            MenuItem(Ph.Check, "Aplicar") { vm.applyMyStyle(m); menuFor = null }
+            MenuItem(Ph.PencilSimple, "Renomear") { renaming = m; menuFor = null }
+            MenuItem(Ph.Trash, "Excluir", danger = true) { vm.deleteMyStyle(m.id); menuFor = null }
+        }
+    }
+}
+
+/** Som tocado quando cada legenda entra. */
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@UnstableApi
+@Composable
+private fun SfxSection(vm: SubtitlesViewModel, st: com.soundless.app.core.SubtitleStyle) {
+    Overline("Som na entrada", Modifier.padding(top = 4.dp))
+    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.soundless.app.core.SubSfx.entries.forEach { k ->
+            Chip(k.label, st.sfx == k, {
+                vm.style { it.copy(sfx = k) }
+                if (k != com.soundless.app.core.SubSfx.None) vm.previewSfx(k, st.sfxDb)
+            })
+        }
+    }
+    if (st.sfx != com.soundless.app.core.SubSfx.None) {
+        ParamFader("Volume do som", st.sfxDb, -30f..0f, -10f, { "${it.toInt()} dB" }, { v -> vm.style { it.copy(sfxDb = v) } }, step = 1f)
+    }
+}
+
 /** Prévia em loop do efeito (entrada, palavras e saída), desenhada pelo renderizador da exportação. */
 @UnstableApi
 @Composable
@@ -964,6 +1063,8 @@ private fun EffectsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?
         if (custom > 0) "$custom legendas têm efeito próprio. Toque numa palavra para trocar o da legenda dela."
         else "Sortear grava um efeito diferente em cada legenda; depois dá para trocar um por um.",
     )
+    Divider()
+    SfxSection(vm, st)
     Divider()
     Overline("Efeito das palavras")
     AnimationChips(st.animation, allowInherit = false) { a -> if (a != null) vm.style { it.copy(animation = a) } }

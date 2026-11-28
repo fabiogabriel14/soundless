@@ -351,4 +351,108 @@ class E2eTest {
         assertTrue("quadro lento demais: ${worst / 1_000_000} ms", worst < 120_000_000L)
     }
 
+
+    /** Sons de entrada: cada um gera áudio válido; a trilha e a mistura no WAV saem no lugar certo. */
+    @Test
+    fun f2_subtitleSfx() {
+        for (k in com.soundless.app.core.SubSfx.entries) {
+            val x = com.soundless.app.core.SfxSynth.render(k, 22_050)
+            if (k == com.soundless.app.core.SubSfx.None) continue
+            assertTrue("${k.name} vazio", x.isNotEmpty() && x.all { it.isFinite() } && x.maxOf { kotlin.math.abs(it) } > 0.5f)
+        }
+        val doc = SubtitleDoc(words("um dois três quatro cinco seis sete oito", 0, 500)).let { it.copy(style = it.style.copy(maxWordsPerLine = 2, maxLines = 1, sfx = com.soundless.app.core.SubSfx.Pop)) }
+        val times = com.soundless.app.export.SfxTrack.cueTimes(doc, listOf(0L..4000L))
+        log("sons em: $times")
+        assertEquals(4, times.size)
+        val f = File(ctx.cacheDir, "e2e_sfx.wav")
+        com.soundless.app.export.SfxTrack.writeTrack(f, com.soundless.app.core.SubSfx.Pop, -6f, times, 4000)
+        assertEquals(44L + 4000L * 22050 / 1000 * 2, f.length())
+        // com corte no meio, os instantes encolhem
+        val cut = com.soundless.app.export.SfxTrack.cueTimes(doc, listOf(0L..1000L, 2000L..4000L))
+        log("com corte: $cut")
+        assertTrue(cut.last() < times.last())
+    }
+
+    /**
+     * Telas reais do app: abre o editor com um vídeo e legendas, passa por cada aba e
+     * ferramenta e salva capturas (para revisar o visual). Falha só se o app travar.
+     */
+    @Test
+    fun g1_uiScreens() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val app = ctx.applicationContext as SoundlessApp
+        val out = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+        val dev = androidx.test.uiautomator.UiDevice.getInstance(inst)
+        runCatching { inst.uiAutomation.grantRuntimePermission(ctx.packageName, android.Manifest.permission.POST_NOTIFICATIONS) }
+        runCatching { inst.uiAutomation.grantRuntimePermission(ctx.packageName, android.Manifest.permission.RECORD_AUDIO) }
+        app.container.prefs.onboarded = true
+        // vídeo de teste (o do d2) + legendas prontas com estilo dinâmico
+        var src = File(ctx.cacheDir, "e2e_video.mp4")
+        if (!src.exists()) runBlocking {
+            val m0 = media(asset("en.wav"))
+            val d = SubtitleDoc(words("Ask not what your country can do for you", 100, 250), language = "en")
+            val r = ExportRunner(ctx, app.container.fonts).run(
+                RenderRequest(m0, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, d, true, false, lyric = LyricVideo(enabled = true)),
+            ) { }
+            ctx.contentResolver.openInputStream(r.outputs.first().uri)!!.use { i -> src.outputStream().use { i.copyTo(it) } }
+        }
+        val uri = Uri.fromFile(src)
+        val doc = SubtitleDoc(words("Isso muda tudo no seu vídeo agora mesmo com legenda bonita", 200, 330), language = "pt")
+        val dyn = com.soundless.app.core.DynamicLayout.generate(doc, com.soundless.app.core.DynamicThemes.all.first(), com.soundless.app.core.Energy.Mid)
+        app.container.subtitles.save(uri, dyn)
+
+        android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.LAX)
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).setClassName(ctx, "com.soundless.app.MainActivity")
+            .setDataAndType(uri, "video/mp4").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        ctx.startActivity(intent)
+        fun shot(name: String) {
+            dev.waitForIdle(1500)
+            Thread.sleep(900)
+            inst.uiAutomation.takeScreenshot()?.let { b ->
+                File(out, "ui_$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+                b.recycle()
+            }
+            log("captura $name")
+        }
+        fun tap(text: String): Boolean {
+            val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 4000) ?: return false.also { log("não achei: $text") }
+            o.click(); return true
+        }
+        fun tapTool(text: String): Boolean {
+            repeat(4) {
+                dev.findObject(androidx.test.uiautomator.By.text(text))?.let { it.click(); return true }
+                // barra de ferramentas rola na horizontal
+                val y = dev.findObject(androidx.test.uiautomator.By.text("Modelos"))?.visibleCenter?.y
+                    ?: dev.findObject(androidx.test.uiautomator.By.text("Fonte"))?.visibleCenter?.y ?: return false
+                dev.swipe(dev.displayWidth * 4 / 5, y, dev.displayWidth / 5, y, 20)
+                Thread.sleep(400)
+            }
+            log("não achei ferramenta: $text"); return false
+        }
+        dev.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Legendas")), 15000)
+        shot("01_audio")
+        if (tap("Cortes")) shot("02_cortes")
+        if (tap("Música")) shot("03_musica")
+        if (tap("Legendas")) {
+            shot("04_legendas")
+            for ((i, t) in listOf("Modelos", "Efeitos", "Estilo", "Tempo", "Texto", "Fonte", "Cor", "Posição", "Título", "Traduzir", "Emojis").withIndex()) {
+                if (tapTool(t)) shot("%02d_%s".format(5 + i, t.lowercase().replace("í", "i").replace("ç", "c").replace("ã", "a").replace("é", "e")))
+            }
+            // ferramentas rolam: captura também a parte de baixo de Efeitos
+            if (tapTool("Efeitos")) {
+                dev.swipe(dev.displayWidth / 2, dev.displayHeight * 9 / 10, dev.displayWidth / 2, dev.displayHeight * 6 / 10, 30)
+                shot("16_efeitos_baixo")
+            }
+        }
+        if (tap("Exportar")) {
+            shot("17_exportar")
+            dev.swipe(dev.displayWidth / 2, dev.displayHeight * 9 / 10, dev.displayWidth / 2, dev.displayHeight * 4 / 10, 30)
+            shot("18_exportar_baixo")
+            dev.pressBack()
+        }
+        dev.pressBack(); dev.pressBack()
+        shot("19_inicio")
+        assertTrue(File(out, "ui_01_audio.png").exists())
+    }
+
 }

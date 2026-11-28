@@ -130,6 +130,22 @@ fun ExportSheet(
             }
             Text(formatHint(o.format), style = Type.Small, modifier = Modifier.padding(top = 8.dp))
 
+            // várias versões de uma vez (um arquivo por formato)
+            var versions by remember { mutableStateOf(setOf(u.edit.frame)) }
+            if (media.hasVideo && o.format == ExportFormat.Mp4) {
+                Spacer(Modifier.height(18.dp))
+                Overline("Versões")
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.soundless.app.core.Frame.entries.forEach { f ->
+                        Chip(f.label, f in versions, {
+                            versions = if (f in versions) (versions - f).ifEmpty { versions } else versions + f
+                        })
+                    }
+                }
+                if (versions.size > 1) Text("${versions.size} arquivos, um por formato. A legenda se ajusta a cada um.", style = Type.Small, modifier = Modifier.padding(top = 8.dp))
+            }
+
             Spacer(Modifier.height(18.dp))
             Overline("Volume final (loudness)")
             Spacer(Modifier.height(8.dp))
@@ -159,7 +175,9 @@ fun ExportSheet(
             Info(Ph.Lightning, "Roda em segundo plano. Dá para sair do app e acompanhar pela notificação.")
             Info(Ph.FolderOpen, if (video) "Salvo em Filmes/Soundless" else "Salvo em Música/Soundless")
             Spacer(Modifier.height(16.dp))
-            PrimaryButton(Ph.DownloadSimple, "Exportar") { jobId = vm.export(su.doc, su.burn, su.saveSrt, su.lyric.takeIf { lyricOn }) }
+            PrimaryButton(Ph.DownloadSimple, if (versions.size > 1 && video) "Exportar ${versions.size} versões" else "Exportar") {
+                jobId = vm.export(su.doc, su.burn, su.saveSrt, su.lyric.takeIf { lyricOn }, frames = versions.toList().sortedBy { it.ordinal }.takeIf { video })
+            }
         }
     }
 }

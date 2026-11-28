@@ -575,6 +575,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun export(
         subtitles: com.soundless.app.core.SubtitleDoc? = null, burn: Boolean = false, srt: Boolean = false,
         lyric: com.soundless.app.core.LyricVideo? = null,
+        /** Várias versões de formato (9:16, 1:1, 16:9...): um arquivo por formato. */
+        frames: List<com.soundless.app.core.Frame>? = null,
     ): String? {
         val u = _ui.value
         val media = u.media ?: return null
@@ -594,17 +596,25 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 com.soundless.app.core.MotionPlan.impactsFrom(subs ?: doc), faceTrack,
             )
         } else null
+        val baseEdit = if (media.hasVideo) u.edit else u.edit.copy(transition = com.soundless.app.core.Transition.None, slowZoom = false, emphasisZoom = false, frame = com.soundless.app.core.Frame.Original)
+        val srcAspect = media.displayWidth.toFloat() / media.displayHeight.coerceAtLeast(1)
+        val designAspect = baseEdit.frame.aspect ?: srcAspect
+        val list = frames?.takeIf { media.hasVideo && opts.format == ExportFormat.Mp4 && it.isNotEmpty() } ?: listOf(baseEdit.frame)
         return c.exportQueue.enqueue(
-            listOf(
+            list.mapIndexed { k, frame ->
+                val edit = baseEdit.copy(frame = frame)
+                val s = subs?.forAspect(designAspect, frame.aspect ?: srcAspect)
                 RenderRequest(
-                    media, u.settings, opts, u.trim, preset, subs, (burn && subs != null && media.hasVideo) || (lyricOn && subs != null), srt && subs != null,
-                    keep = keep, edit = if (media.hasVideo) u.edit else u.edit.copy(transition = com.soundless.app.core.Transition.None, slowZoom = false, emphasisZoom = false, frame = com.soundless.app.core.Frame.Original),
+                    media, u.settings, opts, u.trim, preset, s, (burn && s != null && media.hasVideo) || (lyricOn && s != null),
+                    // o .srt sai uma vez só
+                    srt && s != null && k == 0,
+                    keep = keep, edit = edit,
                     motion = motion, music = u.music.takeIf { it.enabled }, noiseProfile = live.noiseProfile,
                     aiAudio = aiFileForExport()?.let { Uri.fromFile(it) },
                     bypassCleaner = aiFileForExport() != null && aiUi.value.settings.bypassCleaner,
                     lyric = lyric?.takeIf { lyricOn },
-                ),
-            ),
+                )
+            },
         ).first()
     }
 

@@ -111,6 +111,7 @@ fun EditorScreen(
             withFrameNanos { }
             position = vm.player.currentPosition
             playing = vm.player.isPlaying
+            subs.onPlayhead(position, playing)
             if (!playing) vm.live.meters.decay()
         }
     }
