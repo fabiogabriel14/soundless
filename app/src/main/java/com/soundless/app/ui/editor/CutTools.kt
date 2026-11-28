@@ -169,8 +169,7 @@ private fun Status(icon: ImageVector, text: String) {
 @Composable
 private fun StylesTool(vm: EditorViewModel, e: VideoEdit, video: Boolean) {
     Text(
-        if (video) "Um toque aplica cortes e efeitos juntos. Ajuste o resto nas outras abas."
-        else "Um toque aplica os cortes. Ajuste o resto nas outras abas.",
+        if (video) "Cortes e efeitos com um toque." else "Cortes com um toque.",
         style = Type.Small, modifier = Modifier.padding(bottom = 8.dp),
     )
     CutStyles.all.chunked(2).forEach { row ->

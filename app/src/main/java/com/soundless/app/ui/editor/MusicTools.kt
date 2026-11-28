@@ -51,8 +51,7 @@ fun MusicTools(vm: EditorViewModel, u: EditorUi, onPick: () -> Unit, modifier: M
                     Text("Música de fundo", style = Type.Title)
                 }
                 Text(
-                    "Escolha uma música do celular. Ela abaixa sozinha quando alguém fala e volta quando a fala para, " +
-                        "com entrada e saída suaves. Se for mais curta que o vídeo, repete.",
+                    "Abaixa sozinha quando alguém fala.",
                     style = Type.Small, modifier = Modifier.padding(vertical = 8.dp),
                 )
                 PrimaryButton(Ph.MusicNotes, "Escolher música", onClick = onPick)

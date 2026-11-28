@@ -172,7 +172,7 @@ fun ExportSheet(
             }
 
             Spacer(Modifier.height(16.dp))
-            Info(Ph.Lightning, "Roda em segundo plano. Dá para sair do app e acompanhar pela notificação.")
+            Info(Ph.Lightning, "Continua mesmo se você sair do app.")
             Info(Ph.FolderOpen, if (video) "Salvo em Filmes/Soundless" else "Salvo em Música/Soundless")
             Spacer(Modifier.height(16.dp))
             PrimaryButton(Ph.DownloadSimple, if (versions.size > 1 && video) "Exportar ${versions.size} versões" else "Exportar") {

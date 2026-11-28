@@ -154,7 +154,8 @@ fun EditorScreen(
     val maxStage = (screenH * if (keyboard) 0.22f else stageFrac).dp
 
     Column(Modifier.fillMaxSize()) {
-        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport)
+        // desfazer/refazer do topo são do áudio: só aparecem na aba Áudio (dá espaço ao nome do arquivo)
+        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = tab == 0)
 
         // ---------- área fixa ----------
         Column(Modifier.padding(horizontal = 12.dp)) {
@@ -272,6 +273,7 @@ private fun EditorTopBar(
     onRedo: () -> Unit,
     onQueue: () -> Unit,
     onExport: () -> Unit,
+    showUndo: Boolean = true,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
@@ -282,8 +284,10 @@ private fun EditorTopBar(
             Text(media.name, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(fmtTime(media.durationMs), style = Type.Value.copy(color = Palette.TextFaint, fontSize = Type.Small.fontSize), maxLines = 1)
         }
-        IconBtn(Ph.ArrowUUpLeft, "Desfazer ajuste de áudio", onUndo, enabled = canUndo, size = 40.dp)
-        IconBtn(Ph.ArrowUUpRight, "Refazer ajuste de áudio", onRedo, enabled = canRedo, size = 40.dp)
+        if (showUndo) {
+            IconBtn(Ph.ArrowUUpLeft, "Desfazer ajuste de áudio", onUndo, enabled = canUndo, size = 40.dp)
+            IconBtn(Ph.ArrowUUpRight, "Refazer ajuste de áudio", onRedo, enabled = canRedo, size = 40.dp)
+        }
         IconBtn(Ph.Stack, "Fila de exportação", onQueue, size = 40.dp)
         Spacer(Modifier.width(4.dp))
         Row(
