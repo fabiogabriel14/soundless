@@ -153,6 +153,11 @@ fun SubtitleTools(
                 onSelect = { tool = tools[it] },
             )
         }
+        // prévia fixa (não rola junto) nas ferramentas de visual: dá para ver o resultado enquanto ajusta
+        if (!compact && tool in setOf(SubTool.Effects, SubTool.Style, SubTool.Color, SubTool.Font)) {
+            val sample = remember(doc, selected) { previewSample(doc, selected) }
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { EffectPreview(vm, sample) }
+        }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -954,6 +959,25 @@ private fun SfxSection(vm: SubtitlesViewModel, st: com.soundless.app.core.Subtit
     }
 }
 
+/**
+ * Frase de exemplo para a prévia fixa: com o estilo geral, e — se uma palavra estiver
+ * selecionada — com os efeitos da legenda dela e o estilo próprio dela (na 3ª palavra).
+ */
+private fun previewSample(doc: SubtitleDoc, selected: Int?): SubtitleDoc {
+    val base = SubtitlePresets.sample(doc.style)
+    val cues = doc.cues()
+    val ci = selected?.let { s -> cues.indexOfFirst { s in it.wordIdx } }?.takeIf { it >= 0 } ?: return base
+    val c = cues[ci]
+    val tin = doc.cueTransIn(c, ci)
+    val tout = doc.cueTransOut(c, ci)
+    val an = doc.cueWordAnim(c, ci)
+    val ws = doc.words[selected].style
+    return base.copy(
+        style = base.style.copy(varyIn = false, varyWords = false),
+        words = base.words.mapIndexed { i, w -> w.copy(cueIn = tin, cueOut = tout, cueAnim = an, style = if (i == 2) ws else w.style) },
+    )
+}
+
 /** Prévia em loop do efeito (entrada, palavras e saída), desenhada pelo renderizador da exportação. */
 @UnstableApi
 @Composable
@@ -961,7 +985,7 @@ private fun EffectPreview(vm: SubtitlesViewModel, sample: SubtitleDoc) {
     val loop = rememberInfiniteTransition(label = "fx")
     val t by loop.animateFloat(0f, 2600f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "t")
     Box(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).height(92.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(12.dp))
             .background(androidx.compose.ui.graphics.Color(0xFF2A2D33)),
     ) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -1003,19 +1027,6 @@ private fun EffectsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?
         val c = cues[ci]
         val head = doc.words[c.wordIdx.first()]
         val ws = doc.words[selected].style
-        val sample = remember(doc.style, head.cueIn, head.cueOut, head.cueAnim, ws.anim) {
-            val s = SubtitlePresets.sample(doc.style)
-            val tin = doc.cueTransIn(c, ci)
-            val tout = doc.cueTransOut(c, ci)
-            val an = doc.cueWordAnim(c, ci)
-            s.copy(
-                style = s.style.copy(varyIn = false, varyWords = false),
-                words = s.words.mapIndexed { i, w ->
-                    w.copy(cueIn = tin, cueOut = tout, cueAnim = an, style = if (ws.anim != null && i == 2) w.style.copy(anim = ws.anim) else w.style)
-                },
-            )
-        }
-        EffectPreview(vm, sample)
         Overline("Esta legenda")
         Text(
             "“" + c.wordIdx.joinToString(" ") { doc.words[it].text.trim() } + "”",
@@ -1035,8 +1046,6 @@ private fun EffectsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?
         AppliesToAll(vm)
         return
     }
-    val sample = remember(doc.style) { SubtitlePresets.sample(doc.style) }
-    EffectPreview(vm, sample)
     
     Overline("Entrada de cada legenda")
     TransitionChips(st.transIn, allowInherit = false) { t -> if (t != null) vm.style { it.copy(transIn = t) } }
