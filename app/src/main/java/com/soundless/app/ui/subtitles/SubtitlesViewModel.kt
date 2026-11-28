@@ -396,6 +396,27 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Pinça na prévia: aumenta/diminui a legenda. Com uma palavra selecionada, só ela;
+     * no modo "todas", o tamanho geral; no modo "esta legenda", só as palavras dela.
+     */
+    fun pinch(firstWord: Int, factor: Float) {
+        val d = _ui.value.doc ?: return
+        if (!factor.isFinite() || factor <= 0f) return
+        val sel = _ui.value.selected?.takeIf { it in d.words.indices }
+        when {
+            sel != null -> word(sel) { w -> w.copy(style = w.style.copy(scale = ((w.style.scale ?: 1f) * factor).coerceIn(0.4f, 3.5f))) }
+            _ui.value.moveScope == MoveScope.All ->
+                setDoc(d.copy(style = d.style.copy(sizePct = (d.style.sizePct * factor).coerceIn(2f, 14f))), coalesce = true)
+            else -> {
+                val cue = d.cues().firstOrNull { firstWord in it.wordIdx } ?: return
+                val words = d.words.toMutableList()
+                for (i in cue.wordIdx) words[i] = words[i].copy(style = words[i].style.copy(scale = ((words[i].style.scale ?: 1f) * factor).coerceIn(0.4f, 3.5f)))
+                setDoc(d.copy(words = words), coalesce = true)
+            }
+        }
+    }
+
+    /**
      * Move TODAS as legendas: muda a posição geral e desloca junto os blocos que têm
      * posição própria (o modo dinâmico dá posição a cada bloco), mantendo o desenho.
      */

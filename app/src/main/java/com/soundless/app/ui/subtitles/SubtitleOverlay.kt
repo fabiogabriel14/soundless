@@ -2,7 +2,11 @@ package com.soundless.app.ui.subtitles
 
 import android.graphics.RectF
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -38,6 +42,8 @@ class OverlayEditing(
     val onMoveEnd: () -> Unit,
     /** Toque duplo numa palavra (liga/desliga o destaque). */
     val onDoubleTapWord: ((Int) -> Unit)? = null,
+    /** Pinça: multiplica o tamanho (bloco que começa em `firstWord`). */
+    val onPinch: ((firstWord: Int, factor: Float) -> Unit)? = null,
 )
 
 /**
@@ -65,6 +71,8 @@ fun SubtitleOverlay(
     var dragging by remember { mutableStateOf(false) }
     var snapX by remember { mutableStateOf(false) }
     var snapY by remember { mutableStateOf(false) }
+    var showPct by remember { mutableStateOf(false) }
+    var pinchPct by remember { mutableStateOf(100) }
 
     val gestures = if (editing == null) Modifier else Modifier
         .pointerInput(renderer) {
@@ -82,39 +90,60 @@ fun SubtitleOverlay(
             )
         }
         .pointerInput(renderer) {
-            var cue: Cue? = null
-            var cx = 0f
-            var cy = 0f
-            detectDragGestures(
-                onDragStart = { o ->
-                    val c = latestDoc.cueAt(latestPos, latestCues)
-                    val bounds = union(boxes[0])
-                    val grab = 32.dp.toPx()
-                    // só começa a arrastar se o dedo estiver sobre a legenda
-                    cue = if (c != null && bounds != null && o.x in bounds.left - grab..bounds.right + grab && o.y in bounds.top - grab..bounds.bottom + grab) c else null
-                    cue?.let {
-                        val (x, y) = latestDoc.cuePosition(it)
-                        cx = x; cy = y
-                        dragging = true
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            // um dedo sobre a legenda arrasta; dois dedos (pinça) aumentam/diminuem e arrastam juntos
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val grab = 32.dp.toPx()
+                val c = latestDoc.cueAt(latestPos, latestCues) ?: return@awaitEachGesture
+                val bounds = union(boxes[0])
+                val onText = bounds != null && down.position.x in bounds.left - grab..bounds.right + grab &&
+                    down.position.y in bounds.top - grab..bounds.bottom + grab
+                var started = false
+                var pinching = false
+                var cx = 0f
+                var cy = 0f
+                var panAcc = Offset.Zero
+                var zoomAcc = 1f
+                pinchPct = 100
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    val pressed = ev.changes.count { it.pressed }
+                    if (pressed == 0) break
+                    if (ev.changes.any { it.isConsumed } && !started) break
+                    val zoom = ev.calculateZoom()
+                    val pan = ev.calculatePan()
+                    if (!started) {
+                        panAcc += pan
+                        zoomAcc *= zoom
+                        val twoFingers = pressed >= 2 && edit?.onPinch != null && abs(zoomAcc - 1f) > 0.04f
+                        val dragOk = onText && panAcc.getDistance() > viewConfiguration.touchSlop
+                        if (twoFingers || dragOk) {
+                            started = true
+                            val (x, y) = latestDoc.cuePosition(c)
+                            cx = x; cy = y
+                            dragging = true
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        } else continue
                     }
-                },
-                onDragEnd = { if (cue != null) edit?.onMoveEnd?.invoke(); cue = null; dragging = false; snapX = false; snapY = false },
-                onDragCancel = { cue = null; dragging = false; snapX = false; snapY = false },
-            ) { change, d ->
-                val c = cue ?: return@detectDragGestures
-                change.consume()
-                cx += d.x / size.width
-                cy += d.y / size.height
-                // ímã no centro horizontal e no centro vertical
-                val nx = if (abs(cx - 0.5f) < 0.025f) 0.5f else cx
-                val ny = if (abs(cy - 0.5f) < 0.02f) 0.5f else cy
-                if ((nx == 0.5f) != snapX || (ny == 0.5f) != snapY) {
+                    ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                    if (pressed >= 2 && zoom != 1f) {
+                        pinching = true
+                        edit?.onPinch?.invoke(c.wordIdx.first(), zoom)
+                        pinchPct = (pinchPct * zoom).toInt().coerceIn(10, 900)
+                    }
+                    cx += pan.x / size.width
+                    cy += pan.y / size.height
+                    // ímã no centro horizontal e no centro vertical
+                    val nx = if (abs(cx - 0.5f) < 0.025f) 0.5f else cx
+                    val ny = if (abs(cy - 0.5f) < 0.02f) 0.5f else cy
                     if (nx == 0.5f && !snapX || ny == 0.5f && !snapY) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    snapX = nx == 0.5f
+                    snapY = ny == 0.5f
+                    edit?.onMove?.invoke(c.wordIdx.first(), nx, ny)
+                    showPct = pinching
                 }
-                snapX = nx == 0.5f
-                snapY = ny == 0.5f
-                edit?.onMove?.invoke(c.wordIdx.first(), nx, ny)
+                if (started) edit?.onMoveEnd?.invoke()
+                dragging = false; snapX = false; snapY = false; showPct = false
             }
         }
 
@@ -133,6 +162,17 @@ fun SubtitleOverlay(
                     Palette.Signal, Offset(r.left - p, r.top - p), Size(r.width() + 2 * p, r.height() + 2 * p),
                     CornerRadius(8.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = dash),
                 )
+                if (showPct) drawIntoCanvas { cv ->
+                    val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = android.graphics.Color.WHITE; textSize = 13.dp.toPx(); textAlign = android.graphics.Paint.Align.CENTER
+                    }
+                    val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC000000.toInt() }
+                    val label = "$pinchPct%"
+                    val w = tp.measureText(label) + 16.dp.toPx()
+                    val y = (r.top - p - 10.dp.toPx()).coerceAtLeast(22.dp.toPx())
+                    cv.nativeCanvas.drawRoundRect(r.centerX() - w / 2, y - 18.dp.toPx(), r.centerX() + w / 2, y + 4.dp.toPx(), 11.dp.toPx(), 11.dp.toPx(), bg)
+                    cv.nativeCanvas.drawText(label, r.centerX(), y - 2.dp.toPx(), tp)
+                }
             }
         }
     }

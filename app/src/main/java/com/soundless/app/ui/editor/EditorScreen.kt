@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -134,6 +135,7 @@ fun EditorScreen(
                     onMove = { first, x, y -> subs.moveTo(first, x, y) },
                     onMoveEnd = {},
                     onDoubleTapWord = { i -> subs.select(i); subs.toggleAccent(i); vm.player.pause() },
+                    onPinch = { first, f -> subs.pinch(first, f) },
                 ) else null,
             )
         }
@@ -144,7 +146,10 @@ fun EditorScreen(
     val keyboard = WindowInsets.ime
         .getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     // a prévia ocupa no máximo ~40% da altura da tela (22% com o teclado aberto)
-    val maxStage = (LocalConfiguration.current.screenHeightDp * if (keyboard) 0.22f else 0.40f).dp
+    // a prévia tem altura ajustável: arraste a alça abaixo dela (toque alterna pequena/grande)
+    val screenH = LocalConfiguration.current.screenHeightDp
+    var stageFrac by rememberSaveable { mutableStateOf(0.30f) }
+    val maxStage = (screenH * if (keyboard) 0.22f else stageFrac).dp
 
     Column(Modifier.fillMaxSize()) {
         EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport)
@@ -195,6 +200,10 @@ fun EditorScreen(
                 if (!editingSubs) MeterStrip(vm, u.monitor, playing)
             }
         }
+        if (!keyboard) StageHandle(
+            onDrag = { dy -> stageFrac = (stageFrac + dy / screenH).coerceIn(0.16f, 0.55f) },
+            onToggle = { stageFrac = if (stageFrac < 0.36f) 0.46f else 0.24f },
+        )
         if (!keyboard) TabBar(tab, su.doc?.isEmpty == false, u.cuts.keep != null || u.edit.movesVideo, u.music.enabled) { tab = it }
 
         // ---------- ferramentas (rolam) ----------
@@ -506,5 +515,24 @@ private fun MeterRow(label: String, level: Float, color: Color, db: Float) {
             style = Type.Value.copy(color = Palette.TextFaint),
             modifier = Modifier.width(44.dp).padding(start = 8.dp),
         )
+    }
+}
+
+/** Alça entre a prévia e as ferramentas: arraste para cima/baixo; toque alterna. */
+@Composable
+private fun StageHandle(onDrag: (Float) -> Unit, onToggle: () -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(
+        Modifier.fillMaxWidth().height(16.dp)
+            .pointerInput(Unit) {
+                androidx.compose.foundation.gestures.detectVerticalDragGestures { change, dy ->
+                    change.consume()
+                    onDrag(with(density) { dy.toDp().value })
+                }
+            }
+            .clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Palette.LineStrong))
     }
 }
