@@ -427,16 +427,18 @@ class E2eTest {
             val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 4000) ?: return false.also { log("não achei: $text") }
             o.click(); return true
         }
-        // a barra de ferramentas rola na horizontal: procura indo para a esquerda e depois voltando
-        var toolY = 0
+        // a barra de ferramentas rola na horizontal: rola o contêiner rolável dela
+        fun toolRow(): androidx.test.uiautomator.UiObject2? {
+            var o = runCatching { dev.findObject(androidx.test.uiautomator.By.text("Efeitos")) ?: dev.findObject(androidx.test.uiautomator.By.text("Título")) }.getOrNull()
+            while (o != null && !o.isScrollable) o = runCatching { o!!.parent }.getOrNull()
+            return o
+        }
         fun tapTool(text: String): Boolean {
-            for (dir in listOf(1, -1)) repeat(5) {
-                val hit = runCatching { dev.findObject(androidx.test.uiautomator.By.text(text))?.also { toolY = it.visibleCenter.y }?.click() }.getOrNull()
+            for (dir in listOf(androidx.test.uiautomator.Direction.RIGHT, androidx.test.uiautomator.Direction.LEFT)) repeat(5) {
+                val hit = runCatching { dev.findObject(androidx.test.uiautomator.By.text(text))?.click() }.getOrNull()
                 if (hit != null) return true
-                if (toolY == 0) toolY = runCatching { dev.findObject(androidx.test.uiautomator.By.text("Efeitos"))?.visibleCenter?.y }.getOrNull() ?: return false
-                if (dir > 0) dev.swipe(dev.displayWidth * 4 / 5, toolY, dev.displayWidth / 5, toolY, 15)
-                else dev.swipe(dev.displayWidth / 5, toolY, dev.displayWidth * 4 / 5, toolY, 15)
-                Thread.sleep(350)
+                runCatching { toolRow()?.scroll(dir, 0.6f) }
+                Thread.sleep(400)
             }
             log("não achei ferramenta: $text"); return false
         }
