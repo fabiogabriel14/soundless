@@ -100,6 +100,17 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
             AudioTool.entries.map { ToolItem(it.label, it.icon, badge = it == AudioTool.Trim && !u.trim.isFull(media.durationMs)) },
             tool.ordinal, onSelect = { tool = AudioTool.entries[it] },
         )
+        // fora da Limpeza ouve-se sempre o resultado
+        androidx.compose.runtime.LaunchedEffect(tool) { if (tool != AudioTool.Clean && u.monitor != com.soundless.app.core.Monitor.Processed) vm.setMonitor(com.soundless.app.core.Monitor.Processed) }
+        if (tool == AudioTool.Clean) {
+            // comparar: fixo no topo da limpeza (não rola)
+            Segmented(
+                listOf(com.soundless.app.core.Monitor.Original, com.soundless.app.core.Monitor.Processed),
+                if (u.monitor == com.soundless.app.core.Monitor.Removed) com.soundless.app.core.Monitor.Processed else u.monitor,
+                label = { it.label }, onSelect = vm::setMonitor,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
             val ai = s.engine != Engine.Off
             val df = s.engine == Engine.DeepFilter

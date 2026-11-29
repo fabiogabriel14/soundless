@@ -128,7 +128,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                     }
                 } else {
                     // texto atrás da pessoa: precisa da máscara da pessoa (calculada uma vez por vídeo)
-                    val wantsMask = burn && video && req.subtitles?.let { it.style.behind || it.hook?.behind == true } == true
+                    val wantsMask = burn && video && req.subtitles?.let { it.anyBehind || it.hook?.behind == true } == true
                     val mask = if (wantsMask) {
                         val f = com.soundless.app.media.PersonMasks.fileFor(context, req.media)
                         if (!f.exists()) runCatching { com.soundless.app.media.PersonMasks.compute(context, req.media, f) { onPhase(Phase("Recortando a pessoa", it)) } }

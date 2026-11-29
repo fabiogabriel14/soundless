@@ -44,6 +44,8 @@ class OverlayEditing(
     val onDoubleTapWord: ((Int) -> Unit)? = null,
     /** Pinça: multiplica o tamanho (bloco que começa em `firstWord`). */
     val onPinch: ((firstWord: Int, factor: Float) -> Unit)? = null,
+    /** Arrastar a palavra selecionada sozinha (deslocamento em frações da tela). */
+    val onMoveWord: ((index: Int, dx: Float, dy: Float) -> Unit)? = null,
 )
 
 /**
@@ -68,6 +70,7 @@ fun SubtitleOverlay(
     val latestDoc by rememberUpdatedState(doc)
     val latestCues by rememberUpdatedState(cues)
     val latestPos by rememberUpdatedState(positionMs)
+    val latestSel by rememberUpdatedState(selected)
     val edit by rememberUpdatedState(editing)
     val haptics = LocalHapticFeedback.current
     var dragging by remember { mutableStateOf(false) }
@@ -100,6 +103,12 @@ fun SubtitleOverlay(
                 val bounds = union(boxes[0])
                 val onText = bounds != null && down.position.x in bounds.left - grab..bounds.right + grab &&
                     down.position.y in bounds.top - grab..bounds.bottom + grab
+                // dedo em cima da palavra SELECIONADA: arrasta só ela, para onde quiser
+                val sel = latestSel
+                val wordBox = sel?.let { s -> boxes[0].firstOrNull { it.index == s }?.rect }
+                val onWord = edit?.onMoveWord != null && wordBox != null &&
+                    down.position.x in wordBox.left - grab * 0.6f..wordBox.right + grab * 0.6f &&
+                    down.position.y in wordBox.top - grab * 0.6f..wordBox.bottom + grab * 0.6f
                 var started = false
                 var pinching = false
                 var cx = 0f
@@ -118,7 +127,7 @@ fun SubtitleOverlay(
                         panAcc += pan
                         zoomAcc *= zoom
                         val twoFingers = pressed >= 2 && edit?.onPinch != null && abs(zoomAcc - 1f) > 0.04f
-                        val dragOk = onText && panAcc.getDistance() > viewConfiguration.touchSlop
+                        val dragOk = (onText || onWord) && panAcc.getDistance() > viewConfiguration.touchSlop
                         if (twoFingers || dragOk) {
                             started = true
                             val (x, y) = latestDoc.cuePosition(c)
@@ -133,6 +142,11 @@ fun SubtitleOverlay(
                         edit?.onPinch?.invoke(c.wordIdx.first(), zoom)
                         pinchPct = (pinchPct * zoom).toInt().coerceIn(10, 900)
                     }
+                    if (onWord && pressed == 1) {
+                        edit?.onMoveWord?.invoke(sel!!, pan.x / size.width, pan.y / size.height)
+                        continue
+                    }
+                    if (onWord) continue
                     cx += pan.x / size.width
                     cy += pan.y / size.height
                     // ímã no centro horizontal e no centro vertical
@@ -151,7 +165,7 @@ fun SubtitleOverlay(
 
     Canvas(modifier.then(gestures)) {
         drawIntoCanvas { c ->
-            val behind = if (doc.style.behind || doc.hook?.behind == true) behindAt?.invoke(positionMs, size.width.toInt(), size.height.toInt()) else null
+            val behind = if (doc.anyBehind || doc.hook?.behind == true) behindAt?.invoke(positionMs, size.width.toInt(), size.height.toInt()) else null
             boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected, outputMs, behind)
         }
         if (dragging) {

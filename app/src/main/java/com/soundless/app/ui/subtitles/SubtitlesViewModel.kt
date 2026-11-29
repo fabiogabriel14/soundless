@@ -98,6 +98,23 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
     val userFonts: StateFlow<List<FontEntry>> = c.fonts.user
 
+    /** Move só a palavra [i] (arrasto na prévia). */
+    fun moveWord(i: Int, dx: Float, dy: Float) {
+        val d = _ui.value.doc ?: return
+        if (i !in d.words.indices) return
+        word(i) { w -> w.copy(style = w.style.copy(dx = ((w.style.dx ?: 0f) + dx).coerceIn(-0.9f, 0.9f), dy = ((w.style.dy ?: 0f) + dy).coerceIn(-0.9f, 0.9f))) }
+    }
+
+    /** Palavra [i] de volta ao lugar dela na legenda. */
+    fun resetWordPosition(i: Int) = wordStyle(i) { it.copy(dx = null, dy = null) }
+
+    /** Só a palavra [i] atrás (ou na frente) da pessoa. */
+    fun setWordBehind(i: Int, on: Boolean) {
+        val st = _ui.value.doc?.style ?: return
+        wordStyle(i) { it.copy(behind = if (on == st.behind) null else on) }
+        if (on) c.personMasks.ensure()
+    }
+
     // ---------- texto atrás da pessoa ----------
     val maskState: StateFlow<com.soundless.app.media.MaskState> = c.personMasks.state
 

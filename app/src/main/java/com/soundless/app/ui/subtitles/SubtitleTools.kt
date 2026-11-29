@@ -522,7 +522,14 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
 private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
     val st = doc.style
     if (selected != null) AppliesToAll(vm)
-    BehindToggle(vm, "Legenda atrás da pessoa", st.behind) { vm.setSubsBehind(it) }
+    if (selected != null) {
+        val ws = doc.words[selected].style
+        BehindToggle(vm, "Esta palavra atrás da pessoa", ws.behind ?: st.behind) { vm.setWordBehind(selected, it) }
+        if (ws.dx != null || ws.dy != null) Chip("Palavra de volta ao lugar", false, { vm.resetWordPosition(selected) }, icon = Ph.ArrowCounterClockwise)
+        Hint("Arraste a palavra selecionada na prévia para colocá-la onde quiser.")
+    } else {
+        BehindToggle(vm, "Legenda atrás da pessoa", st.behind) { vm.setSubsBehind(it) }
+    }
     
     ParamFader("Contorno", st.strokePct, 0f..30f, 14f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(strokePct = v) } }, step = 1f)
     if (st.strokePct >= 0.5f) LabeledRow("Cor do contorno") { ColorRow(st.strokeColor, { c -> c?.let { col -> vm.style { it.copy(strokeColor = col) } } }) }

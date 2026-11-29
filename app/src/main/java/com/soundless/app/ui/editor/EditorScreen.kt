@@ -138,6 +138,7 @@ fun EditorScreen(
                     onMoveEnd = {},
                     onDoubleTapWord = { i -> subs.select(i); subs.toggleAccent(i); vm.player.pause() },
                     onPinch = { first, f -> subs.pinch(first, f) },
+                    onMoveWord = { i, dx, dy -> subs.moveWord(i, dx, dy) },
                 ) else null,
                 behindAt = vm::behindMask,
             )
@@ -208,6 +209,8 @@ fun EditorScreen(
             onDrag = { dy -> stageFrac = (stageFrac + dy / screenH).coerceIn(0.16f, 0.55f) },
             onToggle = { stageFrac = if (stageFrac < 0.36f) 0.46f else 0.24f },
         )
+        // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
+        LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
         if (!keyboard) TabBar(tab, su.doc?.isEmpty == false, u.cuts.keep != null || u.edit.movesVideo, u.music.enabled) { tab = it }
 
         // ---------- ferramentas (rolam) ----------
@@ -395,10 +398,8 @@ private fun Transport(
                 style = Type.Small.copy(color = if (trimmed) Palette.Signal else Palette.TextFaint),
             )
         }
+        Spacer(Modifier.weight(1f))
         IconBtn(Ph.Repeat, "Repetir", onLoop, active = u.loop, size = 38.dp)
-        Spacer(Modifier.width(6.dp))
-        // comparação simples: antes e depois da limpeza
-        Segmented(listOf(Monitor.Original, Monitor.Processed), if (u.monitor == Monitor.Removed) Monitor.Processed else u.monitor, label = { it.label }, onSelect = onMonitor, modifier = Modifier.weight(1f))
     }
 }
 

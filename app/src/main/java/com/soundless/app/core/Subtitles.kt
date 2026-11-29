@@ -20,6 +20,11 @@ data class WordStyle(
     val highlight: Int? = null,
     /** Efeito próprio desta palavra (null = efeito geral). */
     val anim: SubAnimation? = null,
+    /** Esta palavra passa por trás da pessoa (null = segue a legenda). */
+    val behind: Boolean? = null,
+    /** Deslocamento livre da palavra na tela (fração da largura/altura do vídeo). */
+    val dx: Float? = null,
+    val dy: Float? = null,
 ) {
     val isEmpty get() = this == WordStyle()
 }
@@ -355,6 +360,9 @@ data class SubtitleDoc(
         if (toAspect < 1f && fromAspect > 1.05f) st = st.copy(positionY = minOf(st.positionY, 0.72f))
         return copy(style = st)
     }
+
+    /** Alguma legenda (ou palavra) passa por trás da pessoa. */
+    val anyBehind: Boolean get() = style.behind || words.any { it.style.behind == true }
 
     /** Transição de entrada do bloco [ci] da lista de blocos. */
     fun cueTransIn(cue: Cue, ci: Int): SubTransition =

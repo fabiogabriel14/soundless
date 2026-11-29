@@ -129,16 +129,18 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         behind: com.soundless.app.media.BehindMask? = null,
     ): List<WordBox> {
         val hookBehind = behind != null && doc.hook?.behind == true
-        val subsBehind = behind != null && doc.style.behind
+        val subsBehind = behind != null && doc.anyBehind
         if (hookBehind || subsBehind) {
             // camada própria: desenha o que vai atrás e apaga onde a pessoa está
             val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
             if (hookBehind) doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
-            val boxes = if (subsBehind) drawCue(canvas, width, height, doc, cues, timeMs, selected) else null
+            val back = if (subsBehind) drawCue(canvas, width, height, doc, cues, timeMs, selected, layer = LAYER_BEHIND) else emptyList()
             canvas.drawBitmap(behind!!.bitmap, behind.matrix, maskPaint)
             canvas.restoreToCount(layer)
             if (!hookBehind) doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
-            return boxes ?: drawCue(canvas, width, height, doc, cues, timeMs, selected)
+            // por cima: as palavras que ficam na frente (e a tradução)
+            val front = drawCue(canvas, width, height, doc, cues, timeMs, selected, layer = if (subsBehind) LAYER_FRONT else LAYER_ALL)
+            return if (subsBehind) (front + back).distinctBy { it.index } else front
         }
         doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
         return drawCue(canvas, width, height, doc, cues, timeMs, selected)
@@ -149,7 +151,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
     }
 
     /** Legenda do instante (com transição de entrada/saída) e a linha da tradução. */
-    private fun drawCue(canvas: Canvas, width: Int, height: Int, doc: SubtitleDoc, cues: List<Cue>, timeMs: Long, selected: Int?): List<WordBox> {
+    private fun drawCue(canvas: Canvas, width: Int, height: Int, doc: SubtitleDoc, cues: List<Cue>, timeMs: Long, selected: Int?, layer: Int = LAYER_ALL): List<WordBox> {
         var ci = cues.indexOfFirst { timeMs >= it.startMs && timeMs < it.endMs }
         var fx = noFx
         if (ci >= 0) {
@@ -190,8 +192,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val cue = cues.getOrNull(ci)
         var bottom: Float? = null
         var blockTop: Float? = null
-        val boxes = if (cue != null) drawBlock(canvas, width, height, doc, cues, cue, ci, fx, timeMs, selected) { t, b -> blockTop = t; bottom = b } else emptyList()
-        cue?.let { doc.translationIndexFor(it) }?.let { i -> drawTranslation(canvas, width, height, doc, doc.translation[i].text, blockTop, bottom) }
+        val boxes = if (cue != null) drawBlock(canvas, width, height, doc, cues, cue, ci, fx, timeMs, selected, layer) { t, b -> blockTop = t; bottom = b } else emptyList()
+        if (layer != LAYER_BEHIND) cue?.let { doc.translationIndexFor(it) }?.let { i -> drawTranslation(canvas, width, height, doc, doc.translation[i].text, blockTop, bottom) }
         return boxes
     }
 
@@ -206,6 +208,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         fx: BlockFx,
         timeMs: Long,
         selected: Int?,
+        layer: Int,
         onBounds: (Float, Float) -> Unit,
     ): List<WordBox> {
         val st = doc.style
@@ -304,7 +307,9 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 2 -> blockLeft + blockW - lw
                 else -> blockLeft + (blockW - lw) / 2f
             }
-            if (st.box == SubBox.Line || st.box == SubBox.Pill) {
+            // a faixa/pílula da linha vai na mesma camada da legenda (atrás ou na frente)
+            val boxHere = layer == LAYER_ALL || (layer == LAYER_BEHIND) == st.behind
+            if (boxHere && (st.box == SubBox.Line || st.box == SubBox.Pill)) {
                 val pad = base * if (st.box == SubBox.Pill) 0.42f else 0.28f
                 boxPaint.color = withAlpha(st.boxColor, fx.alpha)
                 val r = RectF(x - pad, lineTop - pad * 0.45f, x + lw + pad, lineTop + lineHeights[li] - emojiExtra[li] + pad * 0.45f)
@@ -312,12 +317,25 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 canvas.drawRoundRect(r, radius, radius, boxPaint)
             }
             for (it in line) {
+                val ws = it.word.style
+                // deslocamento livre da palavra (em tela), convertido para o espaço do bloco
+                val off = if (ws.dx != null || ws.dy != null) {
+                    val v = floatArrayOf((ws.dx ?: 0f) * width, (ws.dy ?: 0f) * height)
+                    val inv = Matrix(); toScreen.invert(inv); inv.mapVectors(v); v
+                } else null
                 val rect = RectF(x, baseline - it.ascent, x + it.width, baseline + it.descent)
+                if (off != null) rect.offset(off[0], off[1])
                 val screen = RectF(rect).also { r -> toScreen.mapRect(r) }
                 boxes += WordBox(it.index, screen)
-                if (it.visible) drawWord(canvas, it, x, baseline, rect, doc, strokeW, base, timeMs, fx)
-                it.word.emoji?.let { e -> if (it.visible || it.spoken) drawEmoji(canvas, e, rect, it, fx.alpha) }
-                if (selected == it.index) {
+                val wordBehind = ws.behind ?: st.behind
+                val here = layer == LAYER_ALL || (layer == LAYER_BEHIND) == wordBehind
+                if (here) {
+                    val wx = x + (off?.get(0) ?: 0f)
+                    val wb = baseline + (off?.get(1) ?: 0f)
+                    if (it.visible) drawWord(canvas, it, wx, wb, rect, doc, strokeW, base, timeMs, fx)
+                    it.word.emoji?.let { e -> if (it.visible || it.spoken) drawEmoji(canvas, e, rect, it, fx.alpha) }
+                }
+                if (selected == it.index && layer != LAYER_BEHIND) {
                     selPaint.color = 0xFFF2B84B.toInt()
                     selPaint.strokeWidth = max(2f, base * 0.05f)
                     selPaint.pathEffect = DashPathEffect(floatArrayOf(base * 0.18f, base * 0.12f), 0f)
@@ -925,6 +943,9 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
 
     private companion object {
         const val ENTER_MS = 220f
+        const val LAYER_ALL = 0
+        const val LAYER_BEHIND = 1
+        const val LAYER_FRONT = 2
         const val SCRAMBLE = "#%&@$*!?<>/=+XZKQ0123456789"
         val FLICKER = floatArrayOf(0f, 1f, 0f, 0f, 1f, 0.3f, 1f, 0f, 0.7f, 1f)
     }

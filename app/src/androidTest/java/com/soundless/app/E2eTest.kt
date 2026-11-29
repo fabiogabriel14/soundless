@@ -447,6 +447,24 @@ class E2eTest {
         val visible = px.count { (it ushr 24) > 40 }
         log("pixels visíveis com a pessoa na frente: $visible")
         assertTrue(visible < 50)
+        // só UMA palavra atrás: a outra continua visível; e a palavra movida sai do lugar
+        val one = SubtitleDoc(words("atrás frente", 0, 400)).let { d ->
+            d.copy(style = d.style.copy(transIn = com.soundless.app.core.SubTransition.None, animation = com.soundless.app.core.SubAnimation.None),
+                words = d.words.mapIndexed { i, w -> if (i == 0) w.copy(style = w.style.copy(behind = true)) else w })
+        }
+        bmp.eraseColor(0)
+        val boxes = r.draw(android.graphics.Canvas(bmp), 360, 640, one, one.cues(), 600, behind = com.soundless.app.media.BehindMask(full, mat))
+        bmp.getPixels(px, 0, 360, 0, 0, 360, 640)
+        val left = boxes.first { it.index == 0 }.rect
+        val right = boxes.first { it.index == 1 }.rect
+        fun ink(rc: android.graphics.RectF): Int { var n = 0; for (y in rc.top.toInt().coerceAtLeast(0) until rc.bottom.toInt().coerceAtMost(640)) for (x in rc.left.toInt().coerceAtLeast(0) until rc.right.toInt().coerceAtMost(360)) if ((px[y * 360 + x] ushr 24) > 40) n++; return n }
+        log("palavra atrás: ${ink(left)} px · palavra na frente: ${ink(right)} px")
+        assertTrue(ink(left) < 20 && ink(right) > 200)
+        val moved = one.copy(words = one.words.mapIndexed { i, w -> if (i == 1) w.copy(style = w.style.copy(dy = -0.2f)) else w })
+        val b2 = r.draw(android.graphics.Canvas(bmp), 360, 640, moved, moved.cues(), 600)
+        val r2 = b2.first { it.index == 1 }.rect
+        log("palavra movida: ${right.centerY()} -> ${r2.centerY()}")
+        assertTrue(right.centerY() - r2.centerY() > 100)
         mf.close()
     }
 

@@ -122,6 +122,7 @@ class SubtitleStore(context: Context) {
             s.fontId?.let { put("f", it) }; s.scale?.let { put("sc", it.toDouble()) }; s.color?.let { put("col", it) }
             s.bold?.let { put("b", it) }; s.italic?.let { put("i", it) }; s.highlight?.let { put("hl", it) }
             s.anim?.let { put("an", it.name) }
+            s.behind?.let { put("bh", it) }; s.dx?.let { put("dx", it.toDouble()) }; s.dy?.let { put("dy", it.toDouble()) }
         }
 
         private fun wordStyleFrom(o: JSONObject) = WordStyle(
@@ -132,6 +133,9 @@ class SubtitleStore(context: Context) {
             italic = if (o.has("i")) o.getBoolean("i") else null,
             highlight = if (o.has("hl")) o.getInt("hl") else null,
             anim = if (o.has("an")) runCatching { SubAnimation.valueOf(o.getString("an")) }.getOrNull() else null,
+            behind = if (o.has("bh")) o.getBoolean("bh") else null,
+            dx = if (o.has("dx")) o.getDouble("dx").toFloat() else null,
+            dy = if (o.has("dy")) o.getDouble("dy").toFloat() else null,
         )
 
         fun styleJson(s: SubtitleStyle) = JSONObject().apply {
