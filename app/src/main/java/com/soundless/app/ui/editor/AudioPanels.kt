@@ -66,9 +66,17 @@ private enum class AudioTool(val label: String, val icon: androidx.compose.ui.gr
 
 /** Ambientes, na ordem do mais comum. Cada um aplica um modelo de limpeza pronto. */
 private val Ambients = listOf(
-    "studio" to "Padrão", "natural" to "Natural", "street" to "Rua e vento", "room" to "Sala com eco",
-    "nt_fan" to "Ventilador e chiado", "nt_crowd" to "Restaurante", "nt_drill" to "Obra e barulho alto",
-    "nt_hum" to "Zumbido elétrico", "nt_keys" to "Cliques e teclado", "interview" to "Entrevista", "max" to "Áudio muito sujo",
+    Triple("studio", "Padrão", "Voz limpa e nítida"),
+    Triple("natural", "Natural", "Deixa um pouco do ambiente"),
+    Triple("street", "Rua e vento", "Trânsito, vento, rua"),
+    Triple("room", "Sala com eco", "Cômodos vazios"),
+    Triple("nt_fan", "Ventilador e chiado", "Ar, ventilador, chuva"),
+    Triple("nt_crowd", "Restaurante", "Conversas ao fundo"),
+    Triple("nt_drill", "Barulho alto", "Obra, latidos, buzina"),
+    Triple("nt_hum", "Zumbido elétrico", "Hum e chiado de cabo"),
+    Triple("nt_keys", "Cliques", "Teclado e mouse"),
+    Triple("interview", "Entrevista", "Duas ou mais vozes"),
+    Triple("max", "Áudio muito sujo", "Limpeza máxima"),
 )
 
 /**
@@ -241,10 +249,10 @@ private fun ChoiceCard(title: String, note: String, on: Boolean, modifier: Modif
 @Composable
 private fun AmbientGrid(vm: EditorViewModel, selected: String?) {
     val all = BuiltInPresets.all + BuiltInPresets.noiseTypes
-    Ambients.mapNotNull { (id, name) -> all.firstOrNull { it.id == id }?.let { it to name } }.chunked(2).forEach { row ->
+    Ambients.mapNotNull { (id, name, note) -> all.firstOrNull { it.id == id }?.let { Triple(it, name, note) } }.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { (p, name) ->
-                ChoiceCard(name, p.description, p.id == selected, Modifier.weight(1f)) { vm.applyPreset(p, keepMix = true) }
+            row.forEach { (p, name, note) ->
+                ChoiceCard(name, note, p.id == selected, Modifier.weight(1f)) { vm.applyPreset(p, keepMix = true) }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
