@@ -250,7 +250,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                 } else u.model
                 if (!models.isReady(model)) {
                     _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", 0f)) }
-                    models.download(model) { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", p)) } }
+                    c.downloads.run("sub_${model.name}", "modelo de legendas", { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", p)) } }) { cb -> models.download(model, cb) }
                 }
                 // música: separa a voz da música primeiro (a IA não "inventa" letra nos solos)
                 var srcMedia = media
@@ -259,7 +259,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     val sep = com.soundless.app.ai.AiSettings(separate = true, voice = 1f, music = 0f)
                     for (m in aiEngine.needed(sep)) if (!aiEngine.isReady(m)) {
                         _ui.update { it.copy(phase = SubPhase.Working("Baixando o separador de voz (${m.sizeMb} MB, só uma vez)", 0f)) }
-                        aiEngine.download(m) { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando o separador de voz (${m.sizeMb} MB, só uma vez)", p)) } }
+                        c.downloads.run("ai_${m.name}", "modelo de ${m.label}", { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando o separador de voz (${m.sizeMb} MB, só uma vez)", p)) } }) { cb -> aiEngine.download(m, cb) }
                     }
                     val vocals = aiEngine.render(media, sep) { label, p -> _ui.update { it.copy(phase = SubPhase.Working("Isolando a voz · $label", p)) } }
                     srcMedia = media.copy(uri = android.net.Uri.fromFile(vocals), sampleRate = 48000, channels = 2)

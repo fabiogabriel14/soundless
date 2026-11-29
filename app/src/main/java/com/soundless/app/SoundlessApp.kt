@@ -20,6 +20,8 @@ class AppContainer(context: Context) {
     val fonts = FontRegistry(context)
     val subtitles = SubtitleStore(context)
     val models = ModelManager(context)
+    /** Downloads de modelos que continuam com o app minimizado/fechado. */
+    val downloads = com.soundless.app.data.ModelDownloads(context)
     val exportQueue = ExportQueue(context, fonts)
     /** Recorte da pessoa (texto atrás de você), compartilhado entre prévia e editor. */
     val personMasks = com.soundless.app.media.PersonMaskService(context)

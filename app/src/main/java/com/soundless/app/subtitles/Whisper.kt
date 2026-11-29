@@ -102,6 +102,8 @@ enum class WhisperModel(
     ;
 
     val url get() = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$file"
+    /** Nome do arquivo na cópia do Soundless. */
+    val mirror get() = "legenda-${name.lowercase()}-v1" + if (isParakeet) "" else ".bin"
     val isParakeet get() = this == Parakeet
 }
 
@@ -131,7 +133,8 @@ class ModelManager(private val context: Context) {
 
     /** Baixa o modelo com progresso (0..1). Retoma de onde parou se já houver parte baixada. */
     suspend fun download(m: WhisperModel, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        if (m.isParakeet) downloadParakeet(onProgress) else fetch(URL(m.url), file(m), onProgress)
+        if (m.isParakeet) downloadParakeet(onProgress)
+        else com.soundless.app.data.ModelDownloads.fetchFirst(listOf(com.soundless.app.data.ModelMirror.url(m.mirror), m.url), file(m), onProgress)
     }
 
     private suspend fun downloadParakeet(onProgress: (Float) -> Unit) {
@@ -145,7 +148,10 @@ class ModelManager(private val context: Context) {
             for (f in ParakeetAsr.files) {
                 val w = sizes.getValue(f)
                 val dest = File(d, f)
-                if (!dest.exists()) fetch(URL(repo + f), dest) { p -> onProgress((before + w * p) / total) }
+                // cópia do Soundless primeiro (ex.: legenda-parakeet-v1-encoder.int8.onnx), depois a origem
+                if (!dest.exists()) com.soundless.app.data.ModelDownloads.fetchFirst(
+                    listOf(com.soundless.app.data.ModelMirror.url("${WhisperModel.Parakeet.mirror}-$f"), repo + f), dest,
+                ) { p -> onProgress((before + w * p) / total) }
                 before += w
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -153,7 +159,7 @@ class ModelManager(private val context: Context) {
         } catch (e: Throwable) {
             // plano B: pacote oficial do sherpa-onnx no GitHub (tar.bz2)
             val tar = File(dir, "parakeet.tar.bz2")
-            fetch(URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"), tar) { p -> onProgress(p * 0.85f) }
+            com.soundless.app.data.ModelDownloads.fetch(URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"), tar) { p -> onProgress(p * 0.85f) }
             try {
                 org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream(java.io.BufferedInputStream(tar.inputStream(), 1 shl 16)).use { bz ->
                     org.apache.commons.compress.archivers.tar.TarArchiveInputStream(bz).use { ti ->
@@ -182,53 +188,6 @@ class ModelManager(private val context: Context) {
         onProgress(1f)
     }
 
-    private suspend fun fetch(start: URL, dest: File, onProgress: (Float) -> Unit) {
-        val part = File(dest.parentFile, dest.name + ".part")
-        var url = start
-        var conn: HttpURLConnection
-        var redirects = 0
-        while (true) {
-            conn = url.openConnection() as HttpURLConnection
-            conn.instanceFollowRedirects = false
-            conn.connectTimeout = 20_000
-            conn.readTimeout = 30_000
-            if (part.exists()) conn.setRequestProperty("Range", "bytes=${part.length()}-")
-            val code = conn.responseCode
-            if (code in 300..399 && redirects++ < 8) {
-                url = URL(url, conn.getHeaderField("Location"))
-                conn.disconnect()
-                continue
-            }
-            break
-        }
-        try {
-            val code = conn.responseCode
-            if (code !in listOf(200, 206)) error("Falha ao baixar o modelo (HTTP $code). Verifique a internet.")
-            val append = code == 206
-            if (!append) part.delete()
-            val already = if (append) part.length() else 0L
-            val total = already + conn.contentLengthLong.coerceAtLeast(0)
-            conn.inputStream.use { input ->
-                java.io.FileOutputStream(part, append).use { out ->
-                    val buf = ByteArray(1 shl 16)
-                    var done = already
-                    var last = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        done += n
-                        if (done - last > 512 * 1024) { last = done; if (total > 0) onProgress(done.toFloat() / total) }
-                    }
-                }
-            }
-            if (!part.renameTo(dest)) error("Não consegui salvar o modelo.")
-            onProgress(1f)
-        } finally {
-            conn.disconnect()
-        }
-    }
 }
 
 /**

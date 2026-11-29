@@ -1,7 +1,17 @@
 package com.soundless.app.core
 
 /** Como o título de gancho entra na tela. */
-enum class HookAnim { Pop, Slam, Type, Fade, Slide, Drop }
+enum class HookAnim {
+    Pop, Slam, Type, Fade, Slide, Drop,
+    /** Máquina de escrever: letra por letra, com cursor piscando. */
+    Typewriter,
+    /** TV antiga: liga com chiado (tremor, cores separadas, piscadas) e fica com falhas leves. */
+    OldTv,
+    /** Letras surgem uma a uma subindo (combina com arco-íris). */
+    Letters,
+    /** O texto gira até o lugar (combina com o arco). */
+    Spin,
+}
 
 /** Forma do fundo do título. */
 enum class HookShape { None, Box, Pill, Banner, Underline }
@@ -28,6 +38,12 @@ data class HookStyle(
     val rotation: Float = 0f,
     val shadow: Boolean = true,
     val maxWordsPerLine: Int = 3,
+    /** Brilho neon na cor do texto. */
+    val glow: Boolean = false,
+    /** Texto em arco: abertura total em graus (0 = reto). */
+    val arc: Float = 0f,
+    /** Cada letra numa cor do arco-íris. */
+    val rainbow: Boolean = false,
 )
 
 object HookStyles {
@@ -37,6 +53,15 @@ object HookStyles {
     private const val R = 0xFFE11D48.toInt()
 
     val all = listOf(
+        // efeitos de título "aesthetic"
+        HookStyle("arco", "Texto em arco", "playfair_italic", sizePct = 6.4f, color = 0xFF5CE1E6.toInt(), uppercase = false,
+            anim = HookAnim.Spin, glow = true, arc = 80f, shadow = false, maxWordsPerLine = 6),
+        HookStyle("arcoiris", "Arco-íris", "instrument_italic", sizePct = 7.4f, uppercase = false,
+            anim = HookAnim.Letters, glow = true, rainbow = true, shadow = false, maxWordsPerLine = 3),
+        HookStyle("maquina", "Máquina de escrever", "plex_mono", sizePct = 5.2f, uppercase = false,
+            anim = HookAnim.Typewriter, glow = true, shadow = false, maxWordsPerLine = 4),
+        HookStyle("tv", "TV antiga", "playfair_italic", sizePct = 7.6f, uppercase = false,
+            anim = HookAnim.OldTv, glow = true, shadow = false, maxWordsPerLine = 3),
         HookStyle("faixa", "Faixa amarela", "montserrat_black", color = K, shape = HookShape.Box, bg = Y, shadow = false),
         HookStyle("contorno", "Contorno", "anton", sizePct = 8f, strokePct = 16f, anim = HookAnim.Slam, accent = Y),
         HookStyle("alerta", "Alerta", "archivo_black", color = W, shape = HookShape.Banner, bg = R, rotation = -3f, anim = HookAnim.Slam),
@@ -55,7 +80,7 @@ object HookStyles {
         HookStyle("cinema", "Cinema", "cinzel", sizePct = 5f, color = 0xFFE8C66A.toInt(), anim = HookAnim.Fade),
     )
 
-    fun byId(id: String) = all.firstOrNull { it.id == id } ?: all.first()
+    fun byId(id: String) = all.firstOrNull { it.id == id } ?: all.first { it.id == "faixa" }
 
     /**
      * Sugere um gancho a partir do começo da fala: a primeira frase, curta (até 7 palavras).

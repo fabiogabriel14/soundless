@@ -1248,7 +1248,7 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
             com.soundless.app.subtitles.Translation.entries.toList(), auto.translation, { it.label }, vm::setTranslation,
             Modifier.fillMaxWidth().padding(top = 8.dp),
         )
-        Text(auto.translation.detail + if (auto.translation != com.soundless.app.subtitles.Translation.None) " (o Whisper traduz só para o inglês)." else ".",
+        Text(auto.translation.detail + if (auto.translation != com.soundless.app.subtitles.Translation.None) " (a tradução embutida vai só para o inglês)." else ".",
             style = Type.Small, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(4.dp))
         Toggle("Gerar já no modo dinâmico", auto.autoDynamic, vm::setAutoDynamic,

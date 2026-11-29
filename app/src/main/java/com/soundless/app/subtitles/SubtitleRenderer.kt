@@ -458,8 +458,29 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             com.soundless.app.core.HookAnim.Slide -> { dx = -(1f - (1f - (1f - e) * (1f - e))) * width * 0.6f; alpha *= e }
             com.soundless.app.core.HookAnim.Drop -> { val k = (t / 450f).coerceIn(0f, 1f); dy = -(1f - bounceOut(k)) * height * 0.15f; alpha *= min(1f, k * 4f) }
             com.soundless.app.core.HookAnim.Type -> chars = (text.length * (t / 900f)).toInt().coerceAtLeast(1)
+            // máquina de escrever: ritmo constante de digitação (um pouco irregular, como de verdade)
+            com.soundless.app.core.HookAnim.Typewriter -> {
+                var acc = 0f; var n = 0
+                while (n < text.length && acc + 55f + 40f * hash(n.toLong() + 11) <= t) { acc += 55f + 40f * hash(n.toLong() + 11); n++ }
+                chars = n
+            }
+            com.soundless.app.core.HookAnim.OldTv -> {
+                // liga com chiado nos primeiros 650 ms; depois, falhas raras
+                val b = (t / 45f).toLong()
+                if (t < 650f) {
+                    val k = t / 650f
+                    alpha *= if (hash(b) < 0.35f * (1f - k)) 0.15f else 0.55f + 0.45f * k
+                    dx = (hash(b + 3) - 0.5f) * size * 0.35f * (1f - k)
+                } else if (hash(b + 101) < 0.025f) alpha *= 0.4f
+            }
+            com.soundless.app.core.HookAnim.Letters -> Unit
+            com.soundless.app.core.HookAnim.Spin -> Unit
         }
         if (alpha <= 0.01f) return
+        if (hs.arc != 0f || hs.rainbow || hs.anim == com.soundless.app.core.HookAnim.Letters || hs.anim == com.soundless.app.core.HookAnim.Spin) {
+            drawHookChars(canvas, width, height, hook, hs, text, lines.map { it.joinToString(" ") }, size, t, alpha)
+            return
+        }
         val cx = width / 2f + dx
         val cy = (hook.positionY * height).coerceIn(totalH * fit / 2 + height * 0.03f, height - totalH * fit / 2 - height * 0.03f) + dy
         val save = canvas.save()
@@ -500,10 +521,30 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                         hookStroke.color = withAlpha(hs.strokeColor, alpha)
                         canvas.drawText(w, 0, n, x, baseline, hookStroke)
                     }
-                    if (hs.shadow && hs.shape == com.soundless.app.core.HookShape.None) hookFill.setShadowLayer(size * 0.14f, 0f, size * 0.05f, withAlpha(0xB3000000.toInt(), alpha))
+                    if (hs.anim == com.soundless.app.core.HookAnim.OldTv && t < 650f) {
+                        // cores separadas da TV ligando
+                        val off = size * 0.07f * (1f - t / 650f)
+                        hookFill.clearShadowLayer()
+                        hookFill.color = withAlpha(0xFF00E5FF.toInt(), alpha * 0.7f); canvas.drawText(w, 0, n, x - off, baseline, hookFill)
+                        hookFill.color = withAlpha(0xFFFF2BD6.toInt(), alpha * 0.7f); canvas.drawText(w, 0, n, x + off, baseline, hookFill)
+                    }
+                    if (hs.glow) {
+                        hookFill.color = withAlpha(color, alpha * 0.9f)
+                        hookFill.setShadowLayer(size * 0.6f, 0f, 0f, withAlpha(color, alpha * 0.75f))
+                        canvas.drawText(w, 0, n, x, baseline, hookFill)
+                        hookFill.setShadowLayer(size * 0.18f, 0f, 0f, withAlpha(color, alpha))
+                    } else if (hs.shadow && hs.shape == com.soundless.app.core.HookShape.None) hookFill.setShadowLayer(size * 0.14f, 0f, size * 0.05f, withAlpha(0xB3000000.toInt(), alpha))
                     else hookFill.clearShadowLayer()
                     hookFill.color = withAlpha(color, alpha)
                     canvas.drawText(w, 0, n, x, baseline, hookFill)
+                }
+                // cursor da máquina de escrever: pisca depois da última letra digitada
+                if (hs.anim == com.soundless.app.core.HookAnim.Typewriter && chars in shown..(shown + w.length) &&
+                    ((t / 420f).toInt() % 2 == 0 || chars < text.length)
+                ) {
+                    val cxp = x + hookFill.measureText(w, 0, (chars - shown).coerceIn(0, w.length)) + size * 0.04f
+                    hookBg.color = withAlpha(color, alpha)
+                    canvas.drawRect(cxp, baseline + fm.ascent * 0.8f, cxp + size * 0.07f, baseline + fm.descent * 0.4f, hookBg)
                 }
                 shown += w.length + 1
                 x += hookFill.measureText(w) + space
@@ -512,6 +553,92 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         }
         hookFill.clearShadowLayer()
         canvas.restoreToCount(save)
+    }
+
+
+    /**
+     * Título letra a letra: arco (cada letra girada ao longo de um círculo), arco-íris,
+     * letras que sobem uma a uma e entrada girando.
+     */
+    private fun drawHookChars(
+        canvas: Canvas, width: Int, height: Int, hook: com.soundless.app.core.HookTitle, hs: com.soundless.app.core.HookStyle,
+        text: String, lines: List<String>, size: Float, t: Float, alpha0: Float,
+    ) {
+        val fm = hookFill.fontMetrics
+        val lineH = (-fm.ascent + fm.descent) * 1.02f
+        val arc = hs.arc != 0f
+        val rows = if (arc) listOf(lines.joinToString(" ")) else lines
+        val widths = rows.map { hookFill.measureText(it) }
+        val arcRad = Math.toRadians(hs.arc.toDouble()).toFloat()
+        val radius = if (arc) widths[0] / arcRad else 0f
+        val blockW = if (arc) 2f * radius * sin(arcRad / 2f) else widths.max()
+        val sag = if (arc) radius * (1f - kotlin.math.cos(arcRad / 2f)) else 0f
+        val totalH = if (arc) lineH + sag else lineH * rows.size
+        val fit = min(1f, width * 0.92f / blockW.coerceAtLeast(1f))
+        val cx = width / 2f
+        val cy = (hook.positionY * height).coerceIn(totalH * fit / 2 + height * 0.03f, height - totalH * fit / 2 - height * 0.03f)
+        val e = cubicOut((t / 520f).coerceIn(0f, 1f))
+        val alpha = alpha0 * if (hs.anim == com.soundless.app.core.HookAnim.Spin) e else 1f
+        val save = canvas.save()
+        canvas.rotate(hs.rotation, cx, cy)
+        if (hs.anim == com.soundless.app.core.HookAnim.Spin) {
+            canvas.rotate(-(1f - e) * 35f, cx, cy)
+            val sc = 0.75f + 0.25f * e
+            canvas.scale(sc, sc, cx, cy)
+        }
+        canvas.scale(fit, fit, cx, cy)
+        var idx = 0
+        rows.forEachIndexed { li, row ->
+            val rowTop = if (arc) cy - totalH / 2f else cy - totalH / 2f + li * lineH
+            val baseline = rowTop - fm.ascent
+            var x = -widths[li] / 2f
+            for (ch in row) {
+                val s = ch.toString()
+                val cw = hookFill.measureText(s)
+                if (ch != ' ') {
+                    // letras: cada uma surge subindo, em sequência
+                    var a = alpha
+                    var dy = 0f
+                    if (hs.anim == com.soundless.app.core.HookAnim.Letters) {
+                        val k = ((t - idx * 45f) / 280f).coerceIn(0f, 1f)
+                        a *= k; dy = (1f - backOut(k)) * size * 0.55f
+                    }
+                    if (a > 0.01f) {
+                        val color = if (hs.rainbow) android.graphics.Color.HSVToColor(floatArrayOf(((idx * 26f + t * 0.09f) % 360f), 0.62f, 1f)) else hs.color
+                        val ss = canvas.save()
+                        if (arc) {
+                            val th = (x + cw / 2f) / radius
+                            val px = cx + radius * sin(th)
+                            val py = baseline + radius * (1f - kotlin.math.cos(th))
+                            canvas.rotate(Math.toDegrees(th.toDouble()).toFloat(), px, py - lineH * 0.35f)
+                            drawHookGlyph(canvas, s, px - cw / 2f, py + dy, color, a, size, hs)
+                        } else drawHookGlyph(canvas, s, cx + x, baseline + dy, color, a, size, hs)
+                        canvas.restoreToCount(ss)
+                    }
+                }
+                x += cw
+                idx++
+            }
+        }
+        hookFill.clearShadowLayer()
+        canvas.restoreToCount(save)
+    }
+
+    private fun drawHookGlyph(canvas: Canvas, s: String, x: Float, y: Float, color: Int, a: Float, size: Float, hs: com.soundless.app.core.HookStyle) {
+        if (hs.strokePct > 0f) {
+            hookStroke.strokeWidth = size * hs.strokePct / 100f
+            hookStroke.color = withAlpha(hs.strokeColor, a)
+            canvas.drawText(s, x, y, hookStroke)
+        }
+        if (hs.glow) {
+            hookFill.color = withAlpha(color, a * 0.9f)
+            hookFill.setShadowLayer(size * 0.6f, 0f, 0f, withAlpha(color, a * 0.75f))
+            canvas.drawText(s, x, y, hookFill)
+            hookFill.setShadowLayer(size * 0.18f, 0f, 0f, withAlpha(color, a))
+        } else if (hs.shadow) hookFill.setShadowLayer(size * 0.14f, 0f, size * 0.05f, withAlpha(0xB3000000.toInt(), a))
+        else hookFill.clearShadowLayer()
+        hookFill.color = withAlpha(color, a)
+        canvas.drawText(s, x, y, hookFill)
     }
 
     private val transFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }

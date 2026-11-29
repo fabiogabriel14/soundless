@@ -4,8 +4,9 @@ import android.net.Uri
 
 /** Motor de redução de ruído. `id` precisa bater com o enum Engine do código nativo. */
 enum class Engine(val id: Int, val label: String, val short: String, val caption: String) {
-    DeepFilter(0, "DeepFilterNet 3", "DeepFilter", "Rede neural de 48 kHz. Melhor qualidade."),
-    RNNoise(1, "RNNoise", "RNNoise", "Bem mais leve. Para aparelhos antigos ou lotes grandes."),
+    // nomes dos projetos originais ficam só em Configurações → Sobre (créditos)
+    DeepFilter(0, "IA máxima", "Máxima", "Melhor qualidade. Rede neural de 48 kHz."),
+    RNNoise(1, "IA leve", "Leve", "Bem mais leve. Para aparelhos antigos ou lotes grandes."),
     Off(2, "Sem IA", "Sem IA", "Só filtros, EQ e dinâmica."),
 }
 
@@ -161,7 +162,7 @@ object BuiltInPresets {
             true,
         ),
         Preset(
-            "light", "Leve", "RNNoise: menor consumo de bateria e CPU.",
+            "light", "Leve", "IA leve: menor consumo de bateria e CPU.",
             CleanSettings(engine = Engine.RNNoise, reductionDb = 30f, highPassHz = 70f, leveling = 20f),
             true,
         ),

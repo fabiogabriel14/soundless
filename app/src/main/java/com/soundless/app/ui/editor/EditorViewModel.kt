@@ -1167,7 +1167,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             for (m in aiEngine.needed(s)) {
                 if (aiEngine.isReady(m)) continue
                 _aiUi.update { it.copy(busy = "Baixando o modelo de ${m.label} (${m.sizeMb} MB)", progress = 0f) }
-                aiEngine.download(m) { p -> _aiUi.update { it.copy(progress = p) } }
+                // continua baixando mesmo com o app minimizado/fechado
+                c.downloads.run("ai_${m.name}", "modelo de ${m.label}", { p -> _aiUi.update { it.copy(progress = p) } }) { cb -> aiEngine.download(m, cb) }
             }
             val file = aiEngine.render(media, s) { label, p -> _aiUi.update { it.copy(busy = label, progress = p) } }
             if (_aiUi.value.settings == s) applyAiFile(file)

@@ -198,8 +198,8 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit, extra: @Composable () ->
                 Text("Soundless ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = Type.Label)
                 Spacer(Modifier.height(10.dp))
                 Licenses.all.forEach { (name, detail) ->
-                    Row(Modifier.padding(vertical = 5.dp)) {
-                        Text(name, style = Type.Label, modifier = Modifier.width(140.dp))
+                    Column(Modifier.padding(vertical = 5.dp)) {
+                        Text(name, style = Type.Label)
                         Text(detail, style = Type.Small)
                     }
                 }
@@ -233,13 +233,18 @@ fun Card(title: String, content: @Composable () -> Unit) {
 
 object Licenses {
     val all = listOf(
-        "DeepFilterNet 3" to "MIT / Apache-2.0 · Hendrik Schröter",
-        "RNNoise" to "BSD-3-Clause · Xiph.Org, Jean-Marc Valin",
+        "DeepFilterNet 3 (limpeza · IA máxima)" to "MIT / Apache-2.0 · Hendrik Schröter",
+        "RNNoise (limpeza · IA leve)" to "BSD-3-Clause · Xiph.Org, Jean-Marc Valin",
+        "DPDFNet (voz de estúdio)" to "Apache-2.0 · Ceva Inc.",
+        "UVR MDX-Net (separação de voz)" to "MIT · Ultimate Vocal Remover (Anjok07, aufr33)",
+        "Parakeet TDT v3 (legendas · Recomendado)" to "CC-BY-4.0 · NVIDIA",
+        "sherpa-onnx" to "Apache-2.0 · k2-fsa",
+        "ONNX Runtime" to "MIT · Microsoft",
         "tract" to "MIT / Apache-2.0 · Sonos",
         "whisper.cpp" to "MIT · Georgi Gerganov",
-        "Whisper (modelos)" to "MIT · OpenAI",
+        "Whisper (legendas · Rápido, Preciso, Máximo)" to "MIT · OpenAI",
         "AndroidX Media3" to "Apache-2.0 · Google",
-        "ML Kit Face Detection" to "Termos das APIs do Google · roda no aparelho",
+        "ML Kit (rosto, recorte da pessoa, tradução)" to "Termos das APIs do Google · roda no aparelho",
         "Jetpack Compose" to "Apache-2.0 · Google",
         "Phosphor Icons" to "MIT · Helena Zhang, Tobias Fried",
         "IBM Plex" to "SIL OFL 1.1 · IBM",

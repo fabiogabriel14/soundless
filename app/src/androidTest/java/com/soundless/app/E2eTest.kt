@@ -316,6 +316,40 @@ class E2eTest {
         sheet.recycle(); bmp.recycle()
     }
 
+    /** Efeitos de título: arco, arco-íris, máquina de escrever e TV antiga. */
+    @Test
+    fun f7_titleEffects() = runBlocking {
+        val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+        val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        val ids = listOf("arco", "arcoiris", "maquina", "tv")
+        val times = longArrayOf(80, 250, 500, 900, 1500, 2600)
+        val W = 270; val H = 480
+        val sheet = android.graphics.Bitmap.createBitmap(W * times.size, H * ids.size, android.graphics.Bitmap.Config.ARGB_8888)
+        val sc = android.graphics.Canvas(sheet)
+        val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
+        fun ink(): Int { var n = 0; for (y in 0 until 960 step 3) for (x in 0 until 540 step 3) if (android.graphics.Color.red(bmp.getPixel(x, y)) > 120) n++; return n }
+        ids.forEachIndexed { ri, id ->
+            val hook = com.soundless.app.core.HookTitle(if (id == "maquina") "Máquina de escrever" else "Seu título aqui", id, 3000, 0.4f)
+            val inks = IntArray(times.size)
+            times.forEachIndexed { ti, t ->
+                bmp.eraseColor(0xFF0B0B0F.toInt())
+                rr.drawHook(android.graphics.Canvas(bmp), 540, 960, hook, t)
+                inks[ti] = ink()
+                sc.drawBitmap(bmp, android.graphics.Rect(0, 0, 540, 960), android.graphics.Rect(ti * W, ri * H, ti * W + W - 2, ri * H + H - 2), null)
+            }
+            log("título $id: ${inks.joinToString()}")
+            assertTrue("$id não desenha", inks[4] > 50)
+            assertTrue("$id não anima", inks.toSet().size > 1)
+        }
+        File(outDir, "titulos.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        // máquina de escrever: no começo só algumas letras
+        val hk = com.soundless.app.core.HookTitle("Máquina de escrever", "maquina", 3000, 0.4f)
+        bmp.eraseColor(0xFF000000.toInt()); rr.drawHook(android.graphics.Canvas(bmp), 540, 960, hk, 200); val a = ink()
+        bmp.eraseColor(0xFF000000.toInt()); rr.drawHook(android.graphics.Canvas(bmp), 540, 960, hk, 2000); val b = ink()
+        assertTrue("máquina de escrever não digita ($a → $b)", b > a * 2)
+        sheet.recycle(); bmp.recycle()
+    }
+
     private fun wavRms(f: File): Double {
         val b = f.readBytes()
         var acc = 0.0

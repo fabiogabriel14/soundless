@@ -72,17 +72,17 @@ class AiStore(context: Context) {
 }
 
 /** Modelos baixados sob demanda. */
-enum class AiModel(val file: String, val url: String, val sizeMb: Int, val label: String) {
+enum class AiModel(val file: String, val url: String, val sizeMb: Int, val label: String, val mirror: String) {
     Studio(
         "dpdfnet2_48khz_hr.onnx",
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/dpdfnet2_48khz_hr.onnx",
-        10, "voz de estúdio",
+        10, "voz de estúdio", "voz-estudio-v1.onnx",
     ),
     // versão mais leve do UVR: ~2,5× mais rápida e 1/4 da memória do Voc_FT, qualidade parecida
     Separator(
         "UVR_MDXNET_3_9662.onnx",
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_3_9662.onnx",
-        28, "separação de voz",
+        28, "separação de voz", "separador-voz-v1.onnx",
     ),
 }
 
@@ -438,53 +438,11 @@ class AiAudioEngine(private val context: Context) {
 
     // ------------------------------------------------------------ download
 
+    /** Baixa da cópia do Soundless; se falhar, do endereço original. */
     suspend fun download(m: AiModel, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        val dest = modelFile(m)
-        val part = File(modelDir, m.file + ".part")
-        var url = URL(m.url)
-        var conn: HttpURLConnection
-        var redirects = 0
-        while (true) {
-            conn = url.openConnection() as HttpURLConnection
-            conn.instanceFollowRedirects = false
-            conn.connectTimeout = 20_000
-            conn.readTimeout = 30_000
-            if (part.exists()) conn.setRequestProperty("Range", "bytes=${part.length()}-")
-            val code = conn.responseCode
-            if (code in 300..399 && redirects++ < 8) {
-                url = URL(url, conn.getHeaderField("Location"))
-                conn.disconnect()
-                continue
-            }
-            break
-        }
-        try {
-            val code = conn.responseCode
-            if (code !in listOf(200, 206)) error("Falha ao baixar o modelo de ${m.label} (HTTP $code). Verifique a internet.")
-            val append = code == 206
-            if (!append) part.delete()
-            val already = if (append) part.length() else 0L
-            val total = already + conn.contentLengthLong.coerceAtLeast(0)
-            conn.inputStream.use { input ->
-                FileOutputStream(part, append).use { out ->
-                    val buf = ByteArray(1 shl 16)
-                    var done = already
-                    var last = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        done += n
-                        if (done - last > 256 * 1024) { last = done; if (total > 0) onProgress(done.toFloat() / total) }
-                    }
-                }
-            }
-            if (!part.renameTo(dest)) error("Não consegui salvar o modelo.")
-            onProgress(1f)
-        } finally {
-            conn.disconnect()
-        }
+        com.soundless.app.data.ModelDownloads.fetchFirst(
+            listOf(com.soundless.app.data.ModelMirror.url(m.mirror), m.url), modelFile(m), onProgress,
+        )
     }
 }
 
