@@ -350,6 +350,24 @@ class E2eTest {
         sheet.recycle(); bmp.recycle()
     }
 
+    /** Modelos: baixa da cópia do Soundless; se a cópia falhar, baixa da origem. */
+    @Test
+    fun f8_modelMirror() = runBlocking {
+        val dir = File(ctx.cacheDir, "mirror_test").apply { deleteRecursively(); mkdirs() }
+        val m = com.soundless.app.ai.AiModel.Studio
+        val a = File(dir, "a.onnx")
+        com.soundless.app.data.ModelDownloads.fetchFirst(listOf(com.soundless.app.data.ModelMirror.url(m.mirror)), a) { }
+        log("cópia: ${a.length()} bytes")
+        assertTrue("cópia não baixou", a.length() > m.sizeMb * 900_000L)
+        // cópia quebrada → cai para a origem
+        val b = File(dir, "b.onnx")
+        com.soundless.app.data.ModelDownloads.fetchFirst(listOf(com.soundless.app.data.ModelMirror.url("nao-existe.onnx"), m.url), b) { }
+        log("origem (plano B): ${b.length()} bytes")
+        assertEquals(a.length(), b.length())
+        assertTrue(a.readBytes().contentEquals(b.readBytes()))
+        dir.deleteRecursively()
+    }
+
     private fun wavRms(f: File): Double {
         val b = f.readBytes()
         var acc = 0.0
