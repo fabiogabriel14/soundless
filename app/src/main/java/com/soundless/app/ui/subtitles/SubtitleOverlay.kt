@@ -115,6 +115,7 @@ fun SubtitleOverlay(
                 val onWord = edit?.onMoveWord != null && wordBox != null &&
                     down.position.x in wordBox.left - grab * 0.6f..wordBox.right + grab * 0.6f &&
                     down.position.y in wordBox.top - grab * 0.6f..wordBox.bottom + grab * 0.6f
+                var freeX = 0f; var freeY = 0f; var sentX = 0f; var sentY = 0f
                 var started = false
                 var pinching = false
                 var cx = 0f
@@ -149,7 +150,21 @@ fun SubtitleOverlay(
                         pinchPct = (pinchPct * zoom).toInt().coerceIn(10, 900)
                     }
                     if (onWord && pressed == 1) {
-                        edit?.onMoveWord?.invoke(sel!!, pan.x / size.width, pan.y / size.height)
+                        // posição livre do dedo desde o início; perto do centro, encaixa (com as guias acesas)
+                        freeX += pan.x; freeY += pan.y
+                        val c0x = wordBox!!.centerX(); val c0y = wordBox.centerY()
+                        var tx = c0x + freeX
+                        var ty = c0y + freeY
+                        val sx = abs(tx - size.width / 2f) < size.width * 0.02f
+                        val sy = abs(ty - size.height / 2f) < size.height * 0.015f
+                        if (sx) tx = size.width / 2f
+                        if (sy) ty = size.height / 2f
+                        if (sx && !snapX || sy && !snapY) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        snapX = sx; snapY = sy
+                        val mx = (tx - c0x) - sentX
+                        val my = (ty - c0y) - sentY
+                        sentX += mx; sentY += my
+                        if (mx != 0f || my != 0f) edit?.onMoveWord?.invoke(sel!!, mx / size.width, my / size.height)
                         continue
                     }
                     if (onWord) continue
