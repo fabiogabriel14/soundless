@@ -307,22 +307,47 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 2 -> blockLeft + blockW - lw
                 else -> blockLeft + (blockW - lw) / 2f
             }
-            // a faixa/pílula da linha vai na mesma camada da legenda (atrás ou na frente)
-            val boxHere = layer == LAYER_ALL || (layer == LAYER_BEHIND) == st.behind
-            if (boxHere && (st.box == SubBox.Line || st.box == SubBox.Pill)) {
-                val pad = base * if (st.box == SubBox.Pill) 0.42f else 0.28f
-                boxPaint.color = withAlpha(st.boxColor, fx.alpha)
-                val r = RectF(x - pad, lineTop - pad * 0.45f, x + lw + pad, lineTop + lineHeights[li] - emojiExtra[li] + pad * 0.45f)
-                val radius = if (st.box == SubBox.Pill) r.height() / 2f else base * 0.2f
-                canvas.drawRoundRect(r, radius, radius, boxPaint)
+            // posição e deslocamento de cada palavra da linha (antes de desenhar a faixa)
+            val xs = FloatArray(line.size)
+            val offs = arrayOfNulls<FloatArray>(line.size)
+            run {
+                var xx = x
+                line.forEachIndexed { k, it ->
+                    xs[k] = xx
+                    xx += it.width + space
+                    val ws = it.word.style
+                    if (ws.dx != null || ws.dy != null) {
+                        val v = floatArrayOf((ws.dx ?: 0f) * width, (ws.dy ?: 0f) * height)
+                        val inv = Matrix(); toScreen.invert(inv); inv.mapVectors(v); offs[k] = v
+                    }
+                }
             }
-            for (it in line) {
+            // faixa/pílula: só atrás das palavras que JÁ APARECERAM, na mesma camada delas;
+            // palavra movida ganha a própria faixa no lugar novo
+            if (st.box == SubBox.Line || st.box == SubBox.Pill) {
+                val pad = base * if (st.box == SubBox.Pill) 0.42f else 0.28f
+                val lh = lineHeights[li] - emojiExtra[li]
+                boxPaint.color = withAlpha(st.boxColor, fx.alpha)
+                fun inLayer(it: Item) = layer == LAYER_ALL || (layer == LAYER_BEHIND) == (it.word.style.behind ?: st.behind)
+                val stay = line.indices.filter { k -> offs[k] == null && line[k].visible && inLayer(line[k]) }
+                if (stay.isNotEmpty()) {
+                    val l = xs[stay.first()]
+                    val r0 = xs[stay.last()] + line[stay.last()].width
+                    val r = RectF(l - pad, lineTop - pad * 0.45f, r0 + pad, lineTop + lh + pad * 0.45f)
+                    val radius = if (st.box == SubBox.Pill) r.height() / 2f else base * 0.2f
+                    canvas.drawRoundRect(r, radius, radius, boxPaint)
+                }
+                line.indices.filter { k -> offs[k] != null && line[k].visible && inLayer(line[k]) }.forEach { k ->
+                    val o = offs[k]!!
+                    val r = RectF(xs[k] - pad + o[0], lineTop - pad * 0.45f + o[1], xs[k] + line[k].width + pad + o[0], lineTop + lh + pad * 0.45f + o[1])
+                    val radius = if (st.box == SubBox.Pill) r.height() / 2f else base * 0.2f
+                    canvas.drawRoundRect(r, radius, radius, boxPaint)
+                }
+            }
+            for ((k, it) in line.withIndex()) {
                 val ws = it.word.style
-                // deslocamento livre da palavra (em tela), convertido para o espaço do bloco
-                val off = if (ws.dx != null || ws.dy != null) {
-                    val v = floatArrayOf((ws.dx ?: 0f) * width, (ws.dy ?: 0f) * height)
-                    val inv = Matrix(); toScreen.invert(inv); inv.mapVectors(v); v
-                } else null
+                x = xs[k]
+                val off = offs[k]
                 val rect = RectF(x, baseline - it.ascent, x + it.width, baseline + it.descent)
                 if (off != null) rect.offset(off[0], off[1])
                 val screen = RectF(rect).also { r -> toScreen.mapRect(r) }
@@ -342,7 +367,6 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                     val p = base * 0.12f
                     canvas.drawRoundRect(RectF(rect.left - p, rect.top - p * 0.5f, rect.right + p, rect.bottom + p * 0.5f), p, p, selPaint)
                 }
-                x += it.width + space
             }
             top += lineHeights[li] + lineGap
         }

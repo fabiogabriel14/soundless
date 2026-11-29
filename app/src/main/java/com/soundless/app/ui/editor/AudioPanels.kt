@@ -104,12 +104,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
         androidx.compose.runtime.LaunchedEffect(tool) { if (tool != AudioTool.Clean && u.monitor != com.soundless.app.core.Monitor.Processed) vm.setMonitor(com.soundless.app.core.Monitor.Processed) }
         if (tool == AudioTool.Clean) {
             // comparar: fixo no topo da limpeza (não rola)
-            Segmented(
-                listOf(com.soundless.app.core.Monitor.Original, com.soundless.app.core.Monitor.Processed),
-                if (u.monitor == com.soundless.app.core.Monitor.Removed) com.soundless.app.core.Monitor.Processed else u.monitor,
-                label = { it.label }, onSelect = vm::setMonitor,
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            )
+            CompareCard(if (u.monitor == com.soundless.app.core.Monitor.Removed) com.soundless.app.core.Monitor.Processed else u.monitor, vm::setMonitor)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
             val ai = s.engine != Engine.Off
@@ -235,6 +230,31 @@ private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean,
         ParamFader("De-esser", s.deEss, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(deEss = v) } }, hint = "Suaviza \"s\" e \"x\" estridentes.", step = 1f)
         ParamFader("Volume final", s.outputGainDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(outputGainDb = v) } }, bipolar = true, step = 0.5f)
         Toggle("Limitador −1 dB", s.limiter, { on -> vm.update { it.copy(limiter = on) } }, hint = "Impede distorção nos picos.")
+    }
+}
+
+/** Comparar antes e depois: em destaque, é o jeito de ouvir o que a limpeza fez. */
+@Composable
+private fun CompareCard(monitor: com.soundless.app.core.Monitor, onSelect: (com.soundless.app.core.Monitor) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)
+            .clip(RoundedCornerShape(14.dp)).background(Palette.SignalDeep)
+            .border(1.5.dp, Palette.Signal, RoundedCornerShape(14.dp)).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ph.Headphones, null, tint = Palette.Signal, modifier = Modifier.padding(start = 8.dp, end = 10.dp).size(18.dp))
+        Text("Ouvir", style = Type.Label.copy(color = Palette.Signal), modifier = Modifier.padding(end = 10.dp))
+        listOf(com.soundless.app.core.Monitor.Original, com.soundless.app.core.Monitor.Processed).forEach { m ->
+            val on = monitor == m
+            Box(
+                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (on) Palette.Signal else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { onSelect(m) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(m.label, style = Type.Label.copy(color = if (on) Palette.Bg else Palette.Text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
+            }
+        }
     }
 }
 

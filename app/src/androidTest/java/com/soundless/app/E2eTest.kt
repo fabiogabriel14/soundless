@@ -465,6 +465,16 @@ class E2eTest {
         val r2 = b2.first { it.index == 1 }.rect
         log("palavra movida: ${right.centerY()} -> ${r2.centerY()}")
         assertTrue(right.centerY() - r2.centerY() > 100)
+        // caixa de fundo (linha) só atrás das palavras que já apareceram
+        val boxed = SubtitleDoc(words("primeira segunda", 0, 1000)).let { d ->
+            d.copy(style = d.style.copy(box = com.soundless.app.core.SubBox.Line, animation = com.soundless.app.core.SubAnimation.Reveal, transIn = com.soundless.app.core.SubTransition.None))
+        }
+        bmp.eraseColor(0)
+        val b3 = r.draw(android.graphics.Canvas(bmp), 360, 640, boxed, boxed.cues(), 300)
+        bmp.getPixels(px, 0, 360, 0, 0, 360, 640)
+        val second = b3.first { it.index == 1 }.rect
+        log("caixa sobre palavra que ainda não apareceu: ${ink(second)} px")
+        assertTrue(ink(second) < 30)
         mf.close()
     }
 

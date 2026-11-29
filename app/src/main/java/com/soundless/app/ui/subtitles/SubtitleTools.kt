@@ -1004,7 +1004,8 @@ private fun previewSample(doc: SubtitleDoc, selected: Int?): SubtitleDoc {
     val tin = doc.cueTransIn(c, ci)
     val tout = doc.cueTransOut(c, ci)
     val an = doc.cueWordAnim(c, ci)
-    val ws = doc.words[selected].style
+    // o visual da palavra entra na prévia, mas não a posição solta nem o "atrás da pessoa"
+    val ws = doc.words[selected].style.copy(dx = null, dy = null, behind = null)
     return base.copy(
         style = base.style.copy(varyIn = false, varyWords = false),
         words = base.words.mapIndexed { i, w -> w.copy(cueIn = tin, cueOut = tout, cueAnim = an, style = if (i == 2) ws else w.style) },
