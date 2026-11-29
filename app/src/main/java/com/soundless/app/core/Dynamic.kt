@@ -28,7 +28,7 @@ object DynamicThemes {
 
 
     /** Base comum da família "Aesthetic": frase fina com brilho, fantasma até ser dita, linhas escalonadas. */
-    private fun aesthetic(font: String = "inter_regular", size: Float = 4.3f) = SubtitleStyle(
+    private fun aesthetic(font: String = "inter_regular", size: Float = 5.0f) = SubtitleStyle(
         fontId = font, sizePct = size, uppercase = false, strokePct = 0f, shadow = false, glow = true,
         color = W, activeColor = W, animation = SubAnimation.Ghost, positionY = 0.55f, stagger = true,
     )
@@ -57,10 +57,10 @@ object DynamicThemes {
             aesthetic(), "playfair_italic", listOf(W), 2.3f, SubAnimation.Flicker,
             accentUpper = false, transIn = SubTransition.Blur),
         DynamicTheme("ae_dourado", "Aesthetic Dourado", "Serifa clássica + Cinzel dourada brilhante.",
-            aesthetic("garamond", 4.6f), "cinzel", listOf(0xFFF5C542.toInt()), 1.9f, SubAnimation.BlurIn,
+            aesthetic("garamond", 5.3f), "cinzel", listOf(0xFFF5C542.toInt()), 1.9f, SubAnimation.BlurIn,
             accentUpper = true, transIn = SubTransition.Blur),
         DynamicTheme("ae_azul", "Aesthetic Clean Blue", "Sem serifa limpa + palavra azul com brilho.",
-            aesthetic("inter", 4.4f), "inter", listOf(0xFF38BDF8.toInt(), 0xFF7DD3FC.toInt()), 1.7f, SubAnimation.BlurIn,
+            aesthetic("inter", 5.0f), "inter", listOf(0xFF38BDF8.toInt(), 0xFF7DD3FC.toInt()), 1.7f, SubAnimation.BlurIn,
             accentUpper = false, transIn = SubTransition.Blur),
         DynamicTheme("ae_vermelho", "Aesthetic Título", "Serifa vermelha forte + frase fina por baixo.",
             aesthetic(), "dm_serif", listOf(0xFFFF2D2D.toInt()), 2.2f, SubAnimation.Glitch,

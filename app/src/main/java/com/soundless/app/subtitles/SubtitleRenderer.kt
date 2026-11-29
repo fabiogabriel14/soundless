@@ -788,6 +788,13 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 canvas.drawText(str, start, end, tx, ty, stroke)
                 stroke.clearShadowLayer()
             }
+            // neon: um halo largo (bloom) por baixo do brilho curto, como letreiro de verdade
+            if (glowAmt > 0f && blur <= 0.02f && glitch <= 0.02f) {
+                fill.shader = null
+                fill.color = withAlpha(color, aa * soft * 0.9f)
+                fill.setShadowLayer(it.size * 0.85f * glowAmt.coerceAtMost(1.4f), 0f, 0f, withAlpha(glowColor, aa * 0.75f))
+                canvas.drawText(str, start, end, tx, ty, fill)
+            }
             when {
                 blur > 0.02f -> fill.setShadowLayer(max(0.5f, it.size * 0.45f * blur), 0f, 0f, withAlpha(color, aa))
                 glowAmt > 0f -> fill.setShadowLayer(it.size * 0.32f * glowAmt.coerceAtMost(1.4f), 0f, 0f, withAlpha(glowColor, aa * 0.95f))
