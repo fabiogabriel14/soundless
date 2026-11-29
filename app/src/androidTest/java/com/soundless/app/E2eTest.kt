@@ -366,6 +366,7 @@ class E2eTest {
         assertEquals(a.length(), b.length())
         assertTrue(a.readBytes().contentEquals(b.readBytes()))
         dir.deleteRecursively()
+        Unit
     }
 
     private fun wavRms(f: File): Double {
