@@ -271,6 +271,51 @@ class E2eTest {
         }
     }
 
+    /** Família Aesthetic: frase fantasma que acende, destaque em neon, linhas escalonadas. */
+    @Test
+    fun f6_aestheticThemes() = runBlocking {
+        val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+        val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        val src = SubtitleDoc(words("vamos fazer muito dinheiro com edição", 0, 380))
+        val ids = listOf("ae_verde", "ae_violeta", "ae_premium", "ae_super", "ae_onda", "ae_dourado")
+        val times = longArrayOf(60, 300, 700, 1150, 1600, 2300)
+        val W = 270; val H = 480
+        val sheet = android.graphics.Bitmap.createBitmap(W * times.size, H * ids.size, android.graphics.Bitmap.Config.ARGB_8888)
+        val sc = android.graphics.Canvas(sheet)
+        val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
+        ids.forEachIndexed { ri, id ->
+            val theme = com.soundless.app.core.DynamicThemes.byId(id)
+            assertEquals(id, theme.id)
+            val d = com.soundless.app.core.DynamicLayout.generate(src, theme, com.soundless.app.core.Energy.Mid)
+            assertTrue(d.style.stagger)
+            assertEquals(com.soundless.app.core.SubAnimation.Ghost, d.style.animation)
+            val cs = d.cues()
+            times.forEachIndexed { ti, t ->
+                bmp.eraseColor(0xFF0B0B0F.toInt())
+                rr.draw(android.graphics.Canvas(bmp), 540, 960, d, cs, t)
+                sc.drawBitmap(bmp, android.graphics.Rect(0, 0, 540, 960), android.graphics.Rect(ti * W, ri * H, ti * W + W - 2, ri * H + H - 2), null)
+            }
+        }
+        File(outDir, "aesthetic.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+
+        // fantasma: palavra ainda não dita já aparece, mas bem mais apagada que depois de dita
+        val d = com.soundless.app.core.DynamicLayout.generate(src, com.soundless.app.core.DynamicThemes.byId("ae_verde"), com.soundless.app.core.Energy.Low)
+        val cs = d.cues()
+        fun bright(t: Long): Double {
+            bmp.eraseColor(0xFF000000.toInt())
+            rr.draw(android.graphics.Canvas(bmp), 540, 960, d, cs, t)
+            var sum = 0.0
+            for (y in 0 until 960 step 3) for (x in 0 until 540 step 3) sum += android.graphics.Color.red(bmp.getPixel(x, y))
+            return sum
+        }
+        val early = bright(cs[0].startMs + 40)
+        val late = bright(cs[0].endMs - 30)
+        log("aesthetic: brilho início ${early.toInt()} fim ${late.toInt()}")
+        assertTrue("fantasma não aparece", early > 0)
+        assertTrue("palavras não acendem", late > early * 1.6)
+        sheet.recycle(); bmp.recycle()
+    }
+
     private fun wavRms(f: File): Double {
         val b = f.readBytes()
         var acc = 0.0

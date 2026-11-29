@@ -147,7 +147,7 @@ class SubtitleStore(context: Context) {
             put("wpl", s.maxWordsPerLine); put("lines", s.maxLines); put("caps", s.uppercase)
             put("anim", s.animation.name); put("ls", s.letterSpacing.toDouble())
             put("lower", s.lowercase); put("emph", s.emphasis); put("emphColor", s.emphasisColor)
-            put("emphScale", s.emphasisScale.toDouble()); put("glow", s.glow); put("alt", s.alternateColors); put("align", s.align)
+            put("emphScale", s.emphasisScale.toDouble()); put("glow", s.glow); put("stg", s.stagger); put("alt", s.alternateColors); put("align", s.align)
             put("tin", s.transIn.name); put("tout", s.transOut.name); put("tms", s.transMs); put("vin", s.varyIn); put("vw", s.varyWords)
             s.gradientColor?.let { put("grad", it) }
             put("depth", s.depthPct.toDouble()); put("depthColor", s.depthColor); put("o2", s.outline2Pct.toDouble()); put("o2Color", s.outline2Color)
@@ -178,6 +178,7 @@ class SubtitleStore(context: Context) {
                 emphasisColor = o.optInt("emphColor", d.emphasisColor),
                 emphasisScale = o.optDouble("emphScale", d.emphasisScale.toDouble()).toFloat(),
                 glow = o.optBoolean("glow", d.glow),
+                stagger = o.optBoolean("stg", d.stagger),
                 alternateColors = o.optBoolean("alt", d.alternateColors),
                 align = o.optInt("align", d.align),
                 transIn = runCatching { SubTransition.valueOf(o.optString("tin")) }.getOrDefault(d.transIn),

@@ -569,6 +569,7 @@ private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
     if (st.strokePct >= 0.5f) LabeledRow("Cor do contorno") { ColorRow(st.strokeColor, { c -> c?.let { col -> vm.style { it.copy(strokeColor = col) } } }) }
     Toggle("Sombra", st.shadow, { on -> vm.style { it.copy(shadow = on) } })
     Toggle("Brilho neon", st.glow, { on -> vm.style { it.copy(glow = on) } }, hint = "Halo na cor do texto. Fica melhor sem contorno.")
+    Toggle("Linhas escalonadas", st.stagger, { on -> vm.style { it.copy(stagger = on) } }, hint = "Linhas encavaladas, uma puxada para cada lado.")
     Toggle("Degradê", st.gradientColor != null, { on -> vm.style { it.copy(gradientColor = if (on) 0xFFF472B6.toInt() else null) } }, hint = "Cor do texto em cima, segunda cor embaixo.")
     st.gradientColor?.let { g -> LabeledRow("Cor de baixo do degradê") { ColorRow(g, { c -> c?.let { col -> vm.style { it.copy(gradientColor = col) } } }) } }
     ParamFader("3D / sombra dura", st.depthPct, 0f..20f, 0f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(depthPct = if (v < 0.5f) 0f else v) } }, step = 1f)

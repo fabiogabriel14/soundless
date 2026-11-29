@@ -126,13 +126,14 @@ enum class SubAnimation(val label: String, val detail: String, val group: String
     Tracking("Espaçar", "Letras chegam afastadas e se juntam", "Entrada"),
     Typewriter("Digitando", "Letra por letra, como digitação", "Entrada"),
     Reveal("Palavra a palavra", "Palavras aparecem no tempo da fala", "Entrada"),
+    Ghost("Aparição", "A frase aparece apagada e cada palavra acende ao ser dita", "Entrada"),
     ;
 
     /** Estes efeitos escondem as palavras que ainda não foram ditas. */
-    val revealsWords get() = group == "Entrada"
+    val revealsWords get() = group == "Entrada" && this != Ghost
 
     /** Estes efeitos pintam a palavra falada com a cor de destaque. */
-    val highlightsActive get() = this !in setOf(None, Highlighter, Underline, Fill, BoxPop, Typewriter, Reveal, Scramble, Glitch, Flicker, Jitter, NeonPulse)
+    val highlightsActive get() = this !in setOf(None, Highlighter, Underline, Fill, BoxPop, Typewriter, Reveal, Scramble, Glitch, Flicker, Jitter, NeonPulse, Ghost)
 
     companion object {
         /** Efeitos de entrada que combinam entre si, usados no modo "cada legenda um efeito". */
@@ -218,6 +219,8 @@ data class SubtitleStyle(
     val emphasisScale: Float = 1.25f,
     /** Brilho em volta das letras, na cor do texto (estilo neon). */
     val glow: Boolean = false,
+    /** Linhas escalonadas e encavaladas (uma puxada para a esquerda, a outra para a direita). */
+    val stagger: Boolean = false,
     /** Alterna a cor das palavras entre a cor do texto e a cor de destaque. */
     val alternateColors: Boolean = false,
     /** Alinhamento geral das linhas: 0 esquerda, 1 centro, 2 direita. */

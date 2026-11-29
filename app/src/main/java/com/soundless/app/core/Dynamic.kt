@@ -15,6 +15,8 @@ data class DynamicTheme(
     val accentScale: Float,
     val accentAnim: SubAnimation,
     val accentUpper: Boolean? = null,
+    /** Entrada própria do bloco (null = a do tema pela posição). */
+    val transIn: SubTransition? = null,
 )
 
 enum class Energy(val label: String) { Low("Sutil"), Mid("Média"), High("Alta") }
@@ -24,7 +26,48 @@ object DynamicThemes {
     private const val BUTTER = 0xFFFFF1B5.toInt()
     private const val YELLOW = 0xFFFFD43B.toInt()
 
-    val all = listOf(
+
+    /** Base comum da família "Aesthetic": frase fina com brilho, fantasma até ser dita, linhas escalonadas. */
+    private fun aesthetic(font: String = "inter_regular", size: Float = 4.3f) = SubtitleStyle(
+        fontId = font, sizePct = size, uppercase = false, strokePct = 0f, shadow = false, glow = true,
+        color = W, activeColor = W, animation = SubAnimation.Ghost, positionY = 0.55f, stagger = true,
+    )
+
+    /** Títulos aesthetic: serifa itálica em neon + frase fina que acende palavra a palavra. */
+    val aestheticThemes = listOf(
+        DynamicTheme("ae_verde", "Aesthetic Verde", "Frase fina que acende + itálico verde neon.",
+            aesthetic(), "instrument_italic", listOf(0xFF4ADE80.toInt(), 0xFFC6F432.toInt()), 2.4f, SubAnimation.BlurIn,
+            accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("ae_violeta", "Aesthetic Violeta", "Itálico violeta com brilho, linhas encavaladas.",
+            aesthetic(), "playfair_italic", listOf(0xFFA855F7.toInt(), 0xFFC084FC.toInt()), 2.2f, SubAnimation.BlurIn,
+            accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("ae_premium", "Aesthetic Premium", "Itálico laranja-vermelho que sobe acendendo.",
+            aesthetic(), "playfair_italic", listOf(0xFFFF5A1F.toInt(), 0xFFFF2D2D.toInt()), 2.4f, SubAnimation.Rise,
+            accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("ae_super", "Aesthetic Super", "Display pesada verde-água em caixa-alta + frase fina.",
+            aesthetic(), "abril", listOf(0xFF2EE6B5.toInt(), W), 2.0f, SubAnimation.Zoom,
+            accentUpper = true, transIn = SubTransition.Blur),
+        DynamicTheme("ae_onda", "Aesthetic Onda", "Itálico lima que ondula sem parar.",
+            aesthetic(), "instrument_italic", listOf(0xFFD9F23A.toInt(), 0xFF4ADE80.toInt()), 2.4f, SubAnimation.Wave,
+            accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("ae_rosa", "Aesthetic Rosa", "Serifa clássica rosa neon + frase fina.",
+            aesthetic(), "dm_serif", listOf(0xFFE879F9.toInt(), 0xFFF0ABFC.toInt()), 2.1f, SubAnimation.BlurIn,
+            accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("ae_oldtv", "Aesthetic TV antiga", "Itálico branco que acende piscando como TV velha.",
+            aesthetic(), "playfair_italic", listOf(W), 2.3f, SubAnimation.Flicker,
+            accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("ae_dourado", "Aesthetic Dourado", "Serifa clássica + Cinzel dourada brilhante.",
+            aesthetic("garamond", 4.6f), "cinzel", listOf(0xFFF5C542.toInt()), 1.9f, SubAnimation.BlurIn,
+            accentUpper = true, transIn = SubTransition.Blur),
+        DynamicTheme("ae_azul", "Aesthetic Clean Blue", "Sem serifa limpa + palavra azul com brilho.",
+            aesthetic("inter", 4.4f), "inter", listOf(0xFF38BDF8.toInt(), 0xFF7DD3FC.toInt()), 1.7f, SubAnimation.BlurIn,
+            accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("ae_vermelho", "Aesthetic Título", "Serifa vermelha forte + frase fina por baixo.",
+            aesthetic(), "dm_serif", listOf(0xFFFF2D2D.toInt()), 2.2f, SubAnimation.Glitch,
+            accentUpper = false, transIn = SubTransition.Blur),
+    )
+
+    val all = aestheticThemes + listOf(
         DynamicTheme(
             "editorial", "Editorial", "Sem serifa limpa + serifa itálica nas palavras de peso.",
             SubtitleStyle(fontId = "inter", sizePct = 4.6f, uppercase = false, strokePct = 0f, shadow = true,
@@ -271,8 +314,9 @@ object DynamicLayout {
         }
 
         // cada tema entra do seu jeito; na energia alta, cada bloco entra diferente
-        val ti = DynamicThemes.all.indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
-        val own = THEME_IN[ti % THEME_IN.size]
+        // (índice só entre os temas clássicos: a família Aesthetic tem a entrada própria)
+        val ti = (DynamicThemes.all - DynamicThemes.aestheticThemes.toSet()).indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
+        val own = theme.transIn ?: THEME_IN[ti % THEME_IN.size]
         val style = theme.base.copy(
             maxWordsPerLine = 6, maxLines = 3, emphasis = false,
             transIn = if (energy == Energy.Low) SubTransition.Blur else own,

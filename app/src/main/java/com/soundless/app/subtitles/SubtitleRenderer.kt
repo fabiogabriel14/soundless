@@ -249,7 +249,10 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         if (cur.isNotEmpty()) lines += cur
         if (lines.isEmpty()) return emptyList()
 
-        val lineGap = base * 0.10f
+        // escalonado: linhas encavaladas, puxadas alternadamente para os lados
+        val stagger = st.stagger && lines.size > 1
+        val lineGap = if (stagger) -base * 0.22f else base * 0.10f
+        val shiftX = if (stagger) min(base * 1.1f, width * 0.08f) else 0f
         val lineWidths = lines.map { l -> l.sumOf { it.width.toDouble() }.toFloat() + space * (l.size - 1) }
         // emojis ficam acima da palavra: a linha ganha altura extra
         val emojiExtra = lines.map { l -> l.filter { it.word.emoji != null }.maxOfOrNull { it.size * 1.05f } ?: 0f }
@@ -265,7 +268,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val rad = Math.toRadians(rot.toDouble())
         val cosA = kotlin.math.abs(kotlin.math.cos(rad)).toFloat()
         val sinA = kotlin.math.abs(kotlin.math.sin(rad)).toFloat()
-        val effW = blockW * cosA + totalH * sinA
+        val effW = (blockW + 2 * shiftX) * cosA + totalH * sinA
         val effH = blockW * sinA + totalH * cosA
         val safeW = width * 0.92f
         val safeH = height * 0.90f
@@ -316,7 +319,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 0 -> blockLeft
                 2 -> blockLeft + blockW - lw
                 else -> blockLeft + (blockW - lw) / 2f
-            }
+            } + if (stagger) (if (li % 2 == 0) -shiftX else shiftX) else 0f
             // posição e deslocamento de cada palavra da linha (antes de desenhar a faixa)
             val xs = FloatArray(line.size)
             val offs = arrayOfNulls<FloatArray>(line.size)
@@ -629,6 +632,13 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             SubAnimation.Spin -> { it.alpha = easeOut; it.rotation = -(1f - easeOut) * 120f; it.scale = 0.6f + 0.4f * easeOut }
             SubAnimation.Roll -> { val a = cubicOut(k(340f)); it.alpha = a; it.dx = -(1f - a) * size * 1.4f; it.rotation = -(1f - a) * 200f }
             SubAnimation.BlurIn -> { val a = cubicOut(k(320f)); it.alpha = a; it.blur = 1f - a; it.scale = 1.12f - 0.12f * a }
+            SubAnimation.Ghost -> {
+                // antes de ser dita: apagada e desfocada; ao ser dita, acende e assenta
+                val a = if (spoken) cubicOut(k(300f)) else 0f
+                it.alpha = 0.24f + 0.76f * a
+                it.blur = 0.55f * (1f - a)
+                it.dy = (1f - a) * size * 0.10f
+            }
             SubAnimation.FlipUp -> { val a = k(320f); it.alpha = min(1f, a * 2.5f); it.rotX = (1f - backOut(a)) * 85f }
             SubAnimation.FlipCard -> { val a = k(360f); it.alpha = min(1f, a * 3f); it.rotY = (1f - cubicOut(a)) * 90f }
             SubAnimation.MaskUp -> { it.mask = true; it.dy = (1f - cubicOut(k(280f))) * (it.ascent + it.descent) * 1.05f }
