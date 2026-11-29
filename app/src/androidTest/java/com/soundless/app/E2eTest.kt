@@ -311,6 +311,35 @@ class E2eTest {
         val early = bright(cs[0].startMs + 40)
         val late = bright(cs[0].endMs - 30)
         log("aesthetic: brilho início ${early.toInt()} fim ${late.toInt()}")
+
+        // prévia apagada não adianta a fala: "você" não aparece antes do destaque "sim"
+        run {
+            val base = SubtitleDoc(words("gente agora sim você", 0, 400)).let { it.copy(style = com.soundless.app.core.DynamicThemes.byId("ae_verde").base.copy(maxWordsPerLine = 6, maxLines = 3)) }
+            val ws = base.words.mapIndexed { i, w ->
+                when (i) {
+                    2 -> w.copy(lineBreak = true, style = com.soundless.app.core.WordStyle(fontId = "instrument_italic", scale = 2.4f, color = 0xFF4ADE80.toInt(), anim = com.soundless.app.core.SubAnimation.BlurIn))
+                    1 -> w.copy(lineBreak = true)
+                    else -> w
+                }
+            }
+            val dd = base.copy(words = ws)
+            val cs2 = dd.cues()
+            fun inkAt(t: Long, idx: Int): Int {
+                bmp.eraseColor(0xFF000000.toInt())
+                val boxes = rr.draw(android.graphics.Canvas(bmp), 540, 960, dd, cs2, t)
+                val r = boxes.first { it.index == idx }.rect
+                var n = 0
+                for (y in r.top.toInt().coerceAtLeast(0) until r.bottom.toInt().coerceAtMost(960)) for (x in r.left.toInt().coerceAtLeast(0) until r.right.toInt().coerceAtMost(540)) {
+                    val c = bmp.getPixel(x, y); if (maxOf(android.graphics.Color.red(c), android.graphics.Color.green(c)) > 40) n++
+                }
+                return n
+            }
+            val before = inkAt(dd.words[2].startMs - 150, 3)
+            val after = inkAt(dd.words[3].startMs + 400, 3)
+            log("ordem: 'você' antes do destaque=$before depois=$after")
+            assertEquals(0, before)
+            assertTrue(after > 20)
+        }
         assertTrue("fantasma não aparece", early > 0)
         assertTrue("palavras não acendem", late > early * 1.6)
         sheet.recycle(); bmp.recycle()

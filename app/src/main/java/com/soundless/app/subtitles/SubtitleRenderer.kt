@@ -230,6 +230,15 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
 
         val cueAnim = doc.cueWordAnim(cue, ci)
         val items = cue.wordIdx.mapIndexed { pos, i -> measure(doc, i, pos, t, timeMs, base, i in keys, cueAnim) }
+        // prévia apagada ("Aparição") nunca adianta a fala: depois de uma palavra que ainda
+        // está escondida (ex.: o destaque que só surge ao ser dito), o resto também espera
+        run {
+            var blocked = false
+            for (it in items) {
+                if (blocked && !it.spoken) it.alpha = 0f
+                if (!it.visible) blocked = true
+            }
+        }
 
         // linhas: quebra manual, limite de palavras e de largura
         configure(fill, st.fontId, base, false, false, st.letterSpacing)
