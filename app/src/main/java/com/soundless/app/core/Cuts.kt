@@ -209,7 +209,7 @@ object Disfluencies {
             var j = k + 1
             while (j < sents.size) {
                 val b = sents[j]
-                if (!sameStart(n, sents[take], b)) break
+                if (!sameStart(w, n, sents[take], b)) break
                 take = j
                 j++
             }
@@ -245,16 +245,20 @@ object Disfluencies {
         return out
     }
 
-    /** A frase [a] é uma tentativa anterior de [b]: mesmo começo (3 palavras, ou 2 se [a] for curta). */
-    private fun sameStart(n: List<String>, a: IntRange, b: IntRange): Boolean {
+    /**
+     * A frase [a] é uma tentativa anterior de [b]: [b] começa repetindo [a] inteira
+     * (ou toda menos a última palavra, quando [a] foi abandonada sem ponto final).
+     * "Eu gosto de café. Eu gosto de chá." não conta: são frases diferentes.
+     */
+    private fun sameStart(w: List<SubWord>, n: List<String>, a: IntRange, b: IntRange): Boolean {
         val la = a.last - a.first + 1
         val lb = b.last - b.first + 1
-        if (la < 2 || lb < 2) return false
-        val need = if (la <= 3) 2 else 3
-        if (lb < need) return false
-        for (d in 0 until need) if (n[a.first + d].isEmpty() || n[a.first + d] != n[b.first + d]) return false
-        // a primeira tentativa não pode ser muito mais longa que a nova (senão é só uma frase parecida)
-        return la <= lb + 2
+        if (la < 2 || lb < la) return false
+        var match = 0
+        while (match < la && n[a.first + match].isNotEmpty() && n[a.first + match] == n[b.first + match]) match++
+        if (match == la) return true
+        val abandoned = w[a.last].text.trimEnd().lastOrNull()?.let { it in ".!?" } != true
+        return abandoned && match >= 2 && match == la - 1
     }
 
     /**
