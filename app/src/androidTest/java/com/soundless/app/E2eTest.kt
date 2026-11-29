@@ -493,7 +493,8 @@ class E2eTest {
         bmp.eraseColor(0)
         val b3 = r.draw(android.graphics.Canvas(bmp), 360, 640, boxed, boxed.cues(), 300)
         bmp.getPixels(px, 0, 360, 0, 0, 360, 640)
-        val second = b3.first { it.index == 1 }.rect
+        // miolo da segunda palavra (o contorno/sombra da primeira encosta na borda)
+        val second = android.graphics.RectF(b3.first { it.index == 1 }.rect).apply { inset(width() * 0.25f, height() * 0.15f) }
         log("caixa sobre palavra que ainda não apareceu: ${ink(second)} px")
         assertTrue(ink(second) < 30)
         mf.close()
