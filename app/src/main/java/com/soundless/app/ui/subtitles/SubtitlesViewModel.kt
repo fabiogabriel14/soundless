@@ -98,6 +98,21 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
     val userFonts: StateFlow<List<FontEntry>> = c.fonts.user
 
+    // ---------- texto atrás da pessoa ----------
+    val maskState: StateFlow<com.soundless.app.media.MaskState> = c.personMasks.state
+
+    /** Legendas atrás da pessoa (calcula o recorte da pessoa na primeira vez). */
+    fun setSubsBehind(on: Boolean) {
+        style { it.copy(behind = on) }
+        if (on) c.personMasks.ensure()
+    }
+
+    /** Título de gancho atrás da pessoa. */
+    fun setHookBehind(on: Boolean) {
+        setHook { h -> h?.copy(behind = on) }
+        if (on) c.personMasks.ensure()
+    }
+
     // ---------- meus estilos ----------
     private val myStore = com.soundless.app.subtitles.MyStyleStore(app)
     private val _myStyles = MutableStateFlow(myStore.all())

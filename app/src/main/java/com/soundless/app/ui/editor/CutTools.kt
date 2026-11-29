@@ -53,9 +53,8 @@ import com.soundless.app.ui.theme.Type
 import java.util.Locale
 
 private enum class CutTool(val label: String, val icon: ImageVector, val videoOnly: Boolean = false) {
-    Styles("Estilos", Ph.MagicWand),
-    Pauses("Pausas", Ph.Scissors),
-    Fillers("Vícios", Ph.Waveform),
+    Text("Texto", Ph.TextAa),
+    Auto("Automático", Ph.MagicWand),
     Effects("Efeitos", Ph.Sparkle, videoOnly = true),
     Frame("Formato", Ph.FrameCorners, videoOnly = true),
 }
@@ -73,20 +72,22 @@ fun CutTools(
     onSeek: (Long) -> Unit,
     onNeedSubtitles: () -> Unit,
     modifier: Modifier = Modifier,
+    words: List<com.soundless.app.core.SubWord>? = null,
+    positionMs: Long = 0,
 ) {
     val media = u.media ?: return
     val e = u.edit
     val tools = CutTool.entries.filter { media.hasVideo || !it.videoOnly }
-    var tool by rememberSaveable { mutableStateOf(CutTool.Styles) }
-    if (tool !in tools) tool = CutTool.Styles
+    var tool by rememberSaveable { mutableStateOf(CutTool.Text) }
+    if (tool !in tools) tool = CutTool.Text
     Column(modifier) {
         ToolBar(
             tools.map {
                 ToolItem(
                     it.label, it.icon,
                     badge = when (it) {
-                        CutTool.Pauses -> e.pauses
-                        CutTool.Fillers -> e.fillers || e.repeats || e.sounds
+                        CutTool.Text -> e.textCuts.isNotEmpty()
+                        CutTool.Auto -> e.pauses || e.fillers || e.repeats || e.sounds || e.retakes
                         CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom
                         CutTool.Frame -> e.frame != Frame.Original
                         else -> false
@@ -95,16 +96,17 @@ fun CutTools(
             },
             tools.indexOf(tool), onSelect = { tool = tools[it] },
         )
+        if (tool == CutTool.Text) {
+            TextCutTool(vm, u, words, positionMs, onSeek, onNeedSubtitles, Modifier.weight(1f))
+            return@Column
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
             Summary(u)
             if (u.cuts.marks.isNotEmpty()) {
                 Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Ph.Info, null, tint = Palette.TextFaint, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Não gostou de um corte? Toque nele (vermelho) na linha do tempo para manter o trecho. Dê zoom com + ou com dois dedos.",
-                        style = Type.Small, modifier = Modifier.weight(1f),
-                    )
+                    Text("Toque num corte vermelho na linha do tempo para manter o trecho.", style = Type.Small, modifier = Modifier.weight(1f))
                 }
                 val kept = u.cuts.marks.count { it.restored }
                 if (kept > 0 || u.edit.keep.isNotEmpty()) {
@@ -113,9 +115,8 @@ fun CutTools(
                 }
             }
             when (tool) {
-                CutTool.Styles -> StylesTool(vm, e, media.hasVideo)
-                CutTool.Pauses -> PausesTool(vm, u)
-                CutTool.Fillers -> FillersTool(vm, u, onSeek, onNeedSubtitles)
+                CutTool.Auto -> AutoTool(vm, u, media.hasVideo, onSeek, onNeedSubtitles)
+                CutTool.Text -> Unit
                 CutTool.Effects -> EffectsTool(vm, u)
                 CutTool.Frame -> FrameTool(vm, u)
             }
@@ -163,6 +164,43 @@ private fun Status(icon: ImageVector, text: String) {
     }
 }
 
+// ---------------------------------------------------------------- automático
+
+/**
+ * Cortes automáticos numa tela só: estilo pronto, o que cortar, o ritmo e a lista do que
+ * foi encontrado. Os números técnicos ficam em "Ajuste fino".
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun AutoTool(vm: EditorViewModel, u: EditorUi, video: Boolean, onSeek: (Long) -> Unit, onNeedSubtitles: () -> Unit) {
+    val e = u.edit
+    var fine by rememberSaveable { mutableStateOf(false) }
+    StylesTool(vm, e, video)
+    Overline("O que cortar", Modifier.padding(top = 18.dp))
+    Toggle("Pausas", e.pauses, { on -> vm.updateEdit { it.copy(pauses = on) } }, hint = "Respeita o fim das frases.")
+    Toggle("Tomadas repetidas", e.retakes, { on -> vm.updateEdit { it.copy(retakes = on) } }, hint = "Recomeçou a frase? Fica só a última.")
+    Toggle("Vícios de linguagem", e.fillers, { on -> vm.updateEdit { it.copy(fillers = on) } }, hint = "“é…”, “hum”, “tipo”, “né?” soltos.")
+    Toggle("Palavras repetidas", e.repeats, { on -> vm.updateEdit { it.copy(repeats = on) } }, hint = "“eu eu”, “que que”.")
+    Toggle("Sons sem palavra", e.sounds, { on -> vm.updateEdit { it.copy(sounds = on) } }, hint = "Gaguejos e “ééé”.")
+    if (e.pauses) {
+        // ritmo: um controle só (pausa mínima e respiro andam juntos)
+        val r = ((800f - e.minPauseMs) / (800f - 280f)).coerceIn(0f, 1f)
+        ParamFader(
+            "Ritmo", r, 0f..1f, 0.6f, { if (it < 0.34f) "natural" else if (it < 0.67f) "equilibrado" else "acelerado" },
+            { v -> vm.updateEdit { it.copy(minPauseMs = (800 - v * 520).toInt(), breathMs = (170 - v * 100).toInt()) } }, step = 0.01f,
+        )
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable { fine = !fine }.padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Ajuste fino", style = Type.Label, modifier = Modifier.weight(1f))
+        Icon(if (fine) Ph.CaretUp else Ph.CaretDown, null, tint = Palette.TextDim, modifier = Modifier.size(16.dp))
+    }
+    if (fine) PausesTool(vm, u)
+    FillersTool(vm, u, onSeek, onNeedSubtitles)
+}
+
 // ---------------------------------------------------------------- estilos prontos
 
 @OptIn(UnstableApi::class)
@@ -202,8 +240,6 @@ private fun StylesTool(vm: EditorViewModel, e: VideoEdit, video: Boolean) {
 @Composable
 private fun PausesTool(vm: EditorViewModel, u: EditorUi) {
     val e = u.edit
-    Toggle("Cortar pausas", e.pauses, { on -> vm.updateEdit { it.copy(pauses = on) } },
-        hint = "Jump cut entre as falas, sem cortar palavras.")
     if (e.pauses && u.cuts.needsTranscript.not() && (u.media != null) && vm.hasWords().not()) {
         Text("Dica: gere as legendas para cortes ainda mais precisos (a IA sabe onde cada palavra começa e termina).",
             style = Type.Small.copy(color = Palette.Signal), modifier = Modifier.padding(bottom = 6.dp))
@@ -231,33 +267,24 @@ private fun PausesTool(vm: EditorViewModel, u: EditorUi) {
 @Composable
 private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit, onNeedSubtitles: () -> Unit) {
     val e = u.edit
-    Toggle("Cortar vícios de linguagem", e.fillers, { on -> vm.updateEdit { it.copy(fillers = on) } },
-        hint = "“é…”, “hum”, “tipo”, “né?” soltos.")
-    Toggle("Cortar repetições", e.repeats, { on -> vm.updateEdit { it.copy(repeats = on) } },
-        hint = "“eu eu”, “que que”: fica a última.")
-    Toggle("Cortar sons sem palavra", e.sounds, { on -> vm.updateEdit { it.copy(sounds = on) } },
-        hint = "Gaguejos e “ééé” não escritos.")
     if (u.cuts.needsTranscript) {
         Column(
             Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
                 .border(1.dp, Palette.Line, RoundedCornerShape(12.dp)).padding(14.dp),
         ) {
             Text("Precisa das legendas", style = Type.Label)
-            Text("Os vícios são encontrados a partir da transcrição com o tempo de cada palavra.", style = Type.Small, modifier = Modifier.padding(vertical = 6.dp))
+            Text("Vícios e tomadas repetidas são achados na transcrição.", style = Type.Small, modifier = Modifier.padding(vertical = 6.dp))
             PrimaryButton(Ph.Subtitles, "Gerar legendas", onClick = onNeedSubtitles)
         }
         return
     }
     val found = u.cuts.found
-    if (found.isEmpty()) {
-        Text("Nada encontrado ainda.", style = Type.Small, modifier = Modifier.padding(top = 8.dp))
-        return
-    }
+    if (found.isEmpty()) return
     val counts = DisfluencyKind.entries.associateWith { k -> found.count { it.kind == k } }
     Overline("Encontrados", Modifier.padding(top = 10.dp))
     Text(
         DisfluencyKind.entries.filter { (counts[it] ?: 0) > 0 }.joinToString(" · ") { "${counts[it]} ${it.label.lowercase()}${if ((counts[it] ?: 0) > 1) "s" else ""}" } +
-            ". Toque para ouvir; o botão escolhe manter ou cortar.",
+            ". Toque para ouvir.",
         style = Type.Small, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
     )
     found.take(200).forEach { d ->
@@ -265,8 +292,9 @@ private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit
             DisfluencyKind.Filler -> e.fillers
             DisfluencyKind.Repeat -> e.repeats
             DisfluencyKind.Sound -> e.sounds
+            DisfluencyKind.Retake -> e.retakes
         }
-        val enabledKind = when (d.kind) { DisfluencyKind.Filler -> e.fillers; DisfluencyKind.Repeat -> e.repeats; DisfluencyKind.Sound -> e.sounds }
+        val enabledKind = when (d.kind) { DisfluencyKind.Filler -> e.fillers; DisfluencyKind.Repeat -> e.repeats; DisfluencyKind.Sound -> e.sounds; DisfluencyKind.Retake -> e.retakes }
         Row(
             Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
                 .background(Palette.Panel).clickable { onSeek((d.cut.first - 900).coerceAtLeast(0)) }

@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity() {
                             },
                             openProject = { open(it.uri) },
                             removeProject = { container.projects.remove(it.uri); com.soundless.app.data.Imports.forget(this@MainActivity, it.uri) },
+                            renameProject = { p, n -> container.projects.rename(p.uri, n) },
                             openQueue = { route = Route.Queue },
                             openSettings = { route = Route.Settings },
                         ),

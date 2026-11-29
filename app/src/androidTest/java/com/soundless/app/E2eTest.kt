@@ -389,6 +389,67 @@ class E2eTest {
         store.remove(old)
     }
 
+    /** Cortes com contexto: tomadas repetidas, pausas que respeitam a frase e corte pelo texto. */
+    @Test
+    fun f4_contextCuts() {
+        // "eu fui no. eu fui no mercado ontem." -> a primeira tentativa sai
+        fun ws(text: String, gapAfter: Map<Int, Long> = emptyMap()): List<com.soundless.app.core.SubWord> {
+            var t = 0L
+            return text.split(" ").mapIndexed { i, w -> val s = t; t += 300 + (gapAfter[i] ?: 60); com.soundless.app.core.SubWord(w, s, s + 300) }
+        }
+        val retake = SubtitleDoc(ws("Hoje eu vou mostrar. Hoje eu vou mostrar como limpar o áudio.", mapOf(3 to 700L)), language = "pt")
+        val found = com.soundless.app.core.Disfluencies.detect(retake).filter { it.kind == com.soundless.app.core.DisfluencyKind.Retake }
+        log("tomadas: ${found.map { it.text }}")
+        assertEquals(1, found.size)
+        assertEquals(listOf(0, 1, 2, 3), found[0].wordIdx)
+        // no meio da frase: "eu fui no eu fui no mercado"
+        val mid = SubtitleDoc(ws("ontem eu fui no eu fui no mercado comprar pão."), language = "pt")
+        val f2 = com.soundless.app.core.Disfluencies.detect(mid).filter { it.kind == com.soundless.app.core.DisfluencyKind.Retake }
+        log("recomeço: ${f2.map { it.text }}")
+        assertTrue(f2.any { it.wordIdx == listOf(1, 2, 3) })
+        // frases parecidas mas diferentes não contam
+        val ok = SubtitleDoc(ws("Eu gosto de café. Eu gosto de chá também."), language = "pt")
+        assertTrue(com.soundless.app.core.Disfluencies.detect(ok).none { it.kind == com.soundless.app.core.DisfluencyKind.Retake })
+
+        // pausas: dentro da frase (sem pontuação) uma pausa de 600 ms fica; depois de ponto, sai
+        val w = listOf(
+            com.soundless.app.core.SubWord("vamos", 0, 300), com.soundless.app.core.SubWord("falar", 900, 1200),
+            com.soundless.app.core.SubWord("disso.", 1300, 1700), com.soundless.app.core.SubWord("Agora", 2600, 2900),
+        )
+        val map = com.soundless.app.core.SpeechMap(null, 0, 0f)
+        val keep = map.keepWithoutPauses(0L..3000L, w, 450, 110)!!
+        log("trechos: $keep")
+        assertTrue("pausa dentro da frase não pode sumir", keep.any { 300L in it && 900L in it })
+        assertTrue("pausa entre frases deve ser cortada", keep.none { 2000L in it })
+    }
+
+    /** Recorte da pessoa: a máscara é gerada para o vídeo todo e lida por instante. */
+    @Test
+    fun f5_personMask() = runBlocking {
+        val src = File(ctx.cacheDir, "e2e_video.mp4")
+        if (!src.exists()) return@runBlocking
+        val m = com.soundless.app.media.MediaProbe.probe(ctx, Uri.fromFile(src))
+        val f = File(ctx.cacheDir, "e2e_mask.pmsk").apply { delete() }
+        val t0 = System.currentTimeMillis()
+        com.soundless.app.media.PersonMasks.compute(ctx, m, f) { }
+        log("máscara: ${System.currentTimeMillis() - t0} ms para ${m.durationMs} ms de vídeo, ${f.length()} bytes")
+        val mf = com.soundless.app.media.PersonMaskFile(f)
+        assertTrue(mf.count >= m.durationMs / 125)
+        assertTrue(mf.at(m.durationMs / 2) != null)
+        // a máscara apaga o texto onde houver pessoa (aqui, com máscara cheia, some tudo)
+        val r = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        val doc = SubtitleDoc(words("texto atrás", 0, 400)).let { it.copy(style = it.style.copy(behind = true, transIn = com.soundless.app.core.SubTransition.None)) }
+        val bmp = android.graphics.Bitmap.createBitmap(360, 640, android.graphics.Bitmap.Config.ARGB_8888)
+        val full = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ALPHA_8).apply { eraseColor(android.graphics.Color.BLACK) }
+        val mat = com.soundless.app.media.PersonMasks.matrix(8, 8, 360, 640, 9f / 16f, null, null, 0)
+        r.draw(android.graphics.Canvas(bmp), 360, 640, doc, doc.cues(), 600, behind = com.soundless.app.media.BehindMask(full, mat))
+        val px = IntArray(360 * 640); bmp.getPixels(px, 0, 360, 0, 0, 360, 640)
+        val visible = px.count { (it ushr 24) > 40 }
+        log("pixels visíveis com a pessoa na frente: $visible")
+        assertTrue(visible < 50)
+        mf.close()
+    }
+
     /**
      * Telas reais do app: abre o editor com um vídeo e legendas, passa por cada aba e
      * ferramenta e salva capturas (para revisar o visual). Falha só se o app travar.

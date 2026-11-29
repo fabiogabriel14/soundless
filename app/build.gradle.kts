@@ -126,6 +126,7 @@ dependencies {
     implementation("com.google.guava:guava:33.3.1-android")
     // detecção de rosto no aparelho (modelo embutido, sem internet)
     implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     // tradução das legendas no aparelho (cada idioma é baixado uma vez, ~30 MB)
     implementation("com.google.mlkit:translate:17.0.3")
     // identifica o idioma da legenda (para traduzir a partir do idioma certo)

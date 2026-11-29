@@ -209,7 +209,8 @@ fun Timeline(
                     val b = max(a + 1, (msB * peaks.size / dur).toInt()).coerceAtMost(peaks.size)
                     var m = 0f
                     for (k in a until b) if (peaks[k] > m) m = peaks[k]
-                    0.04f + 0.96f * sqrt(m)
+                    // escala em dB (como o ouvido): fala baixa aparece, silêncio fica rente
+                    if (m <= 1e-4f) 0.03f else (((20f * kotlin.math.log10(m)) + 40f) / 40f).coerceIn(0.03f, 1f)
                 }
                 val bh = amp * h * 0.86f
                 val inside = bx + barW >= xs && bx <= xe

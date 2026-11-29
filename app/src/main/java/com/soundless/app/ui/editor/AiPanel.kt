@@ -39,15 +39,9 @@ fun AiAudioPanel(vm: EditorViewModel, durationMs: Long) {
     val s = ai.settings
     val busy = ai.busy != null
 
-    Text(
-        "Redes neurais que rodam no próprio celular. O processamento é feito uma vez por vídeo; depois, mexer nos volumes é instantâneo.",
-        style = Type.Small, modifier = Modifier.padding(vertical = 6.dp),
-    )
-
-    Overline("Voz de estúdio", Modifier.padding(top = 10.dp))
     Toggle(
-        "Voz de estúdio (IA)", s.studio, { on -> vm.setAi(s.copy(studio = on)) },
-        hint = "Tira ruído, eco e vento; voz limpa e encorpada.",
+        "Voz de estúdio", s.studio, { on -> vm.setAi(s.copy(studio = on)) },
+        hint = "Para áudio difícil: reconstrói a voz limpa e encorpada.",
     )
     if (s.studio) {
         ParamFader(
@@ -58,10 +52,9 @@ fun AiAudioPanel(vm: EditorViewModel, durationMs: Long) {
         )
     }
 
-    Overline("Separar voz e música", Modifier.padding(top = 16.dp))
     Toggle(
-        "Separar voz e música (IA)", s.separate, { on -> vm.setAi(s.copy(separate = on, voice = 1f, music = if (on) 0f else s.music)) },
-        hint = "Isola a voz da música de fundo.",
+        "Tem música no fundo? Separar", s.separate, { on -> vm.setAi(s.copy(separate = on, voice = 1f, music = if (on) 0f else s.music)) },
+        hint = "Isola a voz da música (ou fica só com a música).",
     )
     if (s.separate) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {

@@ -38,6 +38,10 @@ data class VideoEdit(
     val repeats: Boolean = false,
     /** Corta sons sem palavra (gaguejos, "ééé" que o reconhecimento não escreveu). */
     val sounds: Boolean = false,
+    /** Corta tomadas repetidas: quando a pessoa recomeça a frase, fica só a última. */
+    val retakes: Boolean = false,
+    /** Trechos que o usuário apagou no editor de texto. */
+    val textCuts: List<LongRange> = emptyList(),
     /** Início (ms) dos itens detectados que o usuário escolheu MANTER. */
     val keep: Set<Long> = emptySet(),
     /** Trechos que o usuário tocou na linha do tempo para NÃO cortar. */
@@ -52,7 +56,7 @@ data class VideoEdit(
     val followFace: Boolean = true,
     val frame: Frame = Frame.Original,
 ) {
-    val cutsAnything get() = pauses || fillers || repeats || sounds
+    val cutsAnything get() = pauses || fillers || repeats || sounds || retakes || textCuts.isNotEmpty()
     val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original
     fun silenceCut() = SilenceCut(pauses, minPauseMs, breathMs, thresholdDb)
 }
@@ -63,25 +67,25 @@ data class CutStyle(val id: String, val name: String, val note: String, val appl
 object CutStyles {
     val all = listOf(
         CutStyle("limpo", "Limpo", "Só tira pausas e vícios, sem efeitos") {
-            it.copy(pauses = true, fillers = true, repeats = true, sounds = false, transition = Transition.None, slowZoom = false, emphasisZoom = false, minPauseMs = 500, breathMs = 130)
+            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, sounds = false, transition = Transition.None, slowZoom = false, emphasisZoom = false, minPauseMs = 500, breathMs = 130)
         },
         CutStyle("dinamico", "Dinâmico", "Pausas curtas + zoom alternado") {
-            it.copy(pauses = true, fillers = true, repeats = true, transition = Transition.PunchIn, intensity = 0.5f, slowZoom = false, emphasisZoom = true, minPauseMs = 380, breathMs = 100)
+            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, transition = Transition.PunchIn, intensity = 0.5f, slowZoom = false, emphasisZoom = true, minPauseMs = 380, breathMs = 100)
         },
         CutStyle("viral", "Viral", "Ritmo máximo: efeitos variados e zoom na ênfase") {
-            it.copy(pauses = true, fillers = true, repeats = true, sounds = true, transition = Transition.Mix, intensity = 0.7f, emphasisZoom = true, slowZoom = false, minPauseMs = 300, breathMs = 80)
+            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, sounds = true, transition = Transition.Mix, intensity = 0.7f, emphasisZoom = true, slowZoom = false, minPauseMs = 300, breathMs = 80)
         },
         CutStyle("podcast", "Podcast", "Suave: aproximação lenta, cortes discretos") {
             it.copy(pauses = true, fillers = true, repeats = false, transition = Transition.None, slowZoom = true, emphasisZoom = false, intensity = 0.35f, minPauseMs = 700, breathMs = 160)
         },
         CutStyle("tutorial", "Tutorial", "Claro e direto, com zoom alternado leve") {
-            it.copy(pauses = true, fillers = true, repeats = true, transition = Transition.PunchIn, intensity = 0.3f, slowZoom = false, emphasisZoom = false, minPauseMs = 550, breathMs = 130)
+            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, transition = Transition.PunchIn, intensity = 0.3f, slowZoom = false, emphasisZoom = false, minPauseMs = 550, breathMs = 130)
         },
         CutStyle("vlog", "Vlog", "Cortes com impacto e flash") {
-            it.copy(pauses = true, fillers = true, repeats = true, transition = Transition.Impact, intensity = 0.55f, emphasisZoom = true, minPauseMs = 400, breathMs = 100)
+            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, transition = Transition.Impact, intensity = 0.55f, emphasisZoom = true, minPauseMs = 400, breathMs = 100)
         },
         CutStyle("energia", "Energia", "Tremidas e chicotes para conteúdo agitado") {
-            it.copy(pauses = true, fillers = true, repeats = true, sounds = true, transition = Transition.Shake, intensity = 0.65f, emphasisZoom = true, minPauseMs = 320, breathMs = 80)
+            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, sounds = true, transition = Transition.Shake, intensity = 0.65f, emphasisZoom = true, minPauseMs = 320, breathMs = 80)
         },
         CutStyle("cinema", "Cinema", "Sem cortes agressivos, só aproximação lenta") {
             it.copy(pauses = false, fillers = false, repeats = false, sounds = false, transition = Transition.None, slowZoom = true, emphasisZoom = false, intensity = 0.4f)
@@ -89,7 +93,7 @@ object CutStyles {
     )
 }
 
-enum class DisfluencyKind(val label: String) { Filler("Vício"), Repeat("Repetição"), Sound("Som") }
+enum class DisfluencyKind(val label: String) { Filler("Vício"), Repeat("Repetição"), Sound("Som"), Retake("Tomada repetida") }
 
 /** Um trecho detectado para cortar. [cut] = o que sai do vídeo. */
 data class Disfluency(val kind: DisfluencyKind, val text: String, val cut: LongRange, val wordIdx: List<Int>) {
@@ -167,6 +171,7 @@ object Disfluencies {
             if (filler) out += Disfluency(DisfluencyKind.Filler, raw.trim(), range(w, i, i), listOf(i))
             i++
         }
+        out += retakes(w)
         // sons sem palavra: só os curtos (os longos costumam ser fala que o reconhecimento perdeu)
         doc.vocalizations.filter { it.last - it.first in 250..900 }.forEach { v ->
             out += Disfluency(DisfluencyKind.Sound, "som sem palavra", v, emptyList())
@@ -174,10 +179,91 @@ object Disfluencies {
         return out.sortedBy { it.cut.first }
     }
 
+    /** Frases: quebra em pontuação final ou em pausa longa. Cada frase = índices [a, b]. */
+    fun sentences(w: List<SubWord>): List<IntRange> {
+        val out = mutableListOf<IntRange>()
+        var a = 0
+        for (i in w.indices) {
+            val end = w[i].text.trimEnd().lastOrNull()?.let { it in ".!?…" } == true
+            val gap = (w.getOrNull(i + 1)?.startMs ?: Long.MAX_VALUE) - w[i].endMs
+            if (end || gap > 900 || i == w.lastIndex) { out += a..i; a = i + 1 }
+        }
+        return out
+    }
+
+    /**
+     * Tomadas repetidas: a pessoa começa uma frase, erra e recomeça. Se as primeiras palavras
+     * de uma frase se repetem no início da próxima (ou ela é um começo abandonado da próxima),
+     * a primeira tentativa sai e fica a última. Também pega o recomeço no meio da frase
+     * ("eu fui no… eu fui no mercado").
+     */
+    private fun retakes(w: List<SubWord>): List<Disfluency> {
+        val out = mutableListOf<Disfluency>()
+        val n = w.map { norm(it.text) }
+        val sents = sentences(w)
+        var k = 0
+        while (k < sents.size - 1) {
+            val a = sents[k]
+            // compara com a(s) próxima(s) frase(s): pode haver várias tentativas seguidas
+            var take = k
+            var j = k + 1
+            while (j < sents.size) {
+                val b = sents[j]
+                if (!sameStart(n, sents[take], b)) break
+                take = j
+                j++
+            }
+            if (take > k) {
+                // corta da primeira tentativa até o começo da última
+                val first = a.first
+                val lastStart = sents[take].first
+                if (lastStart - 1 >= first) {
+                    out += Disfluency(
+                        DisfluencyKind.Retake,
+                        (first until lastStart).joinToString(" ") { w[it].text.trim() }.take(60),
+                        range(w, first, lastStart - 1), (first until lastStart).toList(),
+                    )
+                }
+                k = take
+            } else k++
+        }
+        // recomeço no meio da frase: n-grama (2..5 palavras) repetido logo em seguida
+        var i = 0
+        while (i < w.size) {
+            var hit = 0
+            for (len in 5 downTo 2) {
+                if (i + 2 * len > w.size) continue
+                val sameSeq = (0 until len).all { d -> n[i + d].isNotEmpty() && n[i + d] == n[i + len + d] }
+                val close = w[i + len].startMs - w[i + len - 1].endMs < 1200
+                if (sameSeq && close && out.none { i in it.wordIdx }) { hit = len; break }
+            }
+            if (hit > 0) {
+                out += Disfluency(DisfluencyKind.Retake, (i until i + hit).joinToString(" ") { w[it].text.trim() } + "…", range(w, i, i + hit - 1), (i until i + hit).toList())
+                i += hit
+            } else i++
+        }
+        return out
+    }
+
+    /** A frase [a] é uma tentativa anterior de [b]: mesmo começo (3 palavras, ou 2 se [a] for curta). */
+    private fun sameStart(n: List<String>, a: IntRange, b: IntRange): Boolean {
+        val la = a.last - a.first + 1
+        val lb = b.last - b.first + 1
+        if (la < 2 || lb < 2) return false
+        val need = if (la <= 3) 2 else 3
+        if (lb < need) return false
+        for (d in 0 until need) if (n[a.first + d].isEmpty() || n[a.first + d] != n[b.first + d]) return false
+        // a primeira tentativa não pode ser muito mais longa que a nova (senão é só uma frase parecida)
+        return la <= lb + 2
+    }
+
     /**
      * Intervalo a cortar para as palavras [a]..[b]: come também parte da pausa em volta,
      * deixando ~90 ms de respiro de cada lado, sem nunca invadir as palavras vizinhas.
      */
+    /** Trecho a cortar quando o usuário apaga as palavras [a]..[b] no texto. */
+    fun cutRange(w: List<SubWord>, a: Int, b: Int): LongRange = range(w, a, b)
+
     private fun range(w: List<SubWord>, a: Int, b: Int): LongRange {
         val start = w[a].startMs
         val end = w[b].endMs
@@ -314,18 +400,45 @@ class SpeechMap(
     fun keepWithoutPauses(trim: LongRange, words: List<SubWord>?, minPauseMs: Int, breathMs: Int): List<LongRange>? {
         val sp = speech(trim, words)
         if (sp.isEmpty()) return null
+        // pausa mínima conforme o CONTEXTO: dentro da frase só corta pausas bem longas
+        // (a fala tem ritmo), depois de vírgula um pouco menos, entre frases o normal
+        fun boundaryAfter(ms: Long): Int {
+            if (words.isNullOrEmpty()) return 2
+            val w = words.lastOrNull { it.endMs <= ms + 60 } ?: return 2
+            val c = w.text.trimEnd().lastOrNull() ?: return 0
+            return when (c) { '.', '!', '?', '…' -> 2; ',', ';', ':' -> 1; else -> 0 }
+        }
         val merged = mutableListOf<LongRange>()
         for (r in sp) {
             val last = merged.lastOrNull()
-            if (last != null && r.first - last.last < minPauseMs) merged[merged.lastIndex] = last.first..maxOf(last.last, r.last)
+            val need = when (if (last == null) 2 else boundaryAfter(last.last)) {
+                0 -> maxOf(minPauseMs * 2, 700)
+                1 -> (minPauseMs * 1.4f).toInt()
+                else -> minPauseMs
+            }
+            if (last != null && r.first - last.last < need) merged[merged.lastIndex] = last.first..maxOf(last.last, r.last)
             else merged += r
+        }
+        // trechos de fala muito curtos e soltos (uma sílaba entre dois cortes) grudam no vizinho
+        var idx = 1
+        while (idx < merged.size - 1) {
+            val r = merged[idx]
+            if (r.last - r.first < 260) {
+                val prevGap = r.first - merged[idx - 1].last
+                val nextGap = merged[idx + 1].first - r.last
+                if (prevGap <= nextGap) { merged[idx - 1] = merged[idx - 1].first..r.last } else { merged[idx + 1] = r.first..merged[idx + 1].last }
+                merged.removeAt(idx)
+            } else idx++
         }
         val out = mutableListOf<LongRange>()
         for ((i, r) in merged.withIndex()) {
             val prevEnd = merged.getOrNull(i - 1)?.last ?: trim.first
             val nextStart = merged.getOrNull(i + 1)?.first ?: trim.last
+            // respiro maior depois do fim de frase: o corte respeita a pontuação da fala
+            val endKind = boundaryAfter(r.last)
+            val tail = when (endKind) { 2 -> breathMs * 2.2f; 1 -> breathMs * 1.5f; else -> breathMs.toFloat() }.toLong()
             val before = minOf(breathMs.toLong(), (r.first - prevEnd) / 2)
-            val after = minOf(breathMs.toLong(), (nextStart - r.last) / 2)
+            val after = minOf(tail, (nextStart - r.last) / 2)
             var s = (r.first - before).coerceAtLeast(trim.first)
             var e = (r.last + after).coerceAtMost(trim.last)
             // corta no ponto mais quieto da folga (sem entrar na fala)

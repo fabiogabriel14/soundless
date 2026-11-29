@@ -77,7 +77,8 @@ object Codec {
 object EditCodec {
     fun editToJson(e: com.soundless.app.core.VideoEdit) = JSONObject().apply {
         put("pauses", e.pauses); put("minPause", e.minPauseMs); put("breath", e.breathMs); put("thr", e.thresholdDb.toDouble()); put("sens", e.sensitivity.toDouble())
-        put("fillers", e.fillers); put("repeats", e.repeats); put("sounds", e.sounds)
+        put("fillers", e.fillers); put("repeats", e.repeats); put("sounds", e.sounds); put("retakes", e.retakes)
+        put("textCuts", JSONArray().apply { e.textCuts.forEach { put(JSONArray().put(it.first).put(it.last)) } })
         put("keep", JSONArray().apply { e.keep.forEach { put(it) } })
         put("restored", JSONArray().apply { e.restored.forEach { put(JSONArray().put(it.first).put(it.last)) } })
         put("transition", e.transition.name); put("intensity", e.intensity.toDouble())
@@ -94,6 +95,8 @@ object EditCodec {
             breathMs = o.optInt("breath", d.breathMs), thresholdDb = o.optDouble("thr", d.thresholdDb.toDouble()).toFloat(),
             sensitivity = o.optDouble("sens", 0.0).toFloat(),
             fillers = o.optBoolean("fillers", d.fillers), repeats = o.optBoolean("repeats", d.repeats), sounds = o.optBoolean("sounds", d.sounds),
+            retakes = o.optBoolean("retakes", d.retakes),
+            textCuts = o.optJSONArray("textCuts")?.let { a -> (0 until a.length()).map { i -> val r = a.getJSONArray(i); r.getLong(0)..r.getLong(1) } } ?: emptyList(),
             keep = if (keep == null) emptySet() else (0 until keep.length()).map { keep.getLong(it) }.toSet(),
             restored = if (restored == null) emptyList() else (0 until restored.length()).map { i ->
                 val r = restored.getJSONArray(i); r.getLong(0)..r.getLong(1)
@@ -207,6 +210,9 @@ class ProjectStore(private val context: Context) {
     }
 
     fun remove(uri: Uri) = persist(_recent.value.filterNot { it.uri == uri })
+
+    /** Novo nome do projeto (vale para a lista e para o editor). */
+    fun rename(uri: Uri, name: String) = persist(_recent.value.map { if (it.uri == uri) it.copy(name = name) else it })
     fun clear() = persist(emptyList())
 
     private fun persist(list: List<Project>) {

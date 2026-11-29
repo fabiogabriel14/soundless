@@ -11,8 +11,8 @@ enum class Engine(val id: Int, val label: String, val short: String, val caption
 
 /** O que a prévia toca. */
 enum class Monitor(val label: String) {
-    Processed("Limpo"),
-    Original("Original"),
+    Processed("Depois"),
+    Original("Antes"),
     Removed("Removido"),
 }
 
@@ -95,9 +95,6 @@ object MixPresets {
         MixPreset("podcast", "Podcast", "Clara, nivelada e confortável de ouvir.") {
             flat(it).copy(lowDb = 2.5f, bodyDb = 2f, mudDb = -4f, presenceDb = 4f, airDb = 3f, warmth = 15f, leveling = 70f, deEss = maxOf(it.deEss, 30f))
         },
-        MixPreset("full", "Encorpado", "Mais grave e mais corpo na voz.") {
-            flat(it).copy(lowDb = 7f, bodyDb = 6f, mudDb = -3f, warmth = 45f, leveling = 60f)
-        },
         MixPreset("warm", "Quente (vintage)", "Saturação de válvula e agudos suaves.") {
             flat(it).copy(lowDb = 4f, bodyDb = 3f, airDb = -4f, warmth = 70f, lowPassHz = 9_000f, leveling = 50f)
         },
@@ -107,17 +104,8 @@ object MixPresets {
         MixPreset("room", "Ambiente", "Um pouco de sala, soa mais natural ao vivo.") {
             flat(it).copy(bodyDb = 1.5f, presenceDb = 1.5f, reverb = 35f, reverbSize = 0.45f, leveling = 35f)
         },
-        MixPreset("stage", "Palco", "Reverberação de show, voz grande.") {
-            flat(it).copy(lowDb = 3f, bodyDb = 3f, presenceDb = 3f, reverb = 60f, reverbSize = 0.9f, leveling = 65f, width = 150f)
-        },
         MixPreset("phone", "Telefone", "Efeito de ligação: só os médios.") {
             flat(it).copy(highPassHz = 300f, lowPassHz = 3400f, mudDb = 2f, presenceDb = 4f, warmth = 40f, leveling = 50f)
-        },
-        MixPreset("lofi", "Lo-fi", "Abafado e saturado, estilo fita.") {
-            flat(it).copy(highPassHz = 150f, lowPassHz = 6000f, warmth = 60f, bodyDb = 2f, leveling = 40f)
-        },
-        MixPreset("megaphone", "Megafone", "Som estourado de megafone.") {
-            flat(it).copy(highPassHz = 600f, lowPassHz = 4000f, warmth = 85f, presenceDb = 6f, leveling = 60f)
         },
     )
 }

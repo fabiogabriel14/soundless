@@ -522,6 +522,7 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
 private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
     val st = doc.style
     if (selected != null) AppliesToAll(vm)
+    BehindToggle(vm, "Legenda atrás da pessoa", st.behind) { vm.setSubsBehind(it) }
     
     ParamFader("Contorno", st.strokePct, 0f..30f, 14f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(strokePct = v) } }, step = 1f)
     if (st.strokePct >= 0.5f) LabeledRow("Cor do contorno") { ColorRow(st.strokeColor, { c -> c?.let { col -> vm.style { it.copy(strokeColor = col) } } }) }
@@ -664,6 +665,7 @@ private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
         { v -> vm.setHook { x -> (x ?: h).copy(durationMs = (v * 1000).toLong()) } }, step = 0.5f)
     ParamFader("Altura", 1f - h.positionY, 0.05f..0.95f, 0.8f, { "${(it * 100).toInt()}%" },
         { v -> vm.setHook { x -> (x ?: h).copy(positionY = 1f - v) } }, step = 0.01f)
+    if (hook != null && hook.text.isNotBlank()) BehindToggle(vm, "Título atrás da pessoa", hook.behind) { vm.setHookBehind(it) }
     Overline("${com.soundless.app.core.HookStyles.all.size} estilos", Modifier.padding(top = 8.dp, bottom = 4.dp))
     com.soundless.app.core.HookStyles.all.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -865,6 +867,30 @@ private fun AppliesToAll(vm: SubtitlesViewModel) {
         Icon(Ph.Info, null, tint = Palette.TextDim, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(8.dp))
         Text("Estes ajustes valem para todas as legendas.", style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.weight(1f))
+    }
+}
+
+/**
+ * "Atrás da pessoa": o texto passa por trás de quem está no vídeo. Na primeira vez o app
+ * recorta a pessoa em todo o vídeo (no aparelho) e guarda o resultado.
+ */
+@UnstableApi
+@Composable
+private fun BehindToggle(vm: SubtitlesViewModel, label: String, on: Boolean, onToggle: (Boolean) -> Unit) {
+    val st by vm.maskState.collectAsState()
+    Toggle(label, on, onToggle, hint = "O texto passa por trás de você.")
+    if (on) when (val s = st) {
+        is com.soundless.app.media.MaskState.Running -> Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { s.progress }, modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                color = Palette.Signal, trackColor = Palette.Line,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("Recortando você… ${(s.progress * 100).toInt()}%", style = Type.Small)
+        }
+        is com.soundless.app.media.MaskState.Failed -> Text(s.message, style = Type.Small.copy(color = Palette.Danger), modifier = Modifier.padding(bottom = 8.dp))
+        com.soundless.app.media.MaskState.None -> Chip("Recortar a pessoa", false, { onToggle(true) }, icon = Ph.UserFocus)
+        else -> Unit
     }
 }
 

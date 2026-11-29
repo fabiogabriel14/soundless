@@ -125,8 +125,31 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         timeMs: Long,
         selected: Int? = null,
         outputMs: Long? = null,
+        /** Recorte da pessoa: o que estiver marcado "atrás da pessoa" some onde ela está. */
+        behind: com.soundless.app.media.BehindMask? = null,
     ): List<WordBox> {
+        val hookBehind = behind != null && doc.hook?.behind == true
+        val subsBehind = behind != null && doc.style.behind
+        if (hookBehind || subsBehind) {
+            // camada própria: desenha o que vai atrás e apaga onde a pessoa está
+            val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+            if (hookBehind) doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
+            val boxes = if (subsBehind) drawCue(canvas, width, height, doc, cues, timeMs, selected) else null
+            canvas.drawBitmap(behind!!.bitmap, behind.matrix, maskPaint)
+            canvas.restoreToCount(layer)
+            if (!hookBehind) doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
+            return boxes ?: drawCue(canvas, width, height, doc, cues, timeMs, selected)
+        }
         doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
+        return drawCue(canvas, width, height, doc, cues, timeMs, selected)
+    }
+
+    private val maskPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+    }
+
+    /** Legenda do instante (com transição de entrada/saída) e a linha da tradução. */
+    private fun drawCue(canvas: Canvas, width: Int, height: Int, doc: SubtitleDoc, cues: List<Cue>, timeMs: Long, selected: Int?): List<WordBox> {
         var ci = cues.indexOfFirst { timeMs >= it.startMs && timeMs < it.endMs }
         var fx = noFx
         if (ci >= 0) {

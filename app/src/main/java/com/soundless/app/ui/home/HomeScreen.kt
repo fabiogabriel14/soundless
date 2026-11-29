@@ -69,6 +69,7 @@ data class HomeActions(
     val record: () -> Unit,
     val openProject: (Project) -> Unit,
     val removeProject: (Project) -> Unit,
+    val renameProject: (Project, String) -> Unit = { _, _ -> },
     val openQueue: () -> Unit,
     val openSettings: () -> Unit,
 )
@@ -114,7 +115,7 @@ fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions
             Spacer(Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Overline("Projetos", Modifier.weight(1f))
-                if (recent.isNotEmpty()) Text("segure para remover", style = Type.Small)
+                if (recent.isNotEmpty()) Text("segure para opções", style = Type.Small)
             }
             Spacer(Modifier.height(8.dp))
             if (recent.isEmpty()) {
@@ -174,6 +175,8 @@ private fun Tile(icon: ImageVector, title: String, sub: String, onClick: () -> U
 @Composable
 private fun ProjectCard(p: Project, actions: HomeActions, modifier: Modifier) {
     var confirm by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     var thumb by remember(p.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(p.uri) {
@@ -182,7 +185,7 @@ private fun ProjectCard(p: Project, actions: HomeActions, modifier: Modifier) {
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = { actions.openProject(p) }, onLongClick = { confirm = true }),
+            .combinedClickable(onClick = { actions.openProject(p) }, onLongClick = { menu = true }),
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(14.dp)).background(Palette.Panel)
@@ -223,8 +226,22 @@ private fun ProjectCard(p: Project, actions: HomeActions, modifier: Modifier) {
     }
     if (confirm) {
         ConfirmDialog(
-            "Remover dos projetos?", "O arquivo original não é apagado. Só some desta lista, junto com os ajustes salvos.",
-            "Remover", danger = true, onConfirm = { actions.removeProject(p); confirm = false }, onDismiss = { confirm = false },
+            "Excluir dos projetos?", "O arquivo original não é apagado. Só some desta lista, junto com os ajustes salvos.",
+            "Excluir", danger = true, onConfirm = { actions.removeProject(p); confirm = false }, onDismiss = { confirm = false },
+        )
+    }
+    if (menu) {
+        com.soundless.app.ui.components.AppDialog({ menu = false }) {
+            Text(p.name, style = Type.Title, maxLines = 2)
+            Spacer(Modifier.height(10.dp))
+            com.soundless.app.ui.editor.MenuItem(com.soundless.app.ui.icons.Ph.PencilSimple, "Renomear") { menu = false; renaming = true }
+            com.soundless.app.ui.editor.MenuItem(com.soundless.app.ui.icons.Ph.Trash, "Excluir", danger = true) { menu = false; confirm = true }
+        }
+    }
+    if (renaming) {
+        com.soundless.app.ui.components.TextInputDialog(
+            "Renomear projeto", p.name.substringBeforeLast('.'), "Salvar",
+            { n -> if (n.isNotBlank()) actions.renameProject(p, n.trim().take(60)); renaming = false }, { renaming = false },
         )
     }
 }

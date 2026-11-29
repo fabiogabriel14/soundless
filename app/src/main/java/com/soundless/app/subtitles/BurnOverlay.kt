@@ -29,6 +29,11 @@ class BurnOverlay(
     private val outputStartMs: Long = 0,
     /** Bitmap compartilhado entre os trechos (um por trecho estourava a memória em vídeos com muitos cortes). */
     private val shared: SharedOverlayBitmap = SharedOverlayBitmap(),
+    /** Recorte da pessoa (texto atrás dela) e a câmera virtual, para alinhar o recorte. */
+    private val mask: com.soundless.app.media.PersonMaskFile? = null,
+    private val plan: com.soundless.app.core.MotionPlan? = null,
+    private val srcAspect: Float = 1f,
+    private val dstAspect: Float? = null,
 ) : BitmapOverlay() {
     private val cues = doc.cues()
     private var bitmap: Bitmap? = null
@@ -72,7 +77,10 @@ class BurnOverlay(
             if (rotation == 90) { c.translate(0f, frameH.toFloat()); c.rotate(-90f) }
             else { c.translate(frameW.toFloat(), 0f); c.rotate(90f) }
         }
-        renderer.draw(c, w, h, doc, cues, srcMs, outputMs = outputStartMs + elapsed)
+        val behind = mask?.at(srcMs)?.let { bm ->
+            com.soundless.app.media.BehindMask(bm, com.soundless.app.media.PersonMasks.matrix(mask.width, mask.height, w, h, srcAspect, dstAspect, plan, srcMs))
+        }
+        renderer.draw(c, w, h, doc, cues, srcMs, outputMs = outputStartMs + elapsed, behind = behind)
         c.restoreToCount(save)
         return bmp
     }

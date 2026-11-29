@@ -127,7 +127,18 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                         wav.delete()
                     }
                 } else {
-                    transform(req, segments, state, removeVideo = !video, out, burn, analysis) { onPhase(label.copy(progress = it)) }
+                    // texto atrás da pessoa: precisa da máscara da pessoa (calculada uma vez por vídeo)
+                    val wantsMask = burn && video && req.subtitles?.let { it.style.behind || it.hook?.behind == true } == true
+                    val mask = if (wantsMask) {
+                        val f = com.soundless.app.media.PersonMasks.fileFor(context, req.media)
+                        if (!f.exists()) runCatching { com.soundless.app.media.PersonMasks.compute(context, req.media, f) { onPhase(Phase("Recortando a pessoa", it)) } }
+                        runCatching { com.soundless.app.media.PersonMaskFile(f) }.getOrNull()
+                    } else null
+                    try {
+                        transform(req, segments, state, removeVideo = !video, out, burn, analysis, mask) { onPhase(label.copy(progress = it)) }
+                    } finally {
+                        mask?.close()
+                    }
                 }
                 outputs += publishAndDelete(out, if (video) "video/mp4" else "audio/mp4")
             }
@@ -228,6 +239,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
         out: File,
         burn: Boolean,
         analysis: Analysis?,
+        mask: com.soundless.app.media.PersonMaskFile? = null,
         onProgress: (Float) -> Unit,
     ) = withContext(Dispatchers.Main) {
         val renderer = if (burn) SubtitleRenderer(fonts) else null
@@ -268,7 +280,11 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             if (renderer != null && subs != null) {
                 video += OverlayEffect(
                     ImmutableList.of(
-                        BurnOverlay(renderer, subs, seg.first, outW, outH, m.rotation, if (moves) orientation else null, outputStart, overlayBitmap),
+                        BurnOverlay(
+                            renderer, subs, seg.first, outW, outH, m.rotation, if (moves) orientation else null, outputStart, overlayBitmap,
+                            mask = mask, plan = if (moves) req.motion else null,
+                            srcAspect = m.displayWidth.toFloat() / m.displayHeight.coerceAtLeast(1), dstAspect = edit.frame.aspect,
+                        ),
                     ),
                 )
             }

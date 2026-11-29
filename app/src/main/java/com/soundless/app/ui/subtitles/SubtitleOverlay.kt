@@ -60,6 +60,8 @@ fun SubtitleOverlay(
     modifier: Modifier = Modifier.fillMaxSize(),
     /** Tempo no vídeo final (para o título de gancho). */
     outputMs: Long? = null,
+    /** Recorte da pessoa no instante (texto atrás dela). */
+    behindAt: ((Long, Int, Int) -> com.soundless.app.media.BehindMask?)? = null,
 ) {
     val cues = remember(doc) { doc.cues() }
     val boxes = remember { arrayOf<List<WordBox>>(emptyList()) }
@@ -149,7 +151,8 @@ fun SubtitleOverlay(
 
     Canvas(modifier.then(gestures)) {
         drawIntoCanvas { c ->
-            boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected, outputMs)
+            val behind = if (doc.style.behind || doc.hook?.behind == true) behindAt?.invoke(positionMs, size.width.toInt(), size.height.toInt()) else null
+            boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected, outputMs, behind)
         }
         if (dragging) {
             val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))

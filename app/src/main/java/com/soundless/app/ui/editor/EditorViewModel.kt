@@ -322,6 +322,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     Imports.forget(getApplication(), same.uri)
                 }
                 val saved = c.projects.get(uri)
+                // nome dado pelo usuário vale sobre o nome do arquivo
+                if (saved != null && saved.name.isNotBlank()) media = media.copy(name = saved.name)
+                c.personMasks.attach(media)
                 val settings = saved?.settings ?: c.presets.defaultPreset().settings
                 undo.clear(); redo.clear()
                 live.settings = settings
@@ -665,6 +668,45 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun hasWords() = doc?.words?.isNotEmpty() == true
 
+    /** Recorte da pessoa no instante [sourceMs] alinhado à prévia de [w]x[h] (texto atrás dela). */
+    fun behindMask(sourceMs: Long, w: Int, h: Int): com.soundless.app.media.BehindMask? {
+        val f = (c.personMasks.state.value as? com.soundless.app.media.MaskState.Ready)?.file ?: return null
+        val m = _ui.value.media ?: return null
+        val bmp = f.at(sourceMs) ?: return null
+        val src = m.displayWidth.toFloat() / m.displayHeight.coerceAtLeast(1)
+        val motion = previewMotion
+        val frame = if (motion != null) _ui.value.edit.frame.aspect else null
+        return com.soundless.app.media.BehindMask(bmp, com.soundless.app.media.PersonMasks.matrix(f.width, f.height, w, h, src, frame, motion?.plan, sourceMs))
+    }
+
+    /** Editor de texto: apagar as palavras [a]..[b] corta o trecho delas do vídeo. */
+    fun cutWords(a: Int, b: Int) {
+        val w = doc?.words ?: return
+        if (a !in w.indices || b !in w.indices || b < a) return
+        val r = com.soundless.app.core.Disfluencies.cutRange(w, a, b)
+        updateEdit { e ->
+            // remove o "manter" que porventura cobria este trecho
+            e.copy(textCuts = (e.textCuts + listOf(r)).sortedBy { it.first }, restored = e.restored.filterNot { it.first < r.last && r.first < it.last })
+        }
+    }
+
+    /** Devolve ao vídeo as palavras [a]..[b], cortadas por você ou automaticamente. */
+    fun restoreWords(a: Int, b: Int) {
+        val w = doc?.words ?: return
+        if (a !in w.indices || b !in w.indices || b < a) return
+        val s = w[a].startMs
+        val e = w[b].endMs
+        updateEdit { ed ->
+            val mine = ed.textCuts.filterNot { it.first < e && s < it.last }
+            // corte automático por cima (pausa, vício, tomada): marca o trecho para manter
+            val auto = _ui.value.cuts.gaps.any { it.first < e && s < it.last }
+            val prevEnd = w.getOrNull(a - 1)?.endMs ?: (s - 200)
+            val nextStart = w.getOrNull(b + 1)?.startMs ?: (e + 200)
+            val keepR = (s - minOf(120, (s - prevEnd) / 2).coerceAtLeast(0))..(e + minOf(150, (nextStart - e) / 2).coerceAtLeast(0))
+            ed.copy(textCuts = mine, restored = if (auto) ed.restored + listOf(keepR) else ed.restored)
+        }
+    }
+
     private var docKey = 0
 
     fun onSubtitles(d: com.soundless.app.core.SubtitleDoc?) {
@@ -725,8 +767,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 com.soundless.app.core.DisfluencyKind.Filler -> edit.fillers
                 com.soundless.app.core.DisfluencyKind.Repeat -> edit.repeats
                 com.soundless.app.core.DisfluencyKind.Sound -> edit.sounds
+                com.soundless.app.core.DisfluencyKind.Retake -> edit.retakes
             }
-        }.map { it.cut }
+        }.map { it.cut } + edit.textCuts
         val analysis = (u.analysis as? AnalysisState.Ready)?.analysis
         // pausas: palavras do reconhecimento + energia da voz (limiar medido do próprio arquivo)
         val map = com.soundless.app.core.SpeechMap(analysis?.frameDb, analysis?.offsetMs ?: u.trim.startMs, edit.sensitivity)
@@ -778,7 +821,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 cuts = it.cuts.copy(
                     keep = keep, gaps = gaps, marks = marks, found = found, removedMs = (trimR.last - trimR.first) - finalMs, finalMs = finalMs,
-                    waitingAnalysis = waiting, needsTranscript = (edit.fillers || edit.repeats || edit.sounds) && (d == null || d.words.isEmpty()),
+                    waitingAnalysis = waiting, needsTranscript = (edit.fillers || edit.repeats || edit.sounds || edit.retakes) && (d == null || d.words.isEmpty()),
                 ),
             )
         }

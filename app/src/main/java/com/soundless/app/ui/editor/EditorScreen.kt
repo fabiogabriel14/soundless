@@ -139,6 +139,7 @@ fun EditorScreen(
                     onDoubleTapWord = { i -> subs.select(i); subs.toggleAccent(i); vm.player.pause() },
                     onPinch = { first, f -> subs.pinch(first, f) },
                 ) else null,
+                behindAt = vm::behindMask,
             )
         }
     }
@@ -193,7 +194,7 @@ fun EditorScreen(
                 Timeline(
                     u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
                     vm::seekTo, vm::setTrim,
-                    Modifier.fillMaxWidth().height(if (cutting) 56.dp else if (editingSubs) 30.dp else if (media.hasVideo) 38.dp else 96.dp),
+                    Modifier.fillMaxWidth().height(if (cutting) 56.dp else if (editingSubs) 36.dp else if (media.hasVideo) 48.dp else 96.dp),
                     cuts = u.cuts.marks,
                     onToggleCut = if (cutting) vm::toggleCut else null,
                     playing = playing,
@@ -212,7 +213,7 @@ fun EditorScreen(
         // ---------- ferramentas (rolam) ----------
         when (tab) {
             0 -> AudioTools(vm, u, playing, Modifier.weight(1f))
-            1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.weight(1f))
+            1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.weight(1f), words = su.doc?.words, positionMs = position)
             2 -> SubtitleTools(subs, media, subHost, position, Modifier.weight(1f), compact = keyboard, peaks = u.peaks)
             else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f))
         }
@@ -396,7 +397,8 @@ private fun Transport(
         }
         IconBtn(Ph.Repeat, "Repetir", onLoop, active = u.loop, size = 38.dp)
         Spacer(Modifier.width(6.dp))
-        Segmented(Monitor.entries.toList(), u.monitor, label = { when (it) { Monitor.Processed -> "Limpo"; Monitor.Original -> "Antes"; Monitor.Removed -> "Ruído" } }, onSelect = onMonitor, modifier = Modifier.weight(1f))
+        // comparação simples: antes e depois da limpeza
+        Segmented(listOf(Monitor.Original, Monitor.Processed), if (u.monitor == Monitor.Removed) Monitor.Processed else u.monitor, label = { it.label }, onSelect = onMonitor, modifier = Modifier.weight(1f))
     }
 }
 

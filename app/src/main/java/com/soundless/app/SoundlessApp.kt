@@ -21,6 +21,8 @@ class AppContainer(context: Context) {
     val subtitles = SubtitleStore(context)
     val models = ModelManager(context)
     val exportQueue = ExportQueue(context, fonts)
+    /** Recorte da pessoa (texto atrás de você), compartilhado entre prévia e editor. */
+    val personMasks = com.soundless.app.media.PersonMaskService(context)
 }
 
 @UnstableApi

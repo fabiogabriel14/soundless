@@ -59,15 +59,24 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class AudioTool(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Clean("Limpar", Ph.Sparkle),
-    Mixer("Mixer", Ph.Equalizer),
-    Trim("Corte", Ph.Scissors),
-    Meters("Medidores", Ph.ChartBar),
+    Clean("Limpeza", Ph.Sparkle),
+    Voice("Som da voz", Ph.Equalizer),
+    Trim("Duração", Ph.Scissors),
 }
 
+/** Ambientes, na ordem do mais comum. Cada um aplica um modelo de limpeza pronto. */
+private val Ambients = listOf(
+    "studio" to "Padrão", "natural" to "Natural", "street" to "Rua e vento", "room" to "Sala com eco",
+    "nt_fan" to "Ventilador e chiado", "nt_crowd" to "Restaurante", "nt_drill" to "Obra e barulho alto",
+    "nt_hum" to "Zumbido elétrico", "nt_keys" to "Cliques e teclado", "interview" to "Entrevista", "max" to "Áudio muito sujo",
+)
+
 /**
- * Ferramentas de áudio em 4 abas: Limpar (tirar ruído), Mixer (deixar bonito),
- * Corte e Medidores. O que é técnico fica escondido em "Ajustes avançados".
+ * Aba Áudio em 3 ferramentas, cada uma com UM objetivo:
+ * - Limpeza: tirar o que atrapalha (escolha o ambiente e quanto tirar; IA para casos difíceis)
+ * - Som da voz: deixar a voz bonita (estilo pronto + 6 controles)
+ * - Duração: início e fim
+ * O que é técnico fica em "Mais opções".
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -88,38 +97,35 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
             val df = s.engine == Engine.DeepFilter
             when (tool) {
                 AudioTool.Clean -> {
-                    Overline("Modelo", Modifier.padding(top = 6.dp))
-                    PresetRow(vm, u.presetId, userPresets)
-
-                    Overline("Que barulho tem no seu áudio?", Modifier.padding(top = 18.dp))
-                    NoiseTypeGrid(vm, u.presetId)
+                    Overline("Onde foi gravado?", Modifier.padding(top = 6.dp))
+                    AmbientGrid(vm, u.presetId)
 
                     Overline("Quanto tirar", Modifier.padding(top = 18.dp))
                     ParamFader(
                         "Intensidade", s.reductionDb, 6f..100f, 100f, ::fmtReduction, { v -> vm.update { it.copy(engine = if (it.engine == Engine.Off) Engine.DeepFilter else it.engine, reductionDb = v) } },
                         hint = "Menos = mais natural.", step = 1f,
                     )
-                    ParamFader(
-                        "Eco da sala", s.dereverb, 0f..1f, 0f, { if (it <= 0f) "desl." else pct(it) },
-                        { v -> vm.update { it.copy(dereverb = v) } },
-                        hint = "Para salas vazias e banheiros. Use pouco.", step = 0.01f,
-                    )
 
-                    Spacer(Modifier.height(12.dp))
-                    LearnNoiseCard(vm, u)
-
-                    Overline("IA avançada", Modifier.padding(top = 18.dp))
+                    Overline("Inteligência artificial", Modifier.padding(top = 18.dp))
                     AiAudioPanel(vm, media.durationMs)
 
                     Row(
                         Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(10.dp)).clickable { advanced = !advanced }.padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Ajustes avançados", style = Type.Label, modifier = Modifier.weight(1f))
+                        Text("Mais opções", style = Type.Label, modifier = Modifier.weight(1f))
                         Icon(if (advanced) Ph.CaretUp else Ph.CaretDown, null, tint = Palette.TextDim, modifier = Modifier.size(16.dp))
                     }
                     if (advanced) {
-                        Overline("Motor de IA")
+                        ParamFader(
+                            "Eco da sala", s.dereverb, 0f..1f, 0f, { if (it <= 0f) "desl." else pct(it) },
+                            { v -> vm.update { it.copy(dereverb = v) } }, hint = "Salas vazias e banheiros. Use pouco.", step = 0.01f,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        LearnNoiseCard(vm, u)
+                        Overline("Meus ajustes", Modifier.padding(top = 16.dp))
+                        PresetRow(vm, u.presetId, userPresets)
+                        Overline("Técnico", Modifier.padding(top = 16.dp))
                         Spacer(Modifier.height(6.dp))
                         Segmented(
                             Engine.entries.toList(), s.engine, label = { it.short },
@@ -129,20 +135,19 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                         ParamFader("Mistura com o original", s.mix, 0f..1f, 1f, ::pct, { v -> vm.update { it.copy(mix = v) } }, enabled = ai, step = 0.01f)
                         ParamFader(
                             "Pós-filtro", s.postFilter, 0f..0.05f, 0f, { if (it <= 0f) "desl." else pct(it / 0.05f) },
-                            { v -> vm.update { it.copy(postFilter = v) } },
-                            hint = "Exagerado, afina a voz.", enabled = df, step = 0.0005f,
+                            { v -> vm.update { it.copy(postFilter = v) } }, hint = "Exagerado, afina a voz.", enabled = df, step = 0.0005f,
                         )
                         ParamFader(
                             "Sensibilidade a ruído", s.noiseFloorDb, -25f..0f, -15f, { String.format(Locale.US, "%+.0f dB", it) },
-                            { v -> vm.update { it.copy(noiseFloorDb = v) } }, hint = "Mais alto: trechos fracos viram silêncio.", enabled = df, step = 1f,
+                            { v -> vm.update { it.copy(noiseFloorDb = v) } }, enabled = df, step = 1f,
                         )
                         ParamFader(
                             "Preservar voz limpa", s.preserveDb, 10f..40f, 35f, { String.format(Locale.US, "%.0f dB", it) },
-                            { v -> vm.update { it.copy(preserveDb = v) } }, hint = "Trechos acima deste SNR passam intactos.", enabled = df, step = 1f,
+                            { v -> vm.update { it.copy(preserveDb = v) } }, enabled = df, step = 1f,
                         )
                         ParamFader(
                             "Corte de graves", s.highPassHz, 20f..300f, 60f, ::fmtHpf, { v -> vm.update { it.copy(highPassHz = v) } },
-                            hint = "Tira ronco, vento e batidas no microfone.", step = 5f,
+                            hint = "Tira ronco e batidas no microfone.", step = 5f,
                         )
                         ParamFader(
                             "Noise gate", s.gateDb, -80f..-20f, CleanSettings.GATE_OFF, ::fmtGate, { v -> vm.update { it.copy(gateDb = v) } },
@@ -155,108 +160,91 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                         Toggle("Manter estéreo", s.stereo, { on -> vm.update { it.copy(stereo = on) } }, hint = "Desligado: voz centralizada em mono.")
                     }
                 }
-                AudioTool.Mixer -> {
-                    // o Mixer só se ouve em "Limpo": troca sozinho se estiver em Original/Removido
+                AudioTool.Voice -> {
+                    // o som da voz só se ouve em "Depois": troca sozinho se estiver em "Antes"
                     androidx.compose.runtime.LaunchedEffect(Unit) { if (u.monitor != com.soundless.app.core.Monitor.Processed) vm.setMonitor(com.soundless.app.core.Monitor.Processed) }
                     MixerPanel(vm, s, mixAdvanced) { mixAdvanced = it }
                 }
                 AudioTool.Trim -> TrimTool(vm, u)
-                AudioTool.Meters -> MeterPanel(vm, u.monitor, playing, u.spectrogram, vm::toggleSpectrogram)
             }
-            Text(
-                "Toque duplo em qualquer controle volta ao padrão",
-                style = Type.Small, modifier = Modifier.padding(top = 14.dp, bottom = 24.dp).fillMaxWidth(),
-            )
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
-/** Mixer: deixa a voz bonita depois da limpeza (encorpar, graves, brilho, ambiente…). */
+/** Som da voz: estilo pronto + 6 controles que todo mundo entende; o resto em "Mais ajustes". */
 @OptIn(UnstableApi::class)
 @Composable
 private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean, setAdvanced: (Boolean) -> Unit) {
-    Text("Escolha um som pronto e ajuste abaixo. Para comparar, alterne Original e Limpo na prévia (o Mixer só toca em Limpo).", style = Type.Small, modifier = Modifier.padding(vertical = 6.dp))
+    Overline("Estilo", Modifier.padding(top = 6.dp))
     com.soundless.app.core.MixPresets.all.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { m ->
                 val on = m.apply(s) == s
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (on) Palette.SignalDeep else Palette.Panel)
-                        .border(1.dp, if (on) Palette.Signal.copy(alpha = 0.55f) else Palette.Line, RoundedCornerShape(12.dp))
-                        .clickable { vm.update { m.apply(it) } }.padding(12.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(m.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (on) Icon(Ph.Check, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
-                    }
-                    Text(m.description, style = Type.Small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+                ChoiceCard(m.name, m.description, on, Modifier.weight(1f)) { vm.update { m.apply(it) } }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 
-    Overline("Equalizador", Modifier.padding(top = 18.dp))
-    ParamFader("Graves · 120 Hz", s.lowDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(lowDb = v) } }, bipolar = true, step = 0.5f)
-    ParamFader("Corpo · 180 Hz", s.bodyDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(bodyDb = v) } }, bipolar = true, step = 0.5f, hint = "Encorpa a voz (o \"peso\" do mic condensador).")
-    ParamFader("Embolado · 300 Hz", s.mudDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(mudDb = v) } }, bipolar = true, step = 0.5f, hint = "Reduzir tira o som de caixa.")
-    ParamFader("Presença · 3,5 kHz", s.presenceDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(presenceDb = v) } }, bipolar = true, step = 0.5f, hint = "A voz \"vem para frente\".")
-    ParamFader("Brilho · 10 kHz", s.airDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(airDb = v) } }, bipolar = true, step = 0.5f)
-
-    Overline("Cor do som", Modifier.padding(top = 18.dp))
-    ParamFader("Calor (válvula)", s.warmth, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(warmth = v) } }, step = 1f, hint = "Saturação suave: som mais cheio e analógico.")
-    ParamFader("Brilho harmônico", s.exciter, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(exciter = v) } }, step = 1f, hint = "Agudos mais vivos sem chiado.")
-    ParamFader("Compressão", s.leveling, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(leveling = v) } }, step = 1f, hint = "Falas baixas e altas ficam parecidas.")
-
-    Overline("Ambiente", Modifier.padding(top = 18.dp))
-    ParamFader("Reverb", s.reverb, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(reverb = v) } }, step = 1f)
-    ParamFader("Tamanho", s.reverbSize, 0f..1f, 0.5f, { if (it < 0.34f) "sala" else if (it < 0.67f) "estúdio" else "salão" }, { v -> vm.update { it.copy(reverbSize = v) } }, step = 0.01f, enabled = s.reverb > 0f)
+    Overline("Ajuste", Modifier.padding(top = 18.dp))
+    ParamFader("Graves", s.lowDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(lowDb = v) } }, bipolar = true, step = 0.5f)
+    ParamFader("Corpo", s.bodyDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(bodyDb = v) } }, bipolar = true, step = 0.5f, hint = "O \"peso\" de um microfone condensador.")
+    ParamFader("Presença", s.presenceDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(presenceDb = v) } }, bipolar = true, step = 0.5f, hint = "A voz vem para frente.")
+    ParamFader("Brilho", s.airDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(airDb = v) } }, bipolar = true, step = 0.5f)
+    ParamFader("Calor", s.warmth, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(warmth = v) } }, step = 1f, hint = "Som mais cheio e analógico.")
+    ParamFader("Ambiente (reverb)", s.reverb, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(reverb = v) } }, step = 1f)
 
     Row(
-        Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(10.dp)).clickable { setAdvanced(!advanced) }.padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(10.dp)).clickable { setAdvanced(!advanced) }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Mais opções", style = Type.Label, modifier = Modifier.weight(1f))
+        Text("Mais ajustes", style = Type.Label, modifier = Modifier.weight(1f))
         Icon(if (advanced) Ph.CaretUp else Ph.CaretDown, null, tint = Palette.TextDim, modifier = Modifier.size(16.dp))
     }
     if (advanced) {
+        ParamFader("Embolado · 300 Hz", s.mudDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(mudDb = v) } }, bipolar = true, step = 0.5f, hint = "Reduzir tira o som de caixa.")
+        ParamFader("Brilho harmônico", s.exciter, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(exciter = v) } }, step = 1f)
+        ParamFader("Compressão", s.leveling, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(leveling = v) } }, step = 1f, hint = "Falas baixas e altas ficam parecidas.")
+        ParamFader("Tamanho do ambiente", s.reverbSize, 0f..1f, 0.5f, { if (it < 0.34f) "sala" else if (it < 0.67f) "estúdio" else "salão" }, { v -> vm.update { it.copy(reverbSize = v) } }, step = 0.01f, enabled = s.reverb > 0f)
         ParamFader(
             "Corte de agudos", s.lowPassHz, 2000f..20000f, CleanSettings.LPF_OFF,
             { if (it >= CleanSettings.LPF_OFF - 50) "desl." else String.format(Locale.US, "%.1f kHz", it / 1000) },
-            { v -> vm.update { it.copy(lowPassHz = v) } }, step = 100f, hint = "Abafa o som (telefone, rádio antigo, lo-fi).",
+            { v -> vm.update { it.copy(lowPassHz = v) } }, step = 100f, hint = "Abafa o som (rádio antigo, lo-fi).",
         )
-        ParamFader("Largura estéreo", s.width, 0f..200f, 100f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(width = v) } }, step = 1f, hint = "0% = mono · acima de 100% = mais aberto.")
-        ParamFader(
-            "De-esser", s.deEss, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" },
-            { v -> vm.update { it.copy(deEss = v) } }, hint = "Suaviza \"s\" e \"x\" estridentes.", step = 1f,
-        )
+        ParamFader("Largura estéreo", s.width, 0f..200f, 100f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(width = v) } }, step = 1f)
+        ParamFader("De-esser", s.deEss, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(deEss = v) } }, hint = "Suaviza \"s\" e \"x\" estridentes.", step = 1f)
         ParamFader("Volume final", s.outputGainDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(outputGainDb = v) } }, bipolar = true, step = 0.5f)
         Toggle("Limitador −1 dB", s.limiter, { on -> vm.update { it.copy(limiter = on) } }, hint = "Impede distorção nos picos.")
-        Text("O volume por plataforma (LUFS) fica na exportação.", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
-/** Modelos por tipo de barulho (furadeira, ventilador, trânsito…). */
+/** Cartão de escolha: título, uma linha de descrição, marca quando escolhido. */
+@Composable
+private fun ChoiceCard(title: String, note: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (on) Palette.SignalDeep else Palette.Panel)
+            .border(if (on) 1.5.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (on) Icon(Ph.Check, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
+        }
+        Text(note, style = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Onde foi gravado: um ambiente por cartão; cada um aplica o modelo de limpeza certo. */
 @OptIn(UnstableApi::class)
 @Composable
-private fun NoiseTypeGrid(vm: EditorViewModel, selected: String?) {
-    BuiltInPresets.noiseTypes.chunked(2).forEach { row ->
+private fun AmbientGrid(vm: EditorViewModel, selected: String?) {
+    val all = BuiltInPresets.all + BuiltInPresets.noiseTypes
+    Ambients.mapNotNull { (id, name) -> all.firstOrNull { it.id == id }?.let { it to name } }.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { p ->
-                val on = p.id == selected
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (on) Palette.SignalDeep else Palette.Panel)
-                        .border(1.dp, if (on) Palette.Signal.copy(alpha = 0.55f) else Palette.Line, RoundedCornerShape(12.dp))
-                        .clickable { vm.applyPreset(p, keepMix = true) }.padding(12.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(p.name, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (on) Icon(Ph.Check, null, tint = Palette.Signal, modifier = Modifier.size(14.dp))
-                    }
-                    Text(p.description, style = Type.Small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+            row.forEach { (p, name) ->
+                ChoiceCard(name, p.description, p.id == selected, Modifier.weight(1f)) { vm.applyPreset(p, keepMix = true) }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }

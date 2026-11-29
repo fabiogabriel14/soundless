@@ -66,6 +66,8 @@ data class HookTitle(
     val durationMs: Long = 3000,
     /** Centro vertical (0 = topo). */
     val positionY: Float = 0.2f,
+    /** Passa por trás da pessoa (recorte da pessoa por cima do título). */
+    val behind: Boolean = false,
 )
 
 enum class SubAnimation(val label: String, val detail: String, val group: String) {
@@ -232,6 +234,8 @@ data class SubtitleStyle(
     /** Som quando cada legenda entra. */
     val sfx: SubSfx = SubSfx.None,
     val sfxDb: Float = -10f,
+    /** As legendas passam por trás da pessoa. */
+    val behind: Boolean = false,
 ) {
     val textCase get() = when { lowercase -> TextCase.Lower; uppercase -> TextCase.Upper; else -> TextCase.Normal }
     fun withCase(c: TextCase) = copy(uppercase = c == TextCase.Upper, lowercase = c == TextCase.Lower)
