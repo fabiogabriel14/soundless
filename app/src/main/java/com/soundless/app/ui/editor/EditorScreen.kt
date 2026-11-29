@@ -141,6 +141,7 @@ fun EditorScreen(
                     onMoveWord = { i, dx, dy -> subs.moveWord(i, dx, dy) },
                 ) else null,
                 behindAt = vm::behindMask,
+                paused = !playing,
             )
         }
     }

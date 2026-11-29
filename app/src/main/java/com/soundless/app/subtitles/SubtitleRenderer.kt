@@ -127,7 +127,10 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         outputMs: Long? = null,
         /** Recorte da pessoa: o que estiver marcado "atrás da pessoa" some onde ela está. */
         behind: com.soundless.app.media.BehindMask? = null,
+        /** Edição pausada: entre legendas (e no fim do vídeo) mantém a última à vista para tocar e mover. */
+        hold: Boolean = false,
     ): List<WordBox> {
+        holdNow = hold
         val hookBehind = behind != null && doc.hook?.behind == true
         val subsBehind = behind != null && doc.anyBehind
         if (hookBehind || subsBehind) {
@@ -145,6 +148,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
         return drawCue(canvas, width, height, doc, cues, timeMs, selected)
     }
+
+    @Volatile private var holdNow = false
 
     private val maskPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
@@ -173,6 +178,9 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                     if (outDur >= 60f && left < outDur) fx = blockFx(out, left / outDur, false, width, height, timeMs)
                 }
             }
+        } else if (holdNow) {
+            // pausado editando: a última legenda continua visível (inclusive no fim do vídeo)
+            ci = cues.indexOfLast { it.startMs <= timeMs }
         } else {
             // saída: o bloco que acabou de terminar sai animado enquanto o próximo não começa
             val pi = cues.indexOfLast { it.endMs <= timeMs }
@@ -329,7 +337,9 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 val lh = lineHeights[li] - emojiExtra[li]
                 boxPaint.color = withAlpha(st.boxColor, fx.alpha)
                 fun inLayer(it: Item) = layer == LAYER_ALL || (layer == LAYER_BEHIND) == (it.word.style.behind ?: st.behind)
-                val stay = line.indices.filter { k -> offs[k] == null && line[k].visible && inLayer(line[k]) }
+                // palavra de destaque (fonte própria, grande) não ganha faixa: fica limpa como no modo dinâmico
+                fun boxed(it: Item) = !com.soundless.app.core.DynamicLayout.isAccent(it.word)
+                val stay = line.indices.filter { k -> offs[k] == null && line[k].visible && inLayer(line[k]) && boxed(line[k]) }
                 if (stay.isNotEmpty()) {
                     val l = xs[stay.first()]
                     val r0 = xs[stay.last()] + line[stay.last()].width
@@ -337,7 +347,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                     val radius = if (st.box == SubBox.Pill) r.height() / 2f else base * 0.2f
                     canvas.drawRoundRect(r, radius, radius, boxPaint)
                 }
-                line.indices.filter { k -> offs[k] != null && line[k].visible && inLayer(line[k]) }.forEach { k ->
+                line.indices.filter { k -> offs[k] != null && line[k].visible && inLayer(line[k]) && boxed(line[k]) }.forEach { k ->
                     val o = offs[k]!!
                     val r = RectF(xs[k] - pad + o[0], lineTop - pad * 0.45f + o[1], xs[k] + line[k].width + pad + o[0], lineTop + lh + pad * 0.45f + o[1])
                     val radius = if (st.box == SubBox.Pill) r.height() / 2f else base * 0.2f

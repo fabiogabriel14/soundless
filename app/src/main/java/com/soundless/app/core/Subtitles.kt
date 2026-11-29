@@ -36,6 +36,8 @@ data class SubWord(
     val style: WordStyle = WordStyle(),
     /** Força quebra de legenda depois desta palavra. */
     val breakAfter: Boolean = false,
+    /** Mantém esta palavra e a próxima na MESMA legenda (o usuário juntou). */
+    val joinNext: Boolean = false,
     /** Confiança do reconhecimento (0..1); baixa = sublinhar para revisão. */
     val confidence: Float = 1f,
     /**
@@ -313,7 +315,8 @@ data class SubtitleDoc(
                 val prev = words[cur.last()]
                 val gap = w.startMs - prev.endMs
                 val endsSentence = prev.text.trimEnd().lastOrNull()?.let { it in ".!?…" } == true
-                if (cur.size >= max || gap > 700 || prev.breakAfter || (endsSentence && cur.size >= 2)) flush()
+                val joined = prev.joinNext && !prev.breakAfter && gap <= 2500
+                if (!joined && (cur.size >= max || gap > 700 || prev.breakAfter || (endsSentence && cur.size >= 2))) flush()
             }
             cur += i
         }

@@ -35,7 +35,7 @@ sealed interface SubPhase {
 }
 
 /** O que o arrasto na prévia move. */
-enum class MoveScope(val label: String) { All("Todas as legendas"), Block("Só este bloco") }
+enum class MoveScope(val label: String) { Block("Só esta legenda"), All("Todas as legendas") }
 
 data class SubtitlesUi(
     val doc: SubtitleDoc? = null,
@@ -47,7 +47,8 @@ data class SubtitlesUi(
     val saveSrt: Boolean = true,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
-    val moveScope: MoveScope = MoveScope.All,
+    /** Arrastar/pinçar mexe só na legenda tocada (o padrão), ou em todas. */
+    val moveScope: MoveScope = MoveScope.Block,
     /** Tema e energia do modo dinâmico; [dynamicApplied] = layout dinâmico em uso. */
     val dynamicTheme: String = "editorial",
     val energy: com.soundless.app.core.Energy = com.soundless.app.core.Energy.Mid,
@@ -546,7 +547,25 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         val cue = if (i != null) cues.firstOrNull { i in it.wordIdx } else d.cueAt(ms, cues)
         return cue?.wordIdx?.first()
     }
-    fun toggleBreak(i: Int) = word(i, coalesce = false) { it.copy(breakAfter = !it.breakAfter) }
+    fun toggleBreak(i: Int) = word(i, coalesce = false) { it.copy(breakAfter = !it.breakAfter, joinNext = false) }
+
+    /** A legenda passa a começar na palavra [i] (separa da anterior). */
+    fun splitBefore(i: Int) {
+        if (i <= 0) return
+        word(i - 1, coalesce = false) { it.copy(breakAfter = true, joinNext = false) }
+    }
+
+    /** A legenda que termina na palavra [last] passa a incluir a próxima legenda inteira. */
+    fun joinWithNext(last: Int) {
+        val d = _ui.value.doc ?: return
+        val cues = d.cues()
+        val k = cues.indexOfFirst { last in it.wordIdx }
+        val next = cues.getOrNull(k + 1) ?: return
+        val words = d.words.toMutableList()
+        // une as duas: nenhuma quebra entre a última desta e as palavras da próxima
+        for (i in last until next.wordIdx.last()) words[i] = words[i].copy(breakAfter = false, joinNext = true)
+        setDoc(d.copy(words = words))
+    }
     fun resetWordStyle(i: Int) = word(i, coalesce = false) { it.copy(style = WordStyle()) }
 
     fun nudgeWord(i: Int, startDelta: Long, endDelta: Long) = word(i) {

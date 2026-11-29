@@ -305,12 +305,16 @@ object DynamicLayout {
             )
             if (i - 1 >= first && !isAccent(words[i - 1])) words[i - 1] = words[i - 1].copy(lineBreak = false)
         } else {
-            val color = theme.accentColors[doc.words.count { isAccent(it) } % theme.accentColors.size]
-            val scale = theme.accentScale * when (energy) { Energy.Low -> 0.85f; Energy.Mid -> 1f; Energy.High -> 1.1f }
+            // mesmo visual dos destaques que já existem na legenda (a palavra de destaque mais
+            // próxima); sem nenhuma, o do tema. Efeitos de caixa ficam de fora.
+            val ref = doc.words.withIndex().filter { (j, x) -> j != i && isAccent(x) }.minByOrNull { (j, _) -> kotlin.math.abs(j - i) }?.value?.style
+            val color = ref?.color ?: theme.accentColors[doc.words.count { isAccent(it) } % theme.accentColors.size]
+            val scale = ref?.scale ?: (theme.accentScale * when (energy) { Energy.Low -> 0.85f; Energy.Mid -> 1f; Energy.High -> 1.1f })
+            val anim = (ref?.anim ?: theme.accentAnim)?.takeUnless { it == SubAnimation.BoxPop || it == SubAnimation.Highlighter }
             val text = when (theme.accentUpper) { true -> w.text.uppercase(); false -> w.text.lowercase(); null -> w.text }
             words[i] = w.copy(
                 text = text,
-                style = WordStyle(fontId = theme.accentFont, scale = scale, color = color, anim = theme.accentAnim),
+                style = WordStyle(fontId = ref?.fontId ?: theme.accentFont, scale = scale, color = color, anim = anim, italic = ref?.italic, bold = ref?.bold),
                 lineBreak = i < last,
             )
             if (i - 1 >= first) words[i - 1] = words[i - 1].copy(lineBreak = true)

@@ -232,6 +232,45 @@ class E2eTest {
         }
     }
 
+    /**
+     * "Som da voz" com a limpeza de ruído LIGADA (como o usuário usa): exporta o mesmo áudio
+     * com o estilo Natural e com outros estilos e mede a diferença no arquivo final.
+     */
+    @Test
+    fun e3_mixerWithCleanerExport() = runBlocking {
+        val m = media(asset("en.wav"))
+        val runner = ExportRunner(ctx, (ctx.applicationContext as SoundlessApp).container.fonts)
+        fun pcm24(f: java.io.InputStream): FloatArray {
+            val b = f.readBytes()
+            val ch = ((b[23].toInt() and 0xFF) shl 8) or (b[22].toInt() and 0xFF)
+            val bits = ((b[35].toInt() and 0xFF) shl 8) or (b[34].toInt() and 0xFF)
+            val bps = bits / 8
+            val n = (b.size - 44) / (bps * ch)
+            return FloatArray(n) { i ->
+                val at = 44 + i * bps * ch
+                if (bits == 24) (((b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8) or (b[at + 2].toInt() shl 16)) / 8_388_608f)
+                else ((((b[at + 1].toInt()) shl 8) or (b[at].toInt() and 0xFF)).toShort() / 32768f)
+            }
+        }
+        suspend fun render(s: CleanSettings): FloatArray {
+            val r = runner.run(RenderRequest(m, s, ExportOptions(format = ExportFormat.Wav), TrimRange(), null, null, false, false)) { }
+            return ctx.contentResolver.openInputStream(r.outputs.first().uri)!!.use { pcm24(it) }
+        }
+        val base = CleanSettings() // limpeza de ruído no padrão (IA ligada)
+        log("motor da limpeza: ${base.engine}")
+        val natural = render(base)
+        for (id in listOf("condenser", "radio", "warm", "phone")) {
+            val p = com.soundless.app.core.MixPresets.all.first { it.id == id }
+            val out = render(p.apply(base))
+            val n = minOf(out.size, natural.size)
+            var d = 0.0; var e = 0.0
+            for (i in 0 until n) { val x = natural[i].toDouble(); val y = out[i].toDouble(); d += (y - x) * (y - x); e += x * x }
+            val diffDb = 10 * kotlin.math.log10(d / e.coerceAtLeast(1e-12))
+            log("som da voz '$id' com limpeza ligada: diferença = %.1f dB".format(diffDb))
+            assertTrue("$id não muda nada com a limpeza ligada (%.1f dB)".format(diffDb), diffDb > -16)
+        }
+    }
+
     private fun wavRms(f: File): Double {
         val b = f.readBytes()
         var acc = 0.0
@@ -442,6 +481,30 @@ class E2eTest {
         assertEquals(0.4f, (srcX + 1) / 2, 0.03f)
         assertEquals(0.45f, (1 - srcY) / 2, 0.03f)
         assertEquals(1.5f, m[0], 0.01f)
+
+        // juntar/separar legendas
+        val six = SubtitleDoc(words("um dois três quatro cinco seis", 0, 300)).let { it.copy(style = it.style.copy(maxWordsPerLine = 2, maxLines = 1)) }
+        assertEquals(listOf(0, 1), six.cues()[0].wordIdx)
+        val joined = six.copy(words = six.words.mapIndexed { i, w -> if (i == 1) w.copy(joinNext = true) else w })
+        assertEquals(listOf(0, 1, 2), joined.cues()[0].wordIdx)
+        val split = six.copy(words = six.words.mapIndexed { i, w -> if (i == 0) w.copy(breakAfter = true) else w })
+        assertEquals(listOf(0), split.cues()[0].wordIdx)
+
+        // pausado no fim do vídeo: a última legenda continua à vista para tocar e mover
+        val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        val bb = android.graphics.Bitmap.createBitmap(360, 640, android.graphics.Bitmap.Config.ARGB_8888)
+        val end = six.cues().last().endMs + 2000
+        assertTrue(rr.draw(android.graphics.Canvas(bb), 360, 640, six, six.cues(), end).isEmpty())
+        assertTrue(rr.draw(android.graphics.Canvas(bb), 360, 640, six, six.cues(), end, hold = true).isNotEmpty())
+
+        // estrela: a palavra nova copia o visual do destaque que já existe
+        val acc = com.soundless.app.core.WordStyle(fontId = "anton", scale = 2.1f, color = 0xFFFFD84D.toInt(), anim = com.soundless.app.core.SubAnimation.Rise)
+        val withAcc = six.copy(words = six.words.mapIndexed { i, w -> if (i == 0) w.copy(style = acc) else w })
+        val theme = com.soundless.app.core.DynamicThemes.all.first { it.id == "hype" }
+        val starred = com.soundless.app.core.DynamicLayout.toggleAccent(withAcc, 4, theme, com.soundless.app.core.Energy.Mid)
+        val st4 = starred.words[4].style
+        log("estrela: cor ${Integer.toHexString(st4.color ?: 0)} fonte ${st4.fontId}")
+        assertEquals(acc.color, st4.color); assertEquals("anton", st4.fontId)
     }
 
     /** Recorte da pessoa: a máscara é gerada para o vídeo todo e lida por instante. */

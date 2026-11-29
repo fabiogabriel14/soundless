@@ -227,8 +227,8 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
                 val accent = com.soundless.app.core.DynamicLayout.isAccent(doc.words[selected])
                 IconBtn(if (accent) Ph.StarFill else Ph.Star, if (accent) "Tirar do destaque" else "Colocar em destaque",
                     { vm.toggleAccent(selected) }, size = 34.dp, active = accent)
-                IconBtn(Ph.ArrowLineLeft, "Palavra anterior", { vm.selectRelative(-1); doc.words.getOrNull(selected - 1)?.let { host.seek(it.startMs + 10) } }, enabled = selected > 0, size = 34.dp)
-                IconBtn(Ph.ArrowLineRight, "Próxima palavra", { vm.selectRelative(1); doc.words.getOrNull(selected + 1)?.let { host.seek(it.startMs + 10) } }, enabled = selected < doc.words.lastIndex, size = 34.dp)
+                IconBtn(Ph.CaretLeft, "Palavra anterior", { vm.selectRelative(-1); doc.words.getOrNull(selected - 1)?.let { host.seek(it.startMs + 10) } }, enabled = selected > 0, size = 34.dp)
+                IconBtn(Ph.CaretRight, "Próxima palavra", { vm.selectRelative(1); doc.words.getOrNull(selected + 1)?.let { host.seek(it.startMs + 10) } }, enabled = selected < doc.words.lastIndex, size = 34.dp)
                 IconBtn(Ph.X, "Voltar a editar todas", { vm.select(null) }, size = 34.dp)
             }
         }
@@ -422,17 +422,50 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
         )
         FlowRow(Modifier.padding(top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Nova linha depois", w.lineBreak, { vm.toggleLineBreak(selected) })
-            Chip("Novo bloco depois", w.breakAfter, { vm.toggleBreak(selected) })
+            Chip("Nova legenda depois", w.breakAfter, { vm.toggleBreak(selected) })
             Chip("Excluir palavra", false, { vm.deleteWord(selected) }, icon = Ph.Trash)
         }
         Divider()
     }
 
+    // modo "organizar": escolher quais palavras aparecem juntas na mesma legenda
+    var organize by rememberSaveable { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
         Overline("Transcrição", Modifier.weight(1f))
-        Text("sublinhado = conferir", style = Type.Small.copy(color = Palette.Signal))
+        Chip("Juntar / separar", organize, { organize = !organize }, icon = Ph.Scissors)
     }
     val cues = remember(doc) { doc.cues() }
+    if (organize) {
+        Hint("Cada cartão é uma legenda. Toque na ✂ para começar uma legenda nova ali; toque em “Juntar” para unir com a de baixo.")
+        cues.forEachIndexed { k, cue ->
+            Column(
+                Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                    .border(1.dp, Palette.Line, RoundedCornerShape(12.dp)).padding(10.dp),
+            ) {
+                Text(fmtTime(cue.startMs), style = Type.Value.copy(color = Palette.TextFaint, fontSize = Type.Small.fontSize))
+                FlowRow(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    cue.wordIdx.forEachIndexed { pos, i ->
+                        if (pos > 0) {
+                            // tesoura entre as palavras: a legenda nova começa aqui
+                            Box(
+                                Modifier.padding(horizontal = 2.dp).size(26.dp).clip(RoundedCornerShape(6.dp))
+                                    .clickable { vm.splitBefore(i) },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Ph.Scissors, "Separar aqui", tint = Palette.TextFaint, modifier = Modifier.size(13.dp)) }
+                        }
+                        Text(doc.words[i].text.trim(), style = Type.Body, modifier = Modifier.padding(vertical = 3.dp))
+                    }
+                }
+            }
+            if (k < cues.lastIndex) {
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
+                    Chip("Juntar", false, { vm.joinWithNext(cue.wordIdx.last()) }, icon = Ph.ArrowsInSimple)
+                }
+            }
+        }
+        return
+    }
+    Text("sublinhado = conferir", style = Type.Small.copy(color = Palette.Signal), modifier = Modifier.padding(bottom = 2.dp))
     cues.forEach { cue ->
         val playing = positionMs >= cue.startMs && positionMs < cue.endMs
         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {

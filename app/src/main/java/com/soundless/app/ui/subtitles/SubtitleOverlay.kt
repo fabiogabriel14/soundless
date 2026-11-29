@@ -64,7 +64,11 @@ fun SubtitleOverlay(
     outputMs: Long? = null,
     /** Recorte da pessoa no instante (texto atrás dela). */
     behindAt: ((Long, Int, Int) -> com.soundless.app.media.BehindMask?)? = null,
+    /** Vídeo pausado: a última legenda fica à vista para tocar/mover (inclusive no fim). */
+    paused: Boolean = false,
 ) {
+    val hold = paused && editing != null
+    val latestHold by rememberUpdatedState(hold)
     val cues = remember(doc) { doc.cues() }
     val boxes = remember { arrayOf<List<WordBox>>(emptyList()) }
     val latestDoc by rememberUpdatedState(doc)
@@ -99,7 +103,9 @@ fun SubtitleOverlay(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val grab = 32.dp.toPx()
-                val c = latestDoc.cueAt(latestPos, latestCues) ?: return@awaitEachGesture
+                val c = latestDoc.cueAt(latestPos, latestCues)
+                    ?: (if (latestHold) latestCues.lastOrNull { it.startMs <= latestPos } else null)
+                    ?: return@awaitEachGesture
                 val bounds = union(boxes[0])
                 val onText = bounds != null && down.position.x in bounds.left - grab..bounds.right + grab &&
                     down.position.y in bounds.top - grab..bounds.bottom + grab
@@ -166,13 +172,36 @@ fun SubtitleOverlay(
     Canvas(modifier.then(gestures)) {
         drawIntoCanvas { c ->
             val behind = if (doc.anyBehind || doc.hook?.behind == true) behindAt?.invoke(positionMs, size.width.toInt(), size.height.toInt()) else null
-            boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected, outputMs, behind)
+            boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected, outputMs, behind, hold = hold)
         }
         if (dragging) {
             val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-            val guide = Palette.Signal.copy(alpha = 0.9f)
-            if (snapX) drawLine(guide, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 1.5.dp.toPx(), pathEffect = dash)
-            if (snapY) drawLine(guide, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.5.dp.toPx(), pathEffect = dash)
+            // área segura: o que fica fora pode ser coberto pelos botões do Reels/TikTok/Shorts
+            val vertical = size.height > size.width
+            val safe = if (vertical) androidx.compose.ui.geometry.Rect(size.width * 0.06f, size.height * 0.12f, size.width * 0.84f, size.height * 0.80f)
+            else androidx.compose.ui.geometry.Rect(size.width * 0.05f, size.height * 0.08f, size.width * 0.95f, size.height * 0.90f)
+            val shade = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f)
+            drawRect(shade, Offset.Zero, Size(size.width, safe.top))
+            drawRect(shade, Offset(0f, safe.bottom), Size(size.width, size.height - safe.bottom))
+            drawRect(shade, Offset(0f, safe.top), Size(safe.left, safe.height))
+            drawRect(shade, Offset(safe.right, safe.top), Size(size.width - safe.right, safe.height))
+            val inside = union(boxes[0])?.let { r -> r.left >= safe.left && r.right <= safe.right && r.top >= safe.top && r.bottom <= safe.bottom } ?: true
+            drawRect(
+                if (inside) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f) else Palette.Danger,
+                safe.topLeft, safe.size, style = Stroke(1.dp.toPx(), pathEffect = dash),
+            )
+            drawIntoCanvas { cv ->
+                val tp = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (inside) android.graphics.Color.argb(200, 255, 255, 255) else android.graphics.Color.rgb(255, 107, 107)
+                    textSize = 10.dp.toPx()
+                }
+                cv.nativeCanvas.drawText(if (inside) "Área segura" else "Fora da área segura", safe.left + 4.dp.toPx(), safe.top - 4.dp.toPx(), tp)
+            }
+            // guias de centro: sempre à vista enquanto arrasta; acendem quando encaixa
+            val faint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.28f)
+            val guide = Palette.Signal
+            drawLine(if (snapX) guide else faint, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), if (snapX) 2.dp.toPx() else 1.dp.toPx(), pathEffect = if (snapX) null else dash)
+            drawLine(if (snapY) guide else faint, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), if (snapY) 2.dp.toPx() else 1.dp.toPx(), pathEffect = if (snapY) null else dash)
             union(boxes[0])?.let { r ->
                 val p = 8.dp.toPx()
                 drawRoundRect(

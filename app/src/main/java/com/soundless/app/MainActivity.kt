@@ -74,7 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-enum class Route { Home, Editor, Queue, Recorder, Settings }
+enum class Route { Home, Editor, Queue, Recorder, Settings, Gallery }
 
 @UnstableApi
 class MainActivity : ComponentActivity() {
@@ -141,13 +141,38 @@ class MainActivity : ComponentActivity() {
             if (ok) route = Route.Recorder else toast = "Sem acesso ao microfone. Libere nas configurações do Android."
         }
 
-        val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            uri?.let {
-                // se a galeria não deixa guardar o acesso, prepara uma cópia (senão o projeto some ao fechar o app)
-                if (persist(it)) open(it) else vm.importAndOpen(it, onOpened = { route = Route.Editor }, onError = { e -> toast = e })
-            }
+        // galeria do app: acesso aos vídeos do aparelho (total ou só os escolhidos, no Android 14+)
+        var galleryKey by remember { mutableStateOf(0) }
+        fun videoAccess(): Int = when {
+            Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED -> 2
+            Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED -> 1
+            Build.VERSION.SDK_INT < 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED -> 2
+            else -> 0
         }
-        val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        // arquivos fora da galeria: seletor do sistema só com o que está no aparelho
+        val pickLocalVideo = rememberLauncherForActivityResult(object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: android.content.Context, input: Array<String>) =
+                super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        }) { uri ->
+            uri?.let { if (persist(it)) open(it) else vm.importAndOpen(it, onOpened = { route = Route.Editor }, onError = { e -> toast = e }) }
+        }
+        val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (videoAccess() > 0) { galleryKey++; route = Route.Gallery } else pickLocalVideo.launch(arrayOf("video/*"))
+        }
+        fun openGallery() {
+            if (videoAccess() == 2) { galleryKey++; route = Route.Gallery; return }
+            videoPermission.launch(
+                when {
+                    Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+                    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                },
+            )
+        }
+        val pickAudio = rememberLauncherForActivityResult(object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: android.content.Context, input: Array<String>) =
+                super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        }) { uri ->
             uri?.let {
                 if (persist(it)) open(it) else vm.importAndOpen(it, onOpened = { route = Route.Editor }, onError = { e -> toast = e })
             }
@@ -180,7 +205,7 @@ class MainActivity : ComponentActivity() {
                         loading = ui.loading,
                         loadingLabel = ui.loadingLabel,
                         actions = HomeActions(
-                            pickVideo = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                            pickVideo = { openGallery() },
                             pickAudio = { pickAudio.launch(arrayOf("audio/*")) },
                             record = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) route = Route.Recorder
@@ -210,6 +235,15 @@ class MainActivity : ComponentActivity() {
                         onFinished = { f -> open(Uri.fromFile(f)) },
                     )
                     Route.Settings -> SettingsScreen(container, onBack = { route = Route.Home })
+                    Route.Gallery -> com.soundless.app.ui.home.GalleryScreen(
+                        onBack = { route = Route.Home },
+                        // vídeo da galeria: o acesso vem da permissão (não precisa copiar)
+                        onPick = { uri -> route = Route.Home; open(uri) },
+                        onOtherFiles = { pickLocalVideo.launch(arrayOf("video/*")) },
+                        partial = videoAccess() == 1,
+                        onAskMore = { videoPermission.launch(arrayOf(Manifest.permission.READ_MEDIA_VIDEO, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")) },
+                        reloadKey = galleryKey,
+                    )
                 }
             }
 
