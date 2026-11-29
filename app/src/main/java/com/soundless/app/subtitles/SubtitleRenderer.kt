@@ -169,7 +169,9 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             }
             // saída no fim do bloco: as legendas ficam coladas (uma termina quando a outra
             // começa), então a saída acontece nos últimos instantes, depois da última palavra
-            if (fx === noFx) {
+            // se há pausa antes da próxima, a saída acontece DEPOIS do fim (abaixo) — uma vez só
+            val gapAfter = (cues.getOrNull(ci + 1)?.startMs ?: Long.MAX_VALUE) - c.endMs
+            if (fx === noFx && gapAfter < 80) {
                 val out = doc.cueTransOut(c, ci)
                 if (out != SubTransition.None) {
                     val lastEnd = doc.words[c.wordIdx.last()].endMs

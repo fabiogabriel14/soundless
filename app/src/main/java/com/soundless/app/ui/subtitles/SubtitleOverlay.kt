@@ -193,7 +193,7 @@ fun SubtitleOverlay(
             val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
             // área segura: o que fica fora pode ser coberto pelos botões do Reels/TikTok/Shorts
             val vertical = size.height > size.width
-            val safe = if (vertical) androidx.compose.ui.geometry.Rect(size.width * 0.06f, size.height * 0.12f, size.width * 0.84f, size.height * 0.80f)
+            val safe = if (vertical) androidx.compose.ui.geometry.Rect(size.width * 0.08f, size.height * 0.12f, size.width * 0.92f, size.height * 0.82f)
             else androidx.compose.ui.geometry.Rect(size.width * 0.05f, size.height * 0.08f, size.width * 0.95f, size.height * 0.90f)
             val shade = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f)
             drawRect(shade, Offset.Zero, Size(size.width, safe.top))

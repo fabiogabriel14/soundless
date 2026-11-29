@@ -497,6 +497,28 @@ class E2eTest {
         assertTrue(rr.draw(android.graphics.Canvas(bb), 360, 640, six, six.cues(), end).isEmpty())
         assertTrue(rr.draw(android.graphics.Canvas(bb), 360, 640, six, six.cues(), end, hold = true).isNotEmpty())
 
+        // saída única: com pausa depois da legenda, a saída não pode tocar duas vezes
+        run {
+            val gap = SubtitleDoc(words("aê pessoal", 300, 300) + words("faz o era aí", 3000, 300)).let { d ->
+                d.copy(style = d.style.copy(transIn = com.soundless.app.core.SubTransition.Fade, transOut = com.soundless.app.core.SubTransition.Fade, varyIn = false))
+            }
+            val cs = gap.cues()
+            val c0 = cs[0]
+            fun alpha(t: Long): Int {
+                val bm = android.graphics.Bitmap.createBitmap(360, 640, android.graphics.Bitmap.Config.ARGB_8888)
+                rr.draw(android.graphics.Canvas(bm), 360, 640, gap, cs, t)
+                var mx = 0
+                for (y in 0 until 640 step 2) for (x in 0 until 360 step 2) mx = maxOf(mx, android.graphics.Color.alpha(bm.getPixel(x, y)))
+                return mx
+            }
+            // do meio da legenda até o fim da saída a opacidade só pode cair (nunca volta)
+            var last = 256; var rises = 0
+            var t = (c0.startMs + c0.endMs) / 2
+            while (t < c0.endMs + 700) { val a = alpha(t); if (a > last + 40) rises++; last = a; t += 30 }
+            log("saída única: voltas=$rises")
+            assertEquals(0, rises)
+        }
+
         // estrela: a palavra nova copia o visual do destaque que já existe
         val acc = com.soundless.app.core.WordStyle(fontId = "anton", scale = 2.1f, color = 0xFFFFD84D.toInt(), anim = com.soundless.app.core.SubAnimation.Rise)
         val withAcc = six.copy(words = six.words.mapIndexed { i, w -> if (i == 0) w.copy(style = acc) else w })
