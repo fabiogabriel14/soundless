@@ -331,7 +331,7 @@ class E2eTest {
             val d = noMove.copy(style = noMove.style.copy(transIn = tr, transOut = tr))
             val early = frame(d, 40)
             val settled = frame(d, 1200)
-            val exit = frame(d, d.cues().last().endMs + 90) // sem legenda depois: a saída é após o fim
+            val exit = frame(d, d.cues().last().endMs + 170) // sem legenda depois: a saída é após o fim
             val dIn = diff(early, settled)
             val dOut = diff(exit, settled)
             log("transição ${tr.name}: entrada ${"%.3f".format(dIn)} saída ${"%.3f".format(dOut)}")
