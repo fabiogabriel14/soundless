@@ -988,7 +988,15 @@ private fun SfxSection(vm: SubtitlesViewModel, st: com.soundless.app.core.Subtit
         }
     }
     if (st.sfx != com.soundless.app.core.SubSfx.None) {
-        ParamFader("Volume do som", st.sfxDb, -30f..0f, -10f, { "${it.toInt()} dB" }, { v -> vm.style { it.copy(sfxDb = v) } }, step = 1f)
+        Segmented(
+            listOf(false, true), st.sfxEvery, label = { if (it) "Em toda legenda" else "Só nos destaques" },
+            onSelect = { v -> vm.style { it.copy(sfxEvery = v) } }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        )
+        Text(
+            if (st.sfxEvery) "Toca em cada legenda (no máximo 1 a cada 0,7 s)." else "Toca no início, nas palavras de destaque e nas frases novas, no máximo a cada 2,5 s.",
+            style = Type.Small, modifier = Modifier.padding(top = 6.dp),
+        )
+        ParamFader("Volume do som", st.sfxDb, -30f..0f, -16f, { "${it.toInt()} dB" }, { v -> vm.style { it.copy(sfxDb = v) } }, step = 1f)
     }
 }
 

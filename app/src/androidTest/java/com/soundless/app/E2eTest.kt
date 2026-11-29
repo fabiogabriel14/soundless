@@ -360,13 +360,20 @@ class E2eTest {
             if (k == com.soundless.app.core.SubSfx.None) continue
             assertTrue("${k.name} vazio", x.isNotEmpty() && x.all { it.isFinite() } && x.maxOf { kotlin.math.abs(it) } > 0.5f)
         }
-        val doc = SubtitleDoc(words("um dois três quatro cinco seis sete oito", 0, 500)).let { it.copy(style = it.style.copy(maxWordsPerLine = 2, maxLines = 1, sfx = com.soundless.app.core.SubSfx.Pop)) }
+        val doc = SubtitleDoc(words("um dois três quatro cinco seis sete oito", 0, 500)).let { it.copy(style = it.style.copy(maxWordsPerLine = 2, maxLines = 1, sfx = com.soundless.app.core.SubSfx.Pop, sfxEvery = true)) }
         val times = com.soundless.app.export.SfxTrack.cueTimes(doc, listOf(0L..4000L))
         log("sons em: $times")
         assertEquals(4, times.size)
         val f = File(ctx.cacheDir, "e2e_sfx.wav")
         com.soundless.app.export.SfxTrack.writeTrack(f, com.soundless.app.core.SubSfx.Pop, -6f, times, 4000)
-        assertEquals(44L + 4000L * 22050 / 1000 * 2, f.length())
+        assertEquals(44L + 4000L * 32000 / 1000 * 2, f.length())
+        // padrão: só nos destaques, nunca dois sons em menos de 2,5 s
+        val long = SubtitleDoc(words((1..40).joinToString(" ") { "palavra$it" }, 0, 300)).let { it.copy(style = it.style.copy(maxWordsPerLine = 2, maxLines = 1, sfx = com.soundless.app.core.SubSfx.Whoosh)) }
+        val ev = com.soundless.app.core.SfxSynth.events(long)
+        val cs = long.cues()
+        log("sons (destaques): ${ev.size} de ${cs.size} legendas")
+        assertTrue(ev.size < cs.size / 2)
+        for (k in 1 until ev.size) assertTrue(cs[ev[k]].startMs - cs[ev[k - 1]].startMs >= 2500)
         // com corte no meio, os instantes encolhem
         val cut = com.soundless.app.export.SfxTrack.cueTimes(doc, listOf(0L..1000L, 2000L..4000L))
         log("com corte: $cut")

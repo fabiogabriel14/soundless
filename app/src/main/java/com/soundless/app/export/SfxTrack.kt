@@ -14,7 +14,8 @@ object SfxTrack {
     /** Instantes (no vídeo final, ms) em que cada legenda aparece. */
     fun cueTimes(subs: SubtitleDoc, segments: List<LongRange>): List<Long> {
         val out = ArrayList<Long>()
-        for (c in subs.cues()) {
+        val cues = subs.cues()
+        for (c in SfxSynth.events(subs, cues).map { cues[it] }) {
             var offset = 0L
             var mapped: Long? = null
             for (seg in segments) {
@@ -30,7 +31,7 @@ object SfxTrack {
     private fun clips(kind: SubSfx, rate: Int, n: Int): List<FloatArray> = (0 until 6).map { SfxSynth.render(kind, rate, SfxSynth.pitchFor(it + n)) }
 
     /** Trilha só com os sons, do tamanho exato do vídeo final (mono, 22 kHz: leve até em vídeos longos). */
-    fun writeTrack(file: File, kind: SubSfx, db: Float, times: List<Long>, totalMs: Long, rate: Int = 22_050) {
+    fun writeTrack(file: File, kind: SubSfx, db: Float, times: List<Long>, totalMs: Long, rate: Int = 32_000) {
         val g = SfxSynth.gain(db)
         val sounds = clips(kind, rate, 0)
         val total = (totalMs * rate / 1000).toInt().coerceAtLeast(1)

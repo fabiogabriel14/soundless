@@ -238,7 +238,9 @@ data class SubtitleStyle(
     val outline2Color: Int = 0xFFFFFFFF.toInt(),
     /** Som quando cada legenda entra. */
     val sfx: SubSfx = SubSfx.None,
-    val sfxDb: Float = -10f,
+    val sfxDb: Float = -16f,
+    /** Som em toda legenda (false = só nos momentos de destaque). */
+    val sfxEvery: Boolean = false,
     /** As legendas passam por trás da pessoa. */
     val behind: Boolean = false,
 ) {

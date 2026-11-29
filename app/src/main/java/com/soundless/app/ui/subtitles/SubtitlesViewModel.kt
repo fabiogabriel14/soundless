@@ -159,7 +159,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         if (d == null || d.style.sfx == com.soundless.app.core.SubSfx.None) { lastHead = ms; return }
         if (sfxDoc !== d) {
             sfxDoc = d
-            sfxStarts = d.cues().map { it.startMs }.toLongArray()
+            val cues = d.cues()
+            sfxStarts = com.soundless.app.core.SfxSynth.events(d, cues).map { cues[it].startMs }.toLongArray()
             sfx.prepare(d.style.sfx)
         }
         val prev = lastHead

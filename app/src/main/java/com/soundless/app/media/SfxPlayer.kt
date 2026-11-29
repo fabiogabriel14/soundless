@@ -18,7 +18,7 @@ class SfxPlayer(private val context: Context) {
     private fun idFor(kind: SubSfx): Int? {
         if (kind == SubSfx.None) return null
         loaded[kind]?.let { return it }
-        val f = File(context.cacheDir, "sfx_${kind.name}.wav")
+        val f = File(context.cacheDir, "sfx2_${kind.name}.wav")
         if (!f.exists()) {
             val pcm = SfxSynth.render(kind, 44_100)
             WavWriter(f, 44_100, 1, bits = 16).use { it.write(pcm, pcm.size) }

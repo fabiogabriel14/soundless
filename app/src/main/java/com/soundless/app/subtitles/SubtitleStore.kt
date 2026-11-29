@@ -149,7 +149,7 @@ class SubtitleStore(context: Context) {
             put("tin", s.transIn.name); put("tout", s.transOut.name); put("tms", s.transMs); put("vin", s.varyIn); put("vw", s.varyWords)
             s.gradientColor?.let { put("grad", it) }
             put("depth", s.depthPct.toDouble()); put("depthColor", s.depthColor); put("o2", s.outline2Pct.toDouble()); put("o2Color", s.outline2Color)
-            put("sfx", s.sfx.name); put("sfxDb", s.sfxDb.toDouble()); put("behind", s.behind)
+            put("sfx", s.sfx.name); put("sfxDb", s.sfxDb.toDouble()); put("sfxEvery", s.sfxEvery); put("behind", s.behind)
         }
 
         fun styleFrom(o: JSONObject): SubtitleStyle {
@@ -190,6 +190,7 @@ class SubtitleStore(context: Context) {
                 outline2Color = o.optInt("o2Color", d.outline2Color),
                 sfx = runCatching { com.soundless.app.core.SubSfx.valueOf(o.optString("sfx")) }.getOrDefault(d.sfx),
                 sfxDb = o.optDouble("sfxDb", d.sfxDb.toDouble()).toFloat(),
+                sfxEvery = o.optBoolean("sfxEvery", false),
                 behind = o.optBoolean("behind", false),
             )
         }
