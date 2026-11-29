@@ -142,10 +142,15 @@ class MainActivity : ComponentActivity() {
         }
 
         val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            uri?.let { persist(it); open(it) }
+            uri?.let {
+                // se a galeria não deixa guardar o acesso, prepara uma cópia (senão o projeto some ao fechar o app)
+                if (persist(it)) open(it) else vm.importAndOpen(it, onOpened = { route = Route.Editor }, onError = { e -> toast = e })
+            }
         }
         val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            uri?.let { persist(it); open(it) }
+            uri?.let {
+                if (persist(it)) open(it) else vm.importAndOpen(it, onOpened = { route = Route.Editor }, onError = { e -> toast = e })
+            }
         }
         val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let { subs.importFont(it) { f, err -> toast = if (f != null) "Fonte \"${f.name}\" adicionada" else err } }
@@ -173,6 +178,7 @@ class MainActivity : ComponentActivity() {
                         recent = recent,
                         activeJobs = jobs.count { !it.status.finished },
                         loading = ui.loading,
+                        loadingLabel = ui.loadingLabel,
                         actions = HomeActions(
                             pickVideo = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                             pickAudio = { pickAudio.launch(arrayOf("audio/*")) },
@@ -181,7 +187,7 @@ class MainActivity : ComponentActivity() {
                                 else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                             },
                             openProject = { open(it.uri) },
-                            removeProject = { container.projects.remove(it.uri) },
+                            removeProject = { container.projects.remove(it.uri); com.soundless.app.data.Imports.forget(this@MainActivity, it.uri) },
                             openQueue = { route = Route.Queue },
                             openSettings = { route = Route.Settings },
                         ),
@@ -236,8 +242,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun persist(uri: Uri) {
+    /** Guarda o acesso ao arquivo para reabrir depois. Retorna se ficou guardado de fato. */
+    private fun persist(uri: Uri): Boolean {
         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        return contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
     }
 
     override fun onNewIntent(intent: Intent) {

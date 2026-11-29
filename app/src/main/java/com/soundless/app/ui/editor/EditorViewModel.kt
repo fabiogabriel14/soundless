@@ -1,6 +1,7 @@
 package com.soundless.app.ui.editor
 
 import android.app.Application
+import com.soundless.app.data.Imports
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -73,6 +74,8 @@ data class CutsState(
 data class EditorUi(
     val media: MediaInfo? = null,
     val loading: Boolean = false,
+    /** Texto mostrado enquanto abre (ex.: "Preparando arquivo… 40%"). */
+    val loadingLabel: String = "Abrindo arquivo…",
     val settings: CleanSettings = CleanSettings(),
     val presetId: String? = null,
     val monitor: Monitor = Monitor.Processed,
@@ -279,14 +282,45 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- abrir / fechar ----------
 
     fun open(uri: Uri, onOpened: () -> Unit = {}, onError: (String) -> Unit = {}) {
-        _ui.update { it.copy(loading = true) }
+        _ui.update { it.copy(loading = true, loadingLabel = "Abrindo arquivo…") }
         viewModelScope.launch {
-            val probed = runCatching { withContext(Dispatchers.IO) { MediaProbe.probe(getApplication(), uri) } }
+            // sem acesso (a permissão da galeria expirou, o arquivo foi apagado...): avisa em vez de travar
+            val readable = runCatching {
+                kotlinx.coroutines.withTimeout(8_000) {
+                    withContext(Dispatchers.IO) { getApplication<Application>().contentResolver.openFileDescriptor(uri, "r")!!.close() }
+                }
+            }.isSuccess
+            if (!readable) {
+                _ui.update { u -> u.copy(loading = false) }
+                onError(
+                    if (c.projects.get(uri) != null) "Não tenho mais acesso a este arquivo. Abra o vídeo de novo em Vídeo: suas legendas e ajustes voltam junto."
+                    else "Não consegui acessar este arquivo.",
+                )
+                return@launch
+            }
+            val probed = runCatching { kotlinx.coroutines.withTimeout(25_000) { withContext(Dispatchers.IO) { MediaProbe.probe(getApplication(), uri) } } }
             probed.onFailure {
                 _ui.update { u -> u.copy(loading = false) }
-                onError(it.message ?: "Não foi possível abrir este arquivo.")
+                onError(if (it is kotlinx.coroutines.TimeoutCancellationException) "O arquivo demorou demais para abrir." else it.message ?: "Não foi possível abrir este arquivo.")
             }
-            probed.onSuccess { media ->
+            probed.onSuccess { probedMedia ->
+                // o mesmo vídeo aberto por outro caminho: traz legendas e ajustes do projeto antigo
+                var media = probedMedia
+                val same = if (c.projects.get(uri) != null) null else c.projects.findSame(uri, media.sizeBytes, media.durationMs)
+                    // projetos antigos (sem tamanho salvo): mesma duração e o antigo não abre mais
+                    ?: c.projects.recent.value.firstOrNull { p ->
+                        p.uri != uri && p.sizeBytes == 0L && p.hasVideo == media.hasVideo && kotlin.math.abs(p.durationMs - media.durationMs) < 150 &&
+                            withContext(Dispatchers.IO) { runCatching { getApplication<Application>().contentResolver.openFileDescriptor(p.uri, "r")!!.close() }.isFailure }
+                    }
+                if (same != null) {
+                    withContext(Dispatchers.IO) {
+                        c.subtitles.load(same.uri)?.let { d -> if (c.subtitles.load(uri) == null) c.subtitles.save(uri, d) }
+                    }
+                    if (MediaProbe.friendlyName(same.name) == same.name) media = media.copy(name = same.name)
+                    c.projects.upsert(same.copy(uri = uri, name = media.name, lastOpened = System.currentTimeMillis()))
+                    c.projects.remove(same.uri)
+                    Imports.forget(getApplication(), same.uri)
+                }
                 val saved = c.projects.get(uri)
                 val settings = saved?.settings ?: c.presets.defaultPreset().settings
                 undo.clear(); redo.clear()
@@ -947,6 +981,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- persistência do projeto ----------
 
+    /**
+     * Arquivo da galeria cujo acesso não pode ser guardado: copia para o app (com progresso)
+     * para o projeto continuar abrindo depois que o app for fechado.
+     */
+    fun importAndOpen(uri: Uri, onOpened: () -> Unit = {}, onError: (String) -> Unit = {}) {
+        _ui.update { it.copy(loading = true, loadingLabel = "Preparando arquivo…") }
+        viewModelScope.launch {
+            val local = runCatching {
+                withContext(Dispatchers.IO) {
+                    Imports.copy(getApplication(), uri) { p -> _ui.update { it.copy(loadingLabel = "Preparando arquivo… ${(p * 100).toInt()}%") } }
+                }
+            }.getOrNull()
+            if (local == null) open(uri, onOpened, onError) else open(local, onOpened, onError)
+        }
+    }
+
     private fun saveProject() {
         saveJob?.cancel()
         saveJob = viewModelScope.launch { delay(800); saveProjectNow() }
@@ -955,7 +1005,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun saveProjectNow() {
         val u = _ui.value
         val m = u.media ?: return
-        c.projects.upsert(Project(m.uri, m.name, m.durationMs, m.hasVideo, System.currentTimeMillis(), u.settings, u.presetId, u.trim, u.edit, u.music, live.noiseProfile))
+        c.projects.upsert(Project(m.uri, m.name, m.durationMs, m.hasVideo, System.currentTimeMillis(), u.settings, u.presetId, u.trim, u.edit, u.music, live.noiseProfile, m.sizeBytes))
     }
 
     fun clearError() { _error.value = null }

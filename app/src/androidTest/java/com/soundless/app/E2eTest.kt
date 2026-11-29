@@ -373,6 +373,22 @@ class E2eTest {
         assertTrue(cut.last() < times.last())
     }
 
+    /** Projeto que perdeu o acesso: nome legível e reconhecimento do mesmo arquivo aberto de novo. */
+    @Test
+    fun f3_projectRecovery() {
+        val n = com.soundless.app.media.MediaProbe.friendlyName("eb9ac66e-9cad-418b-9d1a-d3eb4c1f2a33.mp4")
+        log("nome: $n")
+        assertTrue(n.startsWith("Vídeo ") && n.endsWith(".mp4"))
+        assertEquals("Minha aula.mp4", com.soundless.app.media.MediaProbe.friendlyName("Minha aula.mp4"))
+        val store = (ctx.applicationContext as SoundlessApp).container.projects
+        val old = Uri.parse("content://sumiu/1")
+        store.upsert(com.soundless.app.data.Project(old, "Aula", 9000, true, 0, CleanSettings(), null, TrimRange(), sizeBytes = 123456))
+        val found = store.findSame(Uri.parse("content://novo/2"), 123456, 9100)
+        assertEquals(old, found?.uri)
+        assertEquals(null, store.findSame(Uri.parse("content://novo/2"), 999, 9100))
+        store.remove(old)
+    }
+
     /**
      * Telas reais do app: abre o editor com um vídeo e legendas, passa por cada aba e
      * ferramenta e salva capturas (para revisar o visual). Falha só se o app travar.

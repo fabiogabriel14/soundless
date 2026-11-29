@@ -23,6 +23,7 @@ object MediaProbe {
                 }
             }
         }
+        name = friendlyName(name)
         val ex = MediaExtractor()
         try {
             try {
@@ -80,4 +81,18 @@ object MediaProbe {
             r.release()
         }
     }.getOrNull()
+
+    /**
+     * A galeria às vezes entrega o arquivo com um código no lugar do nome
+     * (ex.: "eb9ac66e-9cad-418b-…"). Nesse caso usa a data do arquivo.
+     */
+    fun friendlyName(raw: String): String {
+        val base = raw.substringBeforeLast('.')
+        val code = Regex("^[0-9a-fA-F-]{16,}$").matches(base) || Regex("^\\d{8,}$").matches(base)
+        if (!code) return raw
+        val ext = raw.substringAfterLast('.', "").lowercase()
+        val kind = if (ext in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus")) "Áudio" else "Vídeo"
+        val stamp = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date())
+        return "$kind $stamp" + if (ext.isNotEmpty()) ".$ext" else ""
+    }
 }

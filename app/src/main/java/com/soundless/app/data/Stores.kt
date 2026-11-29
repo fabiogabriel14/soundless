@@ -183,17 +183,26 @@ data class Project(
     val music: com.soundless.app.core.MusicSettings = com.soundless.app.core.MusicSettings(),
     /** Perfil do ruído específico aprendido neste projeto. */
     val noiseProfile: FloatArray? = null,
+    /** Tamanho do arquivo: reconhece o mesmo vídeo aberto de novo por outro caminho. */
+    val sizeBytes: Long = 0,
 )
 
-class ProjectStore(context: Context) {
+class ProjectStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("projects", Context.MODE_PRIVATE)
     private val _recent = MutableStateFlow(load())
     val recent: StateFlow<List<Project>> = _recent.asStateFlow()
 
     fun get(uri: Uri): Project? = _recent.value.firstOrNull { it.uri == uri }
 
+    /** Mesmo arquivo (tamanho e duração iguais) salvo com outro endereço. */
+    fun findSame(uri: Uri, sizeBytes: Long, durationMs: Long): Project? =
+        if (sizeBytes <= 0) null
+        else _recent.value.firstOrNull { it.uri != uri && it.sizeBytes == sizeBytes && kotlin.math.abs(it.durationMs - durationMs) < 600 }
+
     fun upsert(p: Project) {
         val list = listOf(p) + _recent.value.filterNot { it.uri == p.uri }
+        // projetos que saem da lista levam junto a cópia local (se houver)
+        list.drop(MAX).forEach { Imports.forget(context, it.uri) }
         persist(list.take(MAX))
     }
 
@@ -208,6 +217,7 @@ class ProjectStore(context: Context) {
                     .put("video", it.hasVideo).put("t", it.lastOpened).put("s", Codec.settingsToJson(it.settings))
                     .put("preset", it.presetId ?: "").put("ts", it.trim.startMs).put("te", it.trim.endMs ?: -1L)
                     .put("edit", EditCodec.editToJson(it.edit)).put("music", EditCodec.musicToJson(it.music))
+                    .put("size", it.sizeBytes)
                     .apply { it.noiseProfile?.let { p -> put("np", JSONArray().apply { p.forEach { v -> put(v.toDouble()) } }) } },
             )
         }
@@ -226,6 +236,7 @@ class ProjectStore(context: Context) {
                 TrimRange(o.optLong("ts", 0), o.optLong("te", -1).takeIf { it >= 0 }),
                 EditCodec.editFromJson(o.optJSONObject("edit")), EditCodec.musicFromJson(o.optJSONObject("music")),
                 o.optJSONArray("np")?.let { a -> FloatArray(a.length()) { i -> a.optDouble(i).toFloat() } },
+                o.optLong("size", 0),
             )
         }
     }.getOrDefault(emptyList())

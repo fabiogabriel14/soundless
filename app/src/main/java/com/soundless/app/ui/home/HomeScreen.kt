@@ -74,7 +74,7 @@ data class HomeActions(
 )
 
 @Composable
-fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions: HomeActions) {
+fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions: HomeActions, loadingLabel: String = "Abrindo arquivo…") {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -110,7 +110,7 @@ fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions
                 Tile(Ph.Microphone, "Gravar", "Voz com prévia limpa", actions.record, Modifier.weight(1f))
                 Tile(Ph.Stack, "Exportações", if (activeJobs > 0) "$activeJobs em andamento" else "Fila e arquivos prontos", actions.openQueue, Modifier.weight(1f))
             }
-            if (loading) Text("Abrindo arquivo…", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
+            if (loading) Text(loadingLabel, style = Type.Small, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Overline("Projetos", Modifier.weight(1f))
