@@ -428,6 +428,20 @@ class E2eTest {
         log("trechos: $keep")
         assertTrue("pausa dentro da frase não pode sumir", keep.any { 300L in it && 900L in it })
         assertTrue("pausa entre frases deve ser cortada", keep.none { 2000L in it })
+
+        // câmera que segue: com zoom 1,5× o centro da tela fica no rosto (aqui em x=0,4; y=0,45)
+        val track = com.soundless.app.core.FaceTrack.build((0..50).map { i -> i * 200L to (0.4f to 0.45f) })!!
+        val plan = com.soundless.app.core.MotionPlan(listOf(0L..10_000L), com.soundless.app.core.VideoEdit(followCam = true, followZoom = 1.5f), emptyList(), track)
+        val st = com.soundless.app.core.MotionState()
+        plan.at(5000, st)
+        val m = FloatArray(9)
+        com.soundless.app.core.Camera.matrix(9f / 16f, null, st, m)
+        val srcX = -m[2] / m[0]
+        val srcY = -m[5] / m[4]
+        log("câmera que segue: centro da tela vem de x=${(srcX + 1) / 2}, y=${(1 - srcY) / 2} · zoom ${m[0]}")
+        assertEquals(0.4f, (srcX + 1) / 2, 0.03f)
+        assertEquals(0.45f, (1 - srcY) / 2, 0.03f)
+        assertEquals(1.5f, m[0], 0.01f)
     }
 
     /** Recorte da pessoa: a máscara é gerada para o vídeo todo e lida por instante. */

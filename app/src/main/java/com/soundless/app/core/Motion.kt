@@ -9,6 +9,10 @@ import kotlin.math.sin
 /** Posição do rosto ao longo do tempo (centro, 0..1 do quadro exibido), já suavizada. */
 class FaceTrack(private val times: LongArray, private val xs: FloatArray, private val ys: FloatArray) {
     val isEmpty get() = times.isEmpty()
+    val startMs get() = times.firstOrNull() ?: 0L
+    val endMs get() = times.lastOrNull() ?: 0L
+    /** Detecções por segundo (o trajeto denso serve para a câmera que segue). */
+    val density get() = if (times.size < 2) 0f else times.size * 1000f / (times.last() - times.first()).coerceAtLeast(1)
 
     fun at(ms: Long): Pair<Float, Float>? {
         if (times.isEmpty()) return null
@@ -78,8 +82,11 @@ class MotionState {
     var fx = 0.5f
     var fy = 0.42f
 
+    /** Zoom da câmera que segue (recorte centrado no rosto, ≥ 1). */
+    var follow = 1f
+
     fun reset() {
-        scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; fx = 0.5f; fy = 0.42f
+        scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; fx = 0.5f; fy = 0.42f; follow = 1f
     }
 }
 
@@ -106,6 +113,41 @@ class MotionPlan(
         }
     }
 
+    /**
+     * Trajeto do rosto para a câmera que segue: grade de 40 ms suavizada para frente e para
+     * trás (sem atraso), com zona morta proporcional à firmeza — parado parece tripé, e
+     * quando a pessoa anda a câmera acompanha sem tranco.
+     */
+    private val followPath: Triple<Long, FloatArray, FloatArray>? = run {
+        if (!edit.followCam || face == null || face.isEmpty) return@run null
+        val t0 = face.startMs
+        val n = ((face.endMs - t0) / GRID).toInt() + 2
+        val x = FloatArray(n); val y = FloatArray(n)
+        for (i in 0 until n) { val p = face.at(t0 + i * GRID)!!; x[i] = p.first; y[i] = p.second }
+        val tau = 0.12f + 1.4f * edit.followSmooth.coerceIn(0f, 1f) // segundos
+        val a = 1f - kotlin.math.exp(-(GRID / 1000f) / tau)
+        val dead = 0.01f + 0.05f * edit.followSmooth.coerceIn(0f, 1f)
+        fun pass(v: FloatArray, range: IntProgression) {
+            var cur = v[range.first]
+            for (i in range) {
+                val d = v[i] - cur
+                // dentro da zona morta, quase parado; fora, segue
+                cur += if (abs(d) < dead) d * a * 0.15f else (d - kotlin.math.sign(d) * dead) * a + kotlin.math.sign(d) * dead * a * 0.15f
+                v[i] = cur
+            }
+        }
+        for (v in listOf(x, y)) { pass(v, 0 until n); pass(v, (n - 1) downTo 0) }
+        Triple(t0, x, y)
+    }
+
+    private fun followAt(ms: Long): Pair<Float, Float>? {
+        val p = followPath ?: return null
+        val pos = ((ms - p.first).toFloat() / GRID).coerceIn(0f, (p.second.size - 1).toFloat())
+        val i = pos.toInt().coerceAtMost(p.second.size - 2).coerceAtLeast(0)
+        val k = pos - i
+        return (p.second[i] + (p.second[i + 1] - p.second[i]) * k) to (p.third[i] + (p.third[i + 1] - p.third[i]) * k)
+    }
+
     private fun segmentIndex(ms: Long): Int {
         if (segments.isEmpty()) return -1
         var lo = 0
@@ -119,11 +161,12 @@ class MotionPlan(
 
     fun at(srcMs: Long, out: MotionState) {
         out.reset()
-        val f = if (edit.followFace) face?.at(srcMs) else null
+        val f = followAt(srcMs) ?: if (edit.followFace) face?.at(srcMs) else null
         if (f != null) {
             out.fx = f.first; out.fy = f.second
             out.ax = f.first; out.ay = f.second
         }
+        if (edit.followCam) out.follow = edit.followZoom.coerceIn(1f, 2.5f)
         val i = segmentIndex(srcMs)
         if (i < 0) return
         val seg = segments[i]
@@ -195,6 +238,8 @@ class MotionPlan(
          * começo das frases (blocos de legenda) quando o trecho é longo. Assim os efeitos
          * aparecem mesmo sem corte de pausas, sempre num ponto natural da fala.
          */
+        const val GRID = 40L
+
         fun segmentsFor(keep: List<LongRange>, doc: SubtitleDoc?, minLenMs: Long = 2500): List<LongRange> {
             val starts = doc?.takeIf { it.words.isNotEmpty() }?.cues()?.map { c -> doc.words[c.wordIdx.first()].startMs - 60 }
             val out = mutableListOf<LongRange>()
@@ -252,6 +297,8 @@ object Camera {
         if (dstAspect != null && abs(dstAspect - srcAspect) > 0.01f) {
             if (dstAspect < srcAspect) sx = srcAspect / dstAspect else sy = dstAspect / srcAspect
         }
+        // câmera que segue: recorte maior nos dois eixos, centrado no rosto
+        if (s.follow > 1f) { sx *= s.follow; sy *= s.follow }
         val fxN = 2f * s.fx - 1f
         val fyN = 1f - 2f * s.fy
         val tx = clamp(-sx * fxN, -(sx - 1f), sx - 1f)

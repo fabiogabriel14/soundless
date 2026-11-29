@@ -20,14 +20,14 @@ import kotlinx.coroutines.sync.withLock
  * ~0,4 s, pega o maior rosto e devolve o trajeto suavizado.
  */
 object FaceTracker {
-    suspend fun track(context: Context, uri: Uri, range: LongRange, onProgress: (Float) -> Unit): FaceTrack? =
-        HeavyWork.mutex.withLock { trackLocked(context, uri, range, onProgress) }
+    /** [dense] = ~5 por segundo, para a câmera que segue (mais preciso, demora mais). */
+    suspend fun track(context: Context, uri: Uri, range: LongRange, dense: Boolean = false, onProgress: (Float) -> Unit): FaceTrack? =
+        HeavyWork.mutex.withLock { trackLocked(context, uri, range, dense, onProgress) }
 
-    private suspend fun trackLocked(context: Context, uri: Uri, range: LongRange, onProgress: (Float) -> Unit): FaceTrack? = withContext(Dispatchers.IO) {
+    private suspend fun trackLocked(context: Context, uri: Uri, range: LongRange, dense: Boolean, onProgress: (Float) -> Unit): FaceTrack? = withContext(Dispatchers.IO) {
         val len = (range.last - range.first).coerceAtLeast(1)
-        // ~1 quadro a cada 0,7 s (no máximo 120): suficiente para seguir o rosto sem
-        // disputar o decodificador com a prévia
-        val step = maxOf(700L, len / 120)
+        // normal: ~1 quadro a cada 0,7 s (no máximo 120); denso: ~5 por segundo (no máximo 1500)
+        val step = if (dense) maxOf(200L, len / 1500) else maxOf(700L, len / 120)
         val detector = FaceDetection.getClient(
             FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
@@ -42,7 +42,7 @@ object FaceTracker {
             while (t <= range.last) {
                 currentCoroutineContext().ensureActive()
                 val bmp = runCatching {
-                    mmr.getScaledFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480)
+                    mmr.getScaledFrameAtTime(t * 1000, if (dense) MediaMetadataRetriever.OPTION_CLOSEST else MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 360, 360)
                 }.getOrNull()
                 var found: Pair<Float, Float>? = null
                 if (bmp != null) {

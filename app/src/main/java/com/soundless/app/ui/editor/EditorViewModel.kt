@@ -343,6 +343,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 faceTrack = null
+                denseTried = false
                 faceJob?.cancel()
                 doc = null
                 live.noiseProfile = saved?.noiseProfile
@@ -841,20 +842,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- rosto
 
+    /** Já tentou o trajeto denso neste vídeo (não repete se não achou rosto). */
+    private var denseTried = false
+
     private fun maybeTrackFace(media: MediaInfo, edit: com.soundless.app.core.VideoEdit) {
-        if (!media.hasVideo || !edit.followFace || !edit.movesVideo) return
-        if (faceTrack != null || faceJob?.isActive == true) return
-        if (_ui.value.cuts.face is FaceState.Ready) return
+        if (!media.hasVideo || !(edit.followFace || edit.followCam) || !edit.movesVideo) return
+        if (faceJob?.isActive == true) return
+        // a câmera que segue precisa do trajeto denso; o resto se contenta com o leve
+        val needDense = edit.followCam
+        val have = faceTrack
+        if (have != null && (!needDense || have.density >= 2.5f)) return
+        if (needDense && denseTried) return
+        if (have == null && _ui.value.cuts.face is FaceState.Ready && !needDense) return
         val trim = _ui.value.trim
         faceJob = viewModelScope.launch {
             _ui.update { it.copy(cuts = it.cuts.copy(face = FaceState.Running(0f))) }
             val track = runCatching {
-                com.soundless.app.media.FaceTracker.track(getApplication(), media.uri, 0L..media.durationMs) { p ->
+                com.soundless.app.media.FaceTracker.track(getApplication(), media.uri, 0L..media.durationMs, dense = needDense) { p ->
                     _ui.update { it.copy(cuts = it.cuts.copy(face = FaceState.Running(p))) }
                 }
             }.getOrNull()
-            faceTrack = track
-            _ui.update { it.copy(cuts = it.cuts.copy(face = FaceState.Ready(track != null))) }
+            faceTrack = track ?: faceTrack
+            if (needDense) denseTried = true
+            _ui.update { it.copy(cuts = it.cuts.copy(face = FaceState.Ready(faceTrack != null))) }
             if (trim == _ui.value.trim) recompute() else scheduleRecompute()
         }
     }

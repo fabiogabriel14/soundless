@@ -88,7 +88,7 @@ fun CutTools(
                     badge = when (it) {
                         CutTool.Text -> e.textCuts.isNotEmpty()
                         CutTool.Auto -> e.pauses || e.fillers || e.repeats || e.sounds || e.retakes
-                        CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom
+                        CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom || e.followCam
                         CutTool.Frame -> e.frame != Frame.Original
                         else -> false
                     },
@@ -150,7 +150,7 @@ private fun Summary(u: EditorUi) {
     }
     when {
         c.waitingAnalysis -> Status(Ph.Hourglass, (u.analysis as? AnalysisState.Running)?.let { "Ouvindo o áudio para achar as pausas… ${(it.progress * 100).toInt()}%" } ?: "Ouvindo o áudio para achar as pausas…")
-        c.face is FaceState.Running -> Status(Ph.UserFocus, "Encontrando o rosto… ${(c.face.progress * 100).toInt()}%")
+        c.face is FaceState.Running -> Status(Ph.UserFocus, if (u.edit.followCam) "Seguindo o rosto pelo vídeo… ${(c.face.progress * 100).toInt()}%" else "Encontrando o rosto… ${(c.face.progress * 100).toInt()}%")
         c.face is FaceState.Ready && !c.face.found && u.edit.followFace && u.edit.movesVideo -> Status(Ph.Info, "Nenhum rosto encontrado: o enquadramento fica no centro.")
     }
 }
@@ -326,6 +326,18 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
         "Um efeito por vez, em cada corte e no começo das frases longas. Ao escolher, a prévia toca o próximo ponto para você ver.",
         style = Type.Small, modifier = Modifier.padding(bottom = 8.dp),
     )
+    // câmera que segue você (auto reframe): zoom fixo centrado no rosto o tempo todo
+    Overline("Câmera que segue você")
+    Toggle("Seguir o rosto com zoom", e.followCam, { on -> vm.updateEdit { it.copy(followCam = on, followFace = true) } },
+        hint = "Aproxima e mantém você no centro, mesmo andando.")
+    if (e.followCam) {
+        ParamFader("Zoom", e.followZoom, 1.1f..2f, 1.35f, { String.format(Locale.US, "%.2f×", it) },
+            { v -> vm.updateEdit { it.copy(followZoom = v) } }, step = 0.05f)
+        ParamFader("Movimento", e.followSmooth, 0f..1f, 0.5f,
+            { if (it < 0.25f) "colado" else if (it < 0.7f) "suave" else "firme (tripé)" },
+            { v -> vm.updateEdit { it.copy(followSmooth = v) } }, step = 0.01f)
+    }
+    Spacer(Modifier.height(10.dp))
     Overline("Efeito no corte")
     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Transition.entries.forEach { t ->

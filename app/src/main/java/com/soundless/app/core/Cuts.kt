@@ -55,9 +55,15 @@ data class VideoEdit(
     val emphasisZoom: Boolean = false,
     val followFace: Boolean = true,
     val frame: Frame = Frame.Original,
+    /** Câmera que segue você: zoom constante que mantém o rosto centralizado (auto reframe). */
+    val followCam: Boolean = false,
+    /** Quanto aproxima (1,1× a 2×). */
+    val followZoom: Float = 1.35f,
+    /** 0 = acompanha colado · 1 = firme como tripé. */
+    val followSmooth: Float = 0.5f,
 ) {
     val cutsAnything get() = pauses || fillers || repeats || sounds || retakes || textCuts.isNotEmpty()
-    val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original
+    val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original || followCam
     fun silenceCut() = SilenceCut(pauses, minPauseMs, breathMs, thresholdDb)
 }
 
