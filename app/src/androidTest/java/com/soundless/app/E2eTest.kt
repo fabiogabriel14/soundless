@@ -327,7 +327,7 @@ class E2eTest {
         val sheet = android.graphics.Bitmap.createBitmap(W * times.size, H * ids.size, android.graphics.Bitmap.Config.ARGB_8888)
         val sc = android.graphics.Canvas(sheet)
         val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
-        fun ink(): Int { var n = 0; for (y in 0 until 960 step 3) for (x in 0 until 540 step 3) if (android.graphics.Color.red(bmp.getPixel(x, y)) > 120) n++; return n }
+        fun ink(): Int { var n = 0; for (y in 0 until 960 step 3) for (x in 0 until 540 step 3) { val c = bmp.getPixel(x, y); if (maxOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)) > 120) n++ }; return n }
         ids.forEachIndexed { ri, id ->
             val hook = com.soundless.app.core.HookTitle(if (id == "maquina") "Máquina de escrever" else "Seu título aqui", id, 3000, 0.4f)
             val inks = IntArray(times.size)
