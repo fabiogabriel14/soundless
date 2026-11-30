@@ -1,0 +1,30 @@
+name: Narração (ElevenLabs)
+on:
+  workflow_dispatch:
+    inputs:
+      voice_id: { description: "ID da voz (vazio = procura voz pt-BR)", required: false, default: "" }
+      model_id: { description: "Modelo", required: false, default: "eleven_multilingual_v2" }
+  push:
+    paths: ["promo/narracao.txt"]
+permissions:
+  contents: write
+jobs:
+  narrar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gerar voz
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          VOICE_ID: ${{ inputs.voice_id }}
+          MODEL_ID: ${{ inputs.model_id }}
+        run: |
+          if [ -z "$ELEVENLABS_API_KEY" ]; then echo "Falta o segredo ELEVENLABS_API_KEY"; exit 1; fi
+          python3 promo/narrar.py
+      - name: Publicar no ramo narracao
+        run: |
+          cd narracao
+          git init -q && git checkout -q -b narracao
+          git config user.name "soundless-bot" && git config user.email "bot@users.noreply.github.com"
+          git add -A && git commit -qm "narração"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" narracao
