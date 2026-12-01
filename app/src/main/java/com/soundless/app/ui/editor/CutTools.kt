@@ -262,7 +262,8 @@ private fun WorkBar(w: MontageWork) {
 }
 
 /** Transição entre os clipes (a mesma dos cortes de pausas e vícios). */
-@OptIn(UnstableApi::class, ExperimentalLayoutApi::class)
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TransitionTool(vm: EditorViewModel, u: EditorUi, many: Boolean) {
     Text(
