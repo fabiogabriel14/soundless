@@ -69,6 +69,8 @@ data class SubtitlesUi(
     val notice: String? = null,
     /** A ferramenta Título está aberta: o gancho fica sempre visível e parado na prévia. */
     val editingHook: Boolean = false,
+    /** Pedido de outra aba para abrir uma ferramenta ("Hook", "Text"…). */
+    val openTool: String? = null,
     /** Só áudio: vídeo com letra (fundo + legendas). */
     val lyric: com.soundless.app.core.LyricVideo = com.soundless.app.core.LyricVideo(),
     /** Música: separa a voz antes de transcrever (letras). null = automático (só áudio). */
@@ -527,6 +529,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         setDoc(if (on) com.soundless.app.core.Emojis.auto(d) else com.soundless.app.core.Emojis.clear(d))
     }
 
+    fun requestTool(name: String?) = _ui.update { it.copy(openTool = name) }
+
     fun setEditingHook(on: Boolean) { if (_ui.value.editingHook != on) _ui.update { it.copy(editingHook = on) } }
 
     fun setEmoji(i: Int, emoji: String?) = word(i, coalesce = false) { it.copy(emoji = emoji) }
@@ -536,6 +540,47 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     fun setHook(transform: (com.soundless.app.core.HookTitle?) -> com.soundless.app.core.HookTitle?) {
         val d = _ui.value.doc ?: SubtitleDoc(style = c.subtitles.lastStyle())
         setDoc(d.copy(hook = transform(d.hook)), coalesce = true)
+    }
+
+    // ---- edição pela linha do tempo da aba Edição
+
+    /** Muda o começo/fim do bloco de palavras [a]..[b] (tempo do arquivo), esticando as palavras dentro. */
+    fun setCueRange(a: Int, b: Int, startMs: Long, endMs: Long) {
+        val d = _ui.value.doc ?: return
+        val w = d.words
+        if (a !in w.indices || b !in w.indices || b < a) return
+        val s0 = w[a].startMs; val e0 = w[b].endMs
+        val lo = w.getOrNull(a - 1)?.endMs ?: 0L
+        val hi = w.getOrNull(b + 1)?.startMs ?: Long.MAX_VALUE
+        val ns = startMs.coerceIn(lo, (hi - 150).coerceAtLeast(lo))
+        val ne = endMs.coerceIn(ns + 150, hi)
+        val span = (e0 - s0).coerceAtLeast(1).toDouble()
+        fun map(t: Long) = ns + ((t - s0) * (ne - ns) / span).toLong()
+        setDoc(d.copy(words = w.mapIndexed { i, x -> if (i in a..b) x.copy(startMs = map(x.startMs), endMs = map(x.endMs).coerceAtLeast(map(x.startMs) + 20)) else x }))
+    }
+
+    /** Divide o bloco no instante [ms]: a palavra seguinte começa um bloco novo. */
+    fun splitCueAt(ms: Long): Boolean {
+        val d = _ui.value.doc ?: return false
+        val i = d.words.indexOfLast { it.startMs < ms }
+        if (i < 0 || i >= d.words.lastIndex) return false
+        word(i, coalesce = false) { it.copy(breakAfter = true, joinNext = false) }
+        return true
+    }
+
+    /** Apaga as palavras [a]..[b] da legenda. */
+    fun deleteWords(a: Int, b: Int) {
+        val d = _ui.value.doc ?: return
+        if (a !in d.words.indices || b !in d.words.indices || b < a) return
+        _ui.update { it.copy(selected = null) }
+        setDoc(d.copy(words = d.words.filterIndexed { i, _ -> i !in a..b }))
+    }
+
+    /** Título: quando entra e quanto fica (tempo do vídeo final). */
+    fun setHookTiming(startMs: Long, durationMs: Long) {
+        val d = _ui.value.doc ?: return
+        val h = d.hook ?: return
+        setDoc(d.copy(hook = h.copy(startMs = startMs.coerceAtLeast(0), durationMs = durationMs.coerceIn(500, 60_000))), coalesce = true)
     }
 
     /** Liga/desliga o destaque da palavra [i] no visual do tema dinâmico atual. */

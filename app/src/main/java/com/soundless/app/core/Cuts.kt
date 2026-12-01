@@ -3,14 +3,19 @@ package com.soundless.app.core
 import java.text.Normalizer
 
 /** Efeito que esconde o "pulo" de cada corte (jump cut). */
-enum class Transition(val label: String, val detail: String) {
+enum class Transition(val label: String, val detail: String, /** Só em corte de verdade/emenda (não em começo de frase). */ val hardOnly: Boolean = false) {
     None("Corte seco", "Sem efeito no corte"),
-    PunchIn("Zoom alternado", "Um trecho normal, o seguinte mais perto do rosto"),
-    Impact("Zoom de impacto", "Entra mais perto e assenta rápido"),
+    Fade("Escurecer", "Escurece e clareia de volta, suave", true),
+    FadeIn("Fade in", "O próximo trecho surge do preto", true),
+    FadeOut("Fade out", "O trecho anterior some no preto", true),
+    White("Clarear", "Clareia até o branco e volta", true),
+    Flare("Flare", "Clarão de luz quente, como reflexo de lente", true),
+    ZoomIn("Zoom in", "Avança a câmera e entra no próximo", true),
     Flash("Flash", "Clarão branco curtinho no corte"),
-    Shake("Tremida", "A câmera treme por um instante"),
+    Impact("Zoom de impacto", "Entra mais perto e assenta rápido"),
     Whip("Chicote", "Deslize rápido, como se a câmera virasse"),
-    Fade("Escurecer", "Escurece e clareia de volta, suave (só nos cortes de verdade e entre clipes)"),
+    Shake("Tremida", "A câmera treme por um instante"),
+    PunchIn("Zoom alternado", "Um trecho normal, o seguinte mais perto do rosto"),
     Mix("Automático", "Combina vários: zoom alternado com impacto, flash, chicote e tremida variando"),
 }
 
@@ -62,9 +67,11 @@ data class VideoEdit(
     val followZoom: Float = 1.35f,
     /** 0 = acompanha colado · 1 = firme como tripé. */
     val followSmooth: Float = 0.5f,
+    /** Estabiliza a imagem (tira o tremido da mão). */
+    val stabilize: Boolean = false,
 ) {
     val cutsAnything get() = pauses || fillers || repeats || sounds || retakes || textCuts.isNotEmpty()
-    val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original || followCam
+    val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original || followCam || stabilize
     fun silenceCut() = SilenceCut(pauses, minPauseMs, breathMs, thresholdDb)
 }
 

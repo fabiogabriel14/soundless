@@ -143,7 +143,7 @@ fun EditorScreen(
             SubtitleOverlay(
                 subs.renderer, doc, position, if (editingSubs) su.selected else null,
                 // com a ferramenta Título aberta, o gancho aparece parado (já depois da animação de entrada)
-                outputMs = if (editingSubs && su.editingHook) minOf((su.doc?.hook?.durationMs ?: 3000L) - 1, 1000L)
+                outputMs = if (editingSubs && su.editingHook) (su.doc?.hook?.startMs ?: 0L) + minOf((su.doc?.hook?.durationMs ?: 3000L) - 1, 1000L)
                 else vm.outputTime(position).let { if (!playing && it < 900) 900L else it },
                 editing = if (editingSubs) OverlayEditing(
                     onTapWord = { i -> subs.select(i); if (i != null) vm.player.pause() },
@@ -174,8 +174,8 @@ fun EditorScreen(
     // fundo ambiente: um quadro do próprio vídeo, minúsculo e ampliado (desfoque de graça)
     AmbientBackdrop(media)
     Column(Modifier.fillMaxSize()) {
-        // desfazer/refazer do topo são do áudio: só aparecem na aba Áudio (dá espaço ao nome do arquivo)
-        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = tab == 1)
+        // desfazer/refazer de toda a edição (a aba Legendas tem o seu próprio)
+        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = tab != 2)
 
         // ---------- área fixa ----------
         Column(Modifier.padding(horizontal = 12.dp)) {
@@ -270,7 +270,8 @@ fun EditorScreen(
                         0 -> CutTools(
                             vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() },
                             modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, onAddClips = onAddClips,
-                            doc = su.doc, onOpenTab = { tab = it },
+                            doc = su.doc, onOpenTab = { tab = it }, subs = subs,
+                            onPickMusic = { pickMusic.launch(arrayOf("audio/*")) },
                         )
                         1 -> AudioTools(vm, u, playing, Modifier.fillMaxSize())
                         2 -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks)
@@ -400,8 +401,8 @@ private fun EditorTopBar(
             Text(fmtTime(media.durationMs), style = Type.Value.copy(color = Palette.TextFaint, fontSize = Type.Small.fontSize), maxLines = 1)
         }
         if (showUndo) {
-            IconBtn(Ph.ArrowUUpLeft, "Desfazer ajuste de áudio", onUndo, enabled = canUndo, size = 40.dp)
-            IconBtn(Ph.ArrowUUpRight, "Refazer ajuste de áudio", onRedo, enabled = canRedo, size = 40.dp)
+            IconBtn(Ph.ArrowUUpLeft, "Desfazer", onUndo, enabled = canUndo, size = 40.dp)
+            IconBtn(Ph.ArrowUUpRight, "Refazer", onRedo, enabled = canRedo, size = 40.dp)
         }
         IconBtn(Ph.Stack, "Fila de exportação", onQueue, size = 40.dp)
         Spacer(Modifier.width(4.dp))

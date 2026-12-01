@@ -1,6 +1,7 @@
 package com.soundless.app.ui.editor
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
@@ -12,13 +13,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -27,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -44,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -53,14 +55,19 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.soundless.app.core.CutMark
-import com.soundless.app.core.Montage
-import com.soundless.app.core.MontageClip
+import com.soundless.app.core.HookTitle
 import com.soundless.app.core.SubtitleDoc
+import com.soundless.app.core.Transition
 import com.soundless.app.ui.theme.Palette
 import com.soundless.app.ui.theme.Type
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -68,13 +75,36 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
+/** Um bloco da linha do tempo: o que fica de um clipe entre dois cortes (tempo do arquivo montado). */
+data class Piece(
+    val clipId: String,
+    val uri: String,
+    /** Onde o clipe começa/termina no arquivo e em que ponto do original ele começa. */
+    val clipAt: Long,
+    val srcStart: Long,
+    val clipEnd: Long,
+    val range: LongRange,
+) {
+    fun src(fileMs: Long) = srcStart + (fileMs - clipAt)
+}
+
+/** O que está selecionado na linha do tempo. */
+sealed interface TimelineSel {
+    /** Bloco de vídeo (identificado por um instante dentro dele). */
+    data class Clip(val at: Long, val clipId: String) : TimelineSel
+    /** Bloco de legenda: palavras [first]..[last]. */
+    data class Cue(val first: Int, val last: Int) : TimelineSel
+    data object Hook : TimelineSel
+}
+
 /**
- * Eixo da linha do tempo: os trechos que ficam de cada clipe, um depois do outro (as pontas
- * aparadas não aparecem, como num editor de vídeo). Converte entre o tempo do arquivo
- * montado e a posição na linha do tempo.
+ * Eixo = o vídeo final: só os trechos que ficam, um depois do outro (o que foi cortado não
+ * aparece, como num editor de vídeo). Converte entre o tempo do arquivo e o do vídeo final.
  */
-class ClipAxis(val segs: List<Seg>) {
-    data class Seg(val clip: MontageClip, val fileStart: Long, val fileEnd: Long, val axisStart: Long) {
+class OutAxis(val segs: List<Seg>) {
+    data class Seg(val piece: Piece, val axisStart: Long) {
+        val fileStart get() = piece.range.first
+        val fileEnd get() = piece.range.last
         val len get() = fileEnd - fileStart
         val axisEnd get() = axisStart + len
     }
@@ -97,50 +127,46 @@ class ClipAxis(val segs: List<Seg>) {
     fun segAt(axisMs: Long): Seg? = segs.firstOrNull { axisMs >= it.axisStart && axisMs < it.axisEnd }
 
     companion object {
-        fun of(m: Montage, override: MontageClip? = null): ClipAxis {
+        fun of(pieces: List<Piece>, override: Pair<Int, LongRange>? = null): OutAxis {
             var a = 0L
-            return ClipAxis(
-                m.visible.map { p ->
-                    val c = if (override != null && override.id == p.clip.id) override else p.clip
-                    val fs = p.atMs + c.inMs - c.srcStart
-                    val fe = p.atMs + c.outMs - c.srcStart
-                    Seg(c, fs, fe, a).also { a += fe - fs }
-                },
-            )
+            return OutAxis(pieces.mapIndexed { i, p ->
+                val q = if (override != null && override.first == i) p.copy(range = override.second) else p
+                Seg(q, a).also { a += q.range.last - q.range.first }
+            })
         }
     }
 }
 
-/** Partes da linha do tempo que respondem a toque. */
-private enum class Lane { Ruler, Video, Audio, Subs, Music }
+private enum class Lane { Ruler, Video, Audio, Subs, Hook, Music }
 
 /**
- * Linha do tempo no estilo dos editores de vídeo do celular: o cursor fica parado no meio
- * e o vídeo corre por baixo. Arraste para andar, pince para aproximar, toque num clipe para
- * selecionar (aparece com alças para aparar), segure para mudar a ordem. Embaixo, o áudio,
- * as legendas e a música do projeto, alinhados ao vídeo.
+ * Linha do tempo no jeito do CapCut: cursor parado no meio, o vídeo corre por baixo.
+ * Arraste para andar; pince para aproximar; toque para selecionar; arraste as alças para
+ * aparar ou trazer de volta o que foi cortado; segure um clipe e arraste para mudar a ordem.
  */
 @Composable
 fun CapTimeline(
-    mt: Montage,
+    pieces: List<Piece>,
     positionMs: Long,
     peaks: FloatArray?,
     fileDurationMs: Long,
     doc: SubtitleDoc?,
+    hook: HookTitle?,
     musicName: String?,
-    cuts: List<CutMark>,
-    selected: String?,
-    hasTransition: Boolean,
+    junctionKinds: Map<String, Transition>,
+    selected: TimelineSel?,
+    reorderable: Boolean,
     onSeek: (Long) -> Unit,
     onScrubStart: () -> Unit,
-    onSelect: (String?) -> Unit,
-    onTrim: (String, Long, Long) -> Unit,
-    onTrimPreview: (Long) -> Unit,
-    onToggleCut: (CutMark) -> Unit,
-    onTransition: () -> Unit,
+    onSelect: (TimelineSel?) -> Unit,
+    onPieceAdjust: (LongRange, LongRange) -> Unit,
+    onPreview: (Long) -> Unit,
+    onCueRange: (Int, Int, Long, Long) -> Unit,
+    onHookTiming: (Long, Long) -> Unit,
+    onJunction: (String) -> Unit,
     onAddClip: (() -> Unit)?,
-    onReorder: (String) -> Unit,
-    onSubtitles: () -> Unit,
+    onMoveClip: (String, Int) -> Unit,
+    onSubtitlesEmpty: () -> Unit,
     onMusic: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -149,17 +175,21 @@ fun CapTimeline(
     val ctx = LocalContext.current
     val measurer = rememberTextMeasurer()
 
-    // aparar ao vivo: o clipe selecionado com as pontas que estão sendo arrastadas
-    var dragClip by remember { mutableStateOf<MontageClip?>(null) }
-    val axis = remember(mt, dragClip) { ClipAxis.of(mt, dragClip) }
+    // aparar ao vivo: o bloco (índice) com as pontas novas
+    var dragPiece by remember { mutableStateOf<Pair<Int, LongRange>?>(null) }
+    val axis = remember(pieces, dragPiece) { OutAxis.of(pieces, dragPiece) }
     val axisNow by rememberUpdatedState(axis)
+    val piecesNow by rememberUpdatedState(pieces)
+    // legenda e título sendo arrastados (tempo do vídeo final)
+    var dragCue by remember { mutableStateOf<Triple<Int, Long, Long>?>(null) }
+    var dragHook by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    // clipe sendo levado para outro lugar: (id, posição do dedo no eixo)
+    var moving by remember { mutableStateOf<Pair<String, Float>?>(null) }
 
-    // zoom: pixels por segundo
     var pxPerSec by remember { mutableFloatStateOf(with(density) { 44.dp.toPx() }) }
-    val minPps = with(density) { 6.dp.toPx() }
+    val minPps = with(density) { 4.dp.toPx() }
     val maxPps = with(density) { 600.dp.toPx() }
 
-    // cursor: enquanto o dedo arrasta, a linha do tempo manda; senão, segue o vídeo
     var userMs by remember { mutableFloatStateOf(-1f) }
     val scroll = rememberScrollableState { d ->
         val ax = axisNow
@@ -172,110 +202,215 @@ fun CapTimeline(
     }
     LaunchedEffect(scroll.isScrollInProgress) { if (!scroll.isScrollInProgress) userMs = -1f }
     val head = if (userMs >= 0f) userMs else axis.toAxis(positionMs).toFloat()
-    // os gestos leem sempre o cursor e o zoom atuais
     val headNow by rememberUpdatedState(head)
     val ppsNow by rememberUpdatedState(pxPerSec)
+    val selNow by rememberUpdatedState(selected)
 
-    val handleW = with(density) { 14.dp.toPx() }
-    val r6 = with(density) { 6.dp.toPx() }
-
-    // miniaturas
     val thumbs = remember { mutableStateMapOf<String, ImageBitmap>() }
-    val loader = remember { ThumbLoader(ctx) }
+    val loader = remember { ThumbLoader(ctx.applicationContext) }
     DisposableEffect(Unit) { onDispose { loader.close() } }
+    LaunchedEffect(loader) { loader.run { key, img -> thumbs[key] = img } }
+
+    // blocos de legenda (palavras do documento inteiro, no eixo do vídeo final)
+    val cues = remember(doc, axis) {
+        doc?.takeIf { it.words.isNotEmpty() }?.cues()?.mapNotNull { c ->
+            val a = axis.toAxis(doc.words[c.wordIdx.first()].startMs); val b = axis.toAxis(doc.words[c.wordIdx.last()].endMs)
+            if (b - a < 40) null else Triple(c.wordIdx.first(), c.wordIdx.last(), a..b)
+        }.orEmpty()
+    }
+    val cuesNow by rememberUpdatedState(cues)
+    val hookNow by rememberUpdatedState(hook)
 
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val w = with(density) { maxWidth.toPx() }
-        // trilhas cabem na altura que houver: a de vídeo cresce até 60 dp; em tela baixa, some a da música e depois a do áudio
-        val hAll = with(density) { maxHeight.toPx() }
         val dp1 = with(density) { 1.dp.toPx() }
-        val rulerH = 18 * dp1
-        val gap = 4 * dp1
-        val laneH = 20 * dp1
+        // trilhas: a de vídeo cresce até 60 dp; sem espaço, somem a da música e depois a do áudio
+        val hAll = with(density) { maxHeight.toPx() }
+        val rulerH = 18 * dp1; val gap = 4 * dp1; val laneH = 20 * dp1
         var audioH = 22 * dp1
-        var showMusic = true
-        var showAudio = true
-        var videoH = hAll - rulerH - (gap + audioH) - (gap + laneH) - (gap + laneH) - 2 * dp1
+        val hasHook = hook != null && hook.text.isNotBlank()
+        var showMusic = true; var showAudio = true
+        var videoH = hAll - rulerH - (gap + audioH) - (gap + laneH) - (if (hasHook) gap + laneH else 0f) - (gap + laneH) - 2 * dp1
         if (videoH < 40 * dp1) { showMusic = false; videoH += gap + laneH }
         if (videoH < 40 * dp1) { showAudio = false; videoH += gap + audioH; audioH = 0f }
         videoH = videoH.coerceIn(30 * dp1, 60 * dp1)
         val yVideo = rulerH
         val yAudio = yVideo + videoH + gap
         val ySubs = if (showAudio) yAudio + audioH + gap else yAudio
-        val yMusic = if (showMusic) ySubs + laneH + gap else Float.MAX_VALUE
+        val yHook = ySubs + laneH + gap
+        val yMusic = if (hasHook) yHook + laneH + gap else yHook
         val center = w / 2f
         val pps = pxPerSec
-        fun x(axisMs: Float) = center + (axisMs - head) / 1000f * pps
+        fun x(a: Float) = center + (a - head) / 1000f * pps
         fun axisAt(px: Float) = head + (px - center) / pps * 1000f
-        fun gx(axisMs: Float) = center + (axisMs - headNow) / 1000f * ppsNow
+        fun gx(a: Float) = center + (a - headNow) / 1000f * ppsNow
         fun gAxis(px: Float) = headNow + (px - center) / ppsNow * 1000f
+        fun laneAt(y: Float): Lane = when {
+            y < yVideo -> Lane.Ruler
+            y < yVideo + videoH + gap / 2 -> Lane.Video
+            showAudio && y < yAudio + audioH + gap / 2 -> Lane.Audio
+            y < ySubs + laneH + gap / 2 -> Lane.Subs
+            hasHook && y < yHook + laneH + gap / 2 -> Lane.Hook
+            else -> if (showMusic) Lane.Music else Lane.Subs
+        }
         val tileW = videoH * 0.78f
         val tileMs = tileW / pps * 1000f
+        val bucketMs = ThumbLoader.bucketSize(tileMs)
 
-        // quadros visíveis que ainda faltam
-        val wanted = remember(axis, (head / max(tileMs, 1f)).toInt(), pps.toInt() / 8, w.toInt()) {
-            val out = mutableListOf<Pair<String, Long>>()
-            val a0 = axisAt(-tileW * 2); val a1 = axisAt(w + tileW * 2)
+        // quadros visíveis, do mais perto do cursor para o mais longe
+        SideEffect {
+            val out = ArrayList<Triple<String, Long, Float>>()
+            val a0 = axisAt(-tileW * 3); val a1 = axisAt(w + tileW * 3)
             for (s in axis.segs) {
                 if (s.axisEnd < a0 || s.axisStart > a1) continue
                 val n = ceil(s.len / tileMs).toInt().coerceAtLeast(1)
                 for (k in 0 until n) {
                     val ta = s.axisStart + k * tileMs
                     if (ta + tileMs < a0 || ta > a1) continue
-                    val src = s.clip.inMs + (k * tileMs + tileMs / 2).toLong().coerceAtMost(s.len)
-                    out += s.clip.uri to ThumbLoader.bucket(src)
+                    val src = s.piece.src(s.fileStart + (k * tileMs + tileMs / 2).toLong().coerceAtMost(s.len))
+                    out += Triple(s.piece.uri, ThumbLoader.bucket(src, bucketMs), abs(ta + tileMs / 2 - head))
                 }
             }
-            out.distinct()
-        }
-        LaunchedEffect(wanted) {
-            for ((uri, ms) in wanted) {
-                val key = "$uri@$ms"
-                if (thumbs.containsKey(key)) continue
-                loader.load(uri, ms)?.let { thumbs[key] = it }
-            }
+            loader.want(out.sortedBy { it.third }.map { it.first to it.second }.distinct())
         }
 
-        val selClip = selected
-        val handleHit = with(density) { 24.dp.toPx() }
+        val handleHit = 24 * dp1
         Canvas(
             Modifier.fillMaxSize()
-                // pinça (zoom) e alças de aparar: pegam o toque antes da rolagem
-                .pointerInput(selClip, mt, videoH) {
+                // alças, segurar-e-arrastar e pinça: pegam o toque antes da rolagem
+                .pointerInput(videoH, showAudio, showMusic, hasHook, reorderable) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val ax = axisNow
-                        val seg = ax.segs.firstOrNull { it.clip.id == selClip }
-                        val onVideo = down.position.y in yVideo..(yVideo + videoH)
-                        val which = if (seg != null && onVideo) {
-                            val xl = gx(seg.axisStart.toFloat()); val xr = gx(seg.axisEnd.toFloat())
-                            when {
-                                abs(down.position.x - xl) < handleHit -> 1
-                                abs(down.position.x - xr) < handleHit -> 2
-                                else -> 0
+                        val lane = laneAt(down.position.y)
+                        val sel = selNow
+                        // 1) alças do que está selecionado
+                        var handle = 0
+                        var target: Any? = null
+                        when {
+                            sel is TimelineSel.Clip && lane == Lane.Video -> {
+                                val i = ax.segs.indexOfFirst { sel.at in it.fileStart..it.fileEnd && it.piece.clipId == sel.clipId }
+                                if (i >= 0) {
+                                    val s = ax.segs[i]
+                                    if (abs(down.position.x - gx(s.axisStart.toFloat())) < handleHit) { handle = 1; target = i }
+                                    else if (abs(down.position.x - gx(s.axisEnd.toFloat())) < handleHit) { handle = 2; target = i }
+                                }
                             }
-                        } else 0
-                        if (which != 0 && seg != null) {
+                            sel is TimelineSel.Cue && lane == Lane.Subs -> {
+                                val c = cuesNow.firstOrNull { it.first == sel.first }
+                                if (c != null) {
+                                    if (abs(down.position.x - gx(c.third.first.toFloat())) < handleHit) { handle = 1; target = c }
+                                    else if (abs(down.position.x - gx(c.third.last.toFloat())) < handleHit) { handle = 2; target = c }
+                                }
+                            }
+                            sel is TimelineSel.Hook && lane == Lane.Hook -> {
+                                val h = hookNow
+                                if (h != null) {
+                                    if (abs(down.position.x - gx(h.startMs.toFloat())) < handleHit) { handle = 1; target = h }
+                                    else if (abs(down.position.x - gx((h.startMs + h.durationMs).toFloat())) < handleHit) { handle = 2; target = h }
+                                }
+                            }
+                        }
+                        if (handle != 0) {
                             down.consume()
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            var c = seg.clip
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            var acc = 0f
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
                                 val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!ch.pressed) break
-                                val dMs = ((ch.position.x - ch.previousPosition.x) / ppsNow * 1000f).toLong()
-                                c = if (which == 1) c.copy(inMs = (c.inMs + dMs).coerceIn(c.srcStart, c.outMs - 300))
-                                else c.copy(outMs = (c.outMs + dMs).coerceIn(c.inMs + 300, c.srcEnd))
-                                dragClip = c
-                                val p = mt.placed.first { it.clip.id == c.id }
-                                onTrimPreview(p.atMs + (if (which == 1) c.inMs else c.outMs - 40) - c.srcStart)
+                                acc += ch.position.x - ch.previousPosition.x
                                 ch.consume()
+                                val dMs = (acc / ppsNow * 1000f).toLong()
+                                when (val t = target) {
+                                    is Int -> {
+                                        val p = piecesNow[t]
+                                        // limites: o próprio clipe, sem passar por cima do bloco vizinho do mesmo clipe
+                                        val prev = piecesNow.getOrNull(t - 1)?.takeIf { it.clipId == p.clipId }
+                                        val next = piecesNow.getOrNull(t + 1)?.takeIf { it.clipId == p.clipId }
+                                        val lo = prev?.range?.last ?: p.clipAt
+                                        val hi = next?.range?.first ?: p.clipEnd
+                                        val r = if (handle == 1) (p.range.first + dMs).coerceIn(lo, p.range.last - 200)..p.range.last
+                                        else p.range.first..(p.range.last + dMs).coerceIn(p.range.first + 200, hi)
+                                        dragPiece = t to r
+                                        onPreview(if (handle == 1) r.first else r.last - 40)
+                                    }
+                                    is Triple<*, *, *> -> {
+                                        val r = t.third as LongRange
+                                        val a = if (handle == 1) (r.first + dMs).coerceIn(0, r.last - 150) else r.first
+                                        val b = if (handle == 2) (r.last + dMs).coerceIn(r.first + 150, axisNow.total) else r.last
+                                        dragCue = Triple(t.first as Int, a, b)
+                                        onPreview(axisNow.toFile(if (handle == 1) a else b - 40))
+                                    }
+                                    is HookTitle -> {
+                                        val a = if (handle == 1) (t.startMs + dMs).coerceIn(0, t.startMs + t.durationMs - 500) else t.startMs
+                                        val e = if (handle == 2) (t.startMs + t.durationMs + dMs).coerceIn(a + 500, axisNow.total.coerceAtLeast(a + 500)) else t.startMs + t.durationMs
+                                        dragHook = a to (e - a)
+                                        onPreview(axisNow.toFile(if (handle == 1) a else e - 40))
+                                    }
+                                }
                             }
-                            dragClip?.let { onTrim(it.id, it.inMs, it.outMs) }
-                            dragClip = null
+                            dragPiece?.let { (i, r) -> onPieceAdjust(piecesNow[i].range, r) }
+                            dragCue?.let { (first, a, b) -> cuesNow.firstOrNull { it.first == first }?.let { c -> onCueRange(c.first, c.second, axisNow.toFile(a), axisNow.toFile(b)) } }
+                            dragHook?.let { (a, d) -> onHookTiming(a, d) }
+                            dragPiece = null; dragCue = null; dragHook = null
                             return@awaitEachGesture
                         }
-                        // dois dedos: zoom
+                        // 2) segurar: levar o clipe para outro lugar (ou o título para outro momento)
+                        val slop = viewConfiguration.touchSlop
+                        var released = false
+                        val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            var moved = false
+                            while (!moved && !released) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val ch = ev.changes.firstOrNull { it.id == down.id }
+                                if (ch == null || !ch.pressed || ev.changes.count { it.pressed } > 1) released = true
+                                else if ((ch.position - down.position).getDistance() > slop) moved = true
+                            }
+                            true
+                        } == null
+                        if (held) {
+                            val a0 = gAxis(down.position.x)
+                            val seg = ax.segAt(a0.toLong())
+                            val h = hookNow
+                            if (lane == Lane.Video && reorderable && seg != null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val id = seg.piece.clipId
+                                moving = id to a0
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    ch.consume()
+                                    if (!ch.pressed) break
+                                    moving = id to gAxis(ch.position.x)
+                                }
+                                val drop = moving?.second ?: a0
+                                moving = null
+                                onMoveClip(id, dropIndex(axisNow, id, drop))
+                                return@awaitEachGesture
+                            }
+                            if (lane == Lane.Hook && h != null && a0 >= h.startMs && a0 <= h.startMs + h.durationMs) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSelect(TimelineSel.Hook)
+                                var acc = 0f
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    ch.consume()
+                                    if (!ch.pressed) break
+                                    acc += ch.position.x - ch.previousPosition.x
+                                    val st = (h.startMs + (acc / ppsNow * 1000f).toLong()).coerceIn(0, (axisNow.total - h.durationMs).coerceAtLeast(0))
+                                    dragHook = st to h.durationMs
+                                    onPreview(axisNow.toFile(st))
+                                }
+                                dragHook?.let { (a, d) -> onHookTiming(a, d) }
+                                dragHook = null
+                                return@awaitEachGesture
+                            }
+                            return@awaitEachGesture
+                        }
+                        if (released) return@awaitEachGesture
+                        // 3) dois dedos: zoom
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             if (ev.changes.none { it.pressed }) break
@@ -288,141 +423,132 @@ fun CapTimeline(
                     }
                 }
                 .scrollable(scroll, Orientation.Horizontal)
-                .pointerInput(mt, selClip, hasTransition, cuts, onAddClip != null, videoH, showAudio, showMusic) {
-                    detectTapGestures(
-                        onTap = { o ->
-                            val ax = axisNow
-                            val lane = when {
-                                o.y < yVideo -> Lane.Ruler
-                                o.y < yVideo + videoH + gap / 2 -> Lane.Video
-                                showAudio && o.y < yAudio + audioH + gap / 2 -> Lane.Audio
-                                o.y < ySubs + laneH + gap / 2 -> Lane.Subs
-                                else -> if (showMusic) Lane.Music else Lane.Subs
+                .pointerInput(videoH, showAudio, showMusic, hasHook, onAddClip != null) {
+                    detectTapGestures { o ->
+                        val ax = axisNow
+                        val a = gAxis(o.x)
+                        when (laneAt(o.y)) {
+                            Lane.Ruler -> onSeek(ax.toFile(a.toLong().coerceIn(0, ax.total)))
+                            Lane.Video -> {
+                                if (onAddClip != null && o.x > w - 52 * dp1) { onAddClip(); return@detectTapGestures }
+                                // quadradinho de transição na emenda entre clipes
+                                val tol = 16 * dp1
+                                val j = ax.segs.withIndex().drop(1).firstOrNull { (i, s) -> s.piece.clipId != ax.segs[i - 1].piece.clipId && abs(gx(s.axisStart.toFloat()) - o.x) < tol }
+                                if (j != null) { onJunction(j.value.piece.clipId); return@detectTapGestures }
+                                val s = ax.segAt(a.toLong())
+                                val cur = selNow
+                                onSelect(
+                                    if (s == null || (cur is TimelineSel.Clip && cur.at in s.fileStart..s.fileEnd)) null
+                                    else TimelineSel.Clip((s.fileStart + s.fileEnd) / 2, s.piece.clipId),
+                                )
                             }
-                            val a = gAxis(o.x)
-                            when (lane) {
-                                Lane.Ruler -> onSeek(ax.toFile(a.toLong().coerceIn(0, ax.total)))
-                                Lane.Video -> {
-                                    // "+" fixo na borda direita
-                                    if (onAddClip != null && o.x > w - with(density) { 52.dp.toPx() }) { onAddClip(); return@detectTapGestures }
-                                    // botão de transição na emenda
-                                    val tol = with(density) { 16.dp.toPx() }
-                                    if (ax.segs.size > 1 && ax.segs.drop(1).any { abs(gx(it.axisStart.toFloat()) - o.x) < tol }) { onTransition(); return@detectTapGestures }
-                                    // corte automático: manter / voltar a cortar
-                                    val f = ax.toFile(a.toLong())
-                                    val mark = cuts.firstOrNull { f in it.range && ax.toAxis(it.range.first) <= a && a <= ax.toAxis(it.range.last) }
-                                    if (mark != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onToggleCut(mark); return@detectTapGestures }
-                                    val s = ax.segAt(a.toLong())
-                                    onSelect(if (s == null || s.clip.id == selClip) null else s.clip.id)
+                            Lane.Audio -> onSelect(null)
+                            Lane.Subs -> {
+                                val c = cuesNow.firstOrNull { a.toLong() in it.third }
+                                when {
+                                    c != null -> onSelect(if ((selNow as? TimelineSel.Cue)?.first == c.first) null else TimelineSel.Cue(c.first, c.second))
+                                    cuesNow.isEmpty() -> onSubtitlesEmpty()
+                                    else -> onSelect(null)
                                 }
-                                Lane.Audio -> onSelect(null)
-                                Lane.Subs -> onSubtitles()
-                                Lane.Music -> onMusic()
                             }
-                        },
-                        onLongPress = { o ->
-                            if (o.y in yVideo..(yVideo + videoH) && axisNow.segs.size > 1) {
-                                axisNow.segAt(gAxis(o.x).toLong())?.let { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onReorder(it.clip.id) }
+                            Lane.Hook -> {
+                                val h = hookNow
+                                onSelect(if (h != null && a >= h.startMs && a <= h.startMs + h.durationMs && selNow != TimelineSel.Hook) TimelineSel.Hook else null)
                             }
-                        },
-                    )
+                            Lane.Music -> onMusic()
+                        }
+                    }
                 },
         ) {
-            val a0 = axisAt(0f); val a1 = axisAt(size.width)
             val total = axis.total.toFloat()
+            val a0 = axisAt(0f); val a1 = axisAt(size.width)
 
-            // ---- régua: tempos a cada N segundos, pontinhos entre eles
-            val stepSec = listOf(1, 2, 5, 10, 15, 30, 60, 120).firstOrNull { it * pps >= with(density) { 64.dp.toPx() } } ?: 300
+            // ---- régua
+            val stepSec = listOf(1, 2, 5, 10, 15, 30, 60, 120).firstOrNull { it * pps >= 64 * dp1 } ?: 300
             val first = floor(max(a0, 0f) / 1000f / stepSec).toInt()
             val last = ceil(min(a1, total) / 1000f / stepSec).toInt()
             for (k in first..last) {
                 val t = k * stepSec * 1000f
                 if (t > total + 1) break
-                val tx = x(t)
                 val label = measurer.measure(fmtTime(t.toLong()), TextStyle(fontSize = 9.5.sp, color = Palette.TextFaint, fontFamily = Type.Value.fontFamily))
-                drawText(label, topLeft = Offset(tx - label.size.width / 2f, 1f))
-                // pontinho no meio do intervalo
-                val mid = x(t + stepSec * 500f)
-                if (t + stepSec * 500f < total) drawCircle(Palette.TextFaint.copy(alpha = 0.7f), 1.3.dp.toPx(), Offset(mid, label.size.height / 2f + 1f))
+                drawText(label, topLeft = Offset(x(t) - label.size.width / 2f, 1f))
+                val mt = t + stepSec * 500f
+                if (mt < total) drawCircle(Palette.TextFaint.copy(alpha = 0.7f), 1.3f * dp1, Offset(x(mt), label.size.height / 2f + 1f))
             }
 
-            // ---- trilha de vídeo: cada clipe com a tira de quadros
-            val junctionGap = 2.dp.toPx()
+            // ---- vídeo: blocos com a tira de quadros
+            val movingId = moving?.first
+            val r6 = 6 * dp1
             for ((i, s) in axis.segs.withIndex()) {
-                val l = x(s.axisStart.toFloat()) + if (i > 0) junctionGap / 2 else 0f
-                val r = x(s.axisEnd.toFloat()) - if (i < axis.segs.lastIndex) junctionGap / 2 else 0f
+                val prevSame = axis.segs.getOrNull(i - 1)?.piece?.clipId == s.piece.clipId
+                val nextSame = axis.segs.getOrNull(i + 1)?.piece?.clipId == s.piece.clipId
+                // entre clipes, um respiro; entre pedaços do mesmo clipe, um corte fininho
+                val padL = if (i > 0) (if (prevSame) 0.75f else 1.5f) * dp1 else 0f
+                val padR = if (i < axis.segs.lastIndex) (if (nextSame) 0.75f else 1.5f) * dp1 else 0f
+                var off = 0f
+                var top = yVideo
+                var alpha = 1f
+                if (movingId != null && s.piece.clipId == movingId) {
+                    // clipe sendo levado: segue o dedo, um pouco acima
+                    val grabbed = axis.segs.filter { it.piece.clipId == movingId }
+                    off = (moving!!.second - (grabbed.first().axisStart + grabbed.last().axisEnd) / 2f) / 1000f * pps
+                    top -= 6 * dp1; alpha = 0.85f
+                }
+                val l = x(s.axisStart.toFloat()) + padL + off
+                val r = x(s.axisEnd.toFloat()) - padR + off
                 if (r < 0f || l > size.width) continue
-                val rect = RoundRect(l, yVideo, r, yVideo + videoH, CornerRadius(r6))
-                val path = Path().apply { addRoundRect(rect) }
+                val path = Path().apply { addRoundRect(RoundRect(l, top, r, top + videoH, CornerRadius(r6))) }
                 clipPath(path) {
-                    drawRect(Palette.RaisedSolid, Offset(l, yVideo), Size(r - l, videoH))
+                    drawRect(Palette.RaisedSolid, Offset(l, top), Size(r - l, videoH))
                     val n = ceil(s.len / tileMs).toInt().coerceAtLeast(1)
                     for (k in 0 until n) {
-                        val tl = x(s.axisStart + k * tileMs)
+                        val tl = x(s.axisStart + k * tileMs) + off
                         if (tl > size.width || tl + tileW < 0f) continue
-                        val src = s.clip.inMs + (k * tileMs + tileMs / 2).toLong().coerceAtMost(s.len)
-                        val img = thumbs["${s.clip.uri}@${ThumbLoader.bucket(src)}"] ?: continue
-                        // recorte central quadrado-ish do quadro
+                        val src = s.piece.src(s.fileStart + (k * tileMs + tileMs / 2).toLong().coerceAtMost(s.len))
+                        val img = thumbs["${s.piece.uri}@${ThumbLoader.bucket(src, bucketMs)}"] ?: continue
                         val sw = img.width; val sh = img.height
                         val want = tileW / videoH
                         val cw: Int; val chh: Int
                         if (sw.toFloat() / sh > want) { chh = sh; cw = (sh * want).toInt().coerceAtLeast(1) } else { cw = sw; chh = (sw / want).toInt().coerceAtLeast(1) }
-                        drawImage(
-                            img, IntOffset((sw - cw) / 2, (sh - chh) / 2), IntSize(cw, chh),
-                            IntOffset(tl.toInt(), yVideo.toInt()), IntSize(ceil(tileW).toInt() + 1, videoH.toInt()),
-                        )
-                    }
-                    // cortes automáticos (pausas, vícios) dentro do clipe
-                    for (m in cuts) {
-                        if (m.range.last < s.fileStart || m.range.first > s.fileEnd) continue
-                        val cl = x(s.axisStart + (max(m.range.first, s.fileStart) - s.fileStart).toFloat())
-                        val cr = x(s.axisStart + (min(m.range.last, s.fileEnd) - s.fileStart).toFloat())
-                        val cw = max(cr - cl, 2.dp.toPx())
-                        if (m.restored) {
-                            drawRect(Palette.Signal.copy(alpha = 0.16f), Offset(cl, yVideo), Size(cw, videoH))
-                            drawRect(Palette.Signal, Offset(cl, yVideo + 1f), Size(cw, videoH - 2f), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-                        } else {
-                            drawRect(Color.Black.copy(alpha = 0.55f), Offset(cl, yVideo), Size(cw, videoH))
-                            drawRect(Palette.Danger.copy(alpha = 0.35f), Offset(cl, yVideo), Size(cw, videoH))
-                            drawLine(Palette.Danger, Offset(cl, yVideo + videoH - 1.5.dp.toPx()), Offset(cl + cw, yVideo + videoH - 1.5.dp.toPx()), 3.dp.toPx())
-                        }
+                        drawImage(img, IntOffset((sw - cw) / 2, (sh - chh) / 2), IntSize(cw, chh), IntOffset(tl.toInt(), top.toInt()), IntSize(ceil(tileW).toInt() + 1, videoH.toInt()), alpha = alpha)
                     }
                 }
-                // selecionado: moldura branca com alças grossas e a duração
-                if (s.clip.id == selected) {
-                    drawRoundRect(Color.White, Offset(l, yVideo), Size(r - l, videoH), CornerRadius(r6), style = Stroke(2.dp.toPx()))
-                    for (hx in listOf(l, r - handleW)) {
-                        drawRoundRect(Color.White, Offset(hx, yVideo), Size(handleW, videoH), CornerRadius(r6))
-                        val gx = hx + handleW / 2
-                        drawLine(Palette.Bg, Offset(gx, yVideo + videoH * 0.36f), Offset(gx, yVideo + videoH * 0.64f), 2.dp.toPx())
-                    }
-                    val dur = measurer.measure(secsLabel(s.len), TextStyle(fontSize = 10.sp, color = Color.White, fontFamily = Type.Value.fontFamily))
-                    val bx = l + handleW + 4.dp.toPx()
-                    drawRoundRect(Color.Black.copy(alpha = 0.6f), Offset(bx, yVideo + 4.dp.toPx()), Size(dur.size.width + 8.dp.toPx(), dur.size.height + 2.dp.toPx()), CornerRadius(4.dp.toPx()))
-                    drawText(dur, topLeft = Offset(bx + 4.dp.toPx(), yVideo + 5.dp.toPx()))
+                if (s.piece.clipId == movingId) drawRoundRect(Color.White, Offset(l, top), Size(r - l, videoH), CornerRadius(r6), style = Stroke(2 * dp1))
+                val sel = selected
+                if (sel is TimelineSel.Clip && sel.clipId == s.piece.clipId && (sel.at in s.fileStart..s.fileEnd || dragPiece?.first == i)) {
+                    selectedBox(l, top, r, videoH, r6, dp1)
+                    durationBadge(measurer, secsLabel(s.len), l + 18 * dp1, top + 4 * dp1, dp1)
                 }
             }
-            // emendas: quadradinho branco da transição
-            for (s in axis.segs.drop(1)) {
+            // onde o clipe vai cair
+            moving?.let { (id, at) ->
+                val idx = dropIndex(axis, id, at)
+                val starts = clipStarts(axis).filter { it.first != id }
+                val ax0 = starts.getOrNull(idx)?.second ?: (axis.segs.lastOrNull()?.axisEnd ?: 0L)
+                val ix = x(ax0.toFloat())
+                drawLine(Palette.Signal, Offset(ix, yVideo - 4 * dp1), Offset(ix, yVideo + videoH + 4 * dp1), 3 * dp1)
+            }
+            // emendas entre clipes: quadradinho da transição
+            if (movingId == null) for ((i, s) in axis.segs.withIndex()) {
+                if (i == 0 || axis.segs[i - 1].piece.clipId == s.piece.clipId) continue
                 val jx = x(s.axisStart.toFloat())
                 if (jx < -20f || jx > size.width + 20f) continue
-                val q = 18.dp.toPx()
+                val q = 18 * dp1
                 val top = yVideo + videoH / 2 - q / 2
-                drawRoundRect(if (hasTransition) Palette.Signal else Color.White, Offset(jx - q / 2, top), Size(q, q), CornerRadius(4.dp.toPx()))
-                // ícone: dois triângulos se encontrando
-                val cy = top + q / 2
-                val k = 4.dp.toPx()
+                val kind = junctionKinds[s.piece.clipId]
+                drawRoundRect(if (kind != null && kind != Transition.None) Palette.Signal else Color.White, Offset(jx - q / 2, top), Size(q, q), CornerRadius(4 * dp1))
+                val cy = top + q / 2; val k = 4 * dp1
                 drawPath(Path().apply { moveTo(jx - k - 1f, cy - k); lineTo(jx - 1f, cy); lineTo(jx - k - 1f, cy + k); close() }, Palette.Bg)
                 drawPath(Path().apply { moveTo(jx + k + 1f, cy - k); lineTo(jx + 1f, cy); lineTo(jx + k + 1f, cy + k); close() }, Palette.Bg)
             }
 
-            // ---- áudio do vídeo: forma de onda alinhada aos clipes
+            // ---- áudio do vídeo
             if (showAudio && peaks != null && peaks.size > 1 && fileDurationMs > 0) {
-                val bar = 2.dp.toPx(); val step = 3.dp.toPx()
-                var px = max(0f, x(0f))
-                val end = min(size.width, x(total))
+                val bar = 2 * dp1; val step = 3 * dp1
+                val l = max(x(0f), 0f); val end = min(size.width, x(total))
                 val mid = yAudio + audioH / 2
                 drawRoundRect(Palette.Panel, Offset(x(0f), yAudio), Size(x(total) - x(0f), audioH), CornerRadius(r6))
+                var px = l
                 while (px < end) {
                     val fa = axis.toFile(axisAt(px).toLong()); val fb = axis.toFile(axisAt(px + step).toLong())
                     val ia = (fa * peaks.size / fileDurationMs).toInt().coerceIn(0, peaks.size - 1)
@@ -436,100 +562,171 @@ fun CapTimeline(
                 }
             }
 
-            // ---- legendas: um bloco por frase
-            val chipStyle = TextStyle(fontSize = 10.5.sp, color = Palette.Bg, fontFamily = Type.Label.fontFamily)
-            if (doc != null && doc.words.isNotEmpty()) {
-                val cues = doc.cues()
-                for (cue in cues) {
-                    val la = axis.toAxis(cue.startMs).toFloat(); val ra = axis.toAxis(cue.endMs).toFloat()
-                    if (ra <= la) continue
-                    val l = x(la) + 1f; val r = x(ra) - 1f
-                    if (r < 0f || l > size.width) continue
-                    drawRoundRect(Palette.Signal, Offset(l, ySubs), Size(r - l, laneH), CornerRadius(4.dp.toPx()))
-                    val txt = cue.wordIdx.joinToString(" ") { doc.words[it].text.trim() }
-                    val maxW = (r - l - 8.dp.toPx()).toInt()
+            // ---- legendas
+            val chip = TextStyle(fontSize = 10.5.sp, color = Palette.Bg, fontFamily = Type.Label.fontFamily)
+            if (cues.isNotEmpty() && doc != null) {
+                for ((fw, lw, r0) in cues) {
+                    val dc = dragCue
+                    val r = if (dc != null && dc.first == fw) dc.second..dc.third else r0
+                    val l = x(r.first.toFloat()) + 1f; val rr = x(r.last.toFloat()) - 1f
+                    if (rr < 0f || l > size.width) continue
+                    drawRoundRect(Palette.Signal, Offset(l, ySubs), Size(rr - l, laneH), CornerRadius(4 * dp1))
+                    val txt = (fw..lw).joinToString(" ") { doc.words[it].text.trim() }
+                    val maxW = (rr - l - 8 * dp1).toInt()
                     if (maxW > 12) {
-                        val t = measurer.measure(txt, chipStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = maxW))
-                        drawText(t, topLeft = Offset(l + 4.dp.toPx(), ySubs + (laneH - t.size.height) / 2))
+                        val t = measurer.measure(txt, chip, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = maxW))
+                        drawText(t, topLeft = Offset(l + 4 * dp1, ySubs + (laneH - t.size.height) / 2))
                     }
+                    if ((selected as? TimelineSel.Cue)?.first == fw) selectedBox(l, ySubs, rr, laneH, 4 * dp1, dp1, thin = true)
                 }
             } else {
-                placeholder(measurer, "+  Gerar legendas", x(0f), ySubs, laneH)
+                placeholder(measurer, "+  Gerar legendas", x(0f), ySubs, laneH, dp1)
+            }
+
+            // ---- título
+            if (hasHook && hook != null) {
+                val (st, du) = dragHook ?: (hook.startMs to hook.durationMs)
+                val l = x(st.toFloat()); val r = x((st + du).toFloat())
+                drawRoundRect(Color(0xFFB794F6), Offset(l, yHook), Size(r - l, laneH), CornerRadius(4 * dp1))
+                val maxW = (r - l - 8 * dp1).toInt()
+                if (maxW > 12) {
+                    val t = measurer.measure("T  ${hook.text}", chip, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = maxW))
+                    drawText(t, topLeft = Offset(l + 4 * dp1, yHook + (laneH - t.size.height) / 2))
+                }
+                if (selected == TimelineSel.Hook) selectedBox(l, yHook, r, laneH, 4 * dp1, dp1, thin = true)
             }
 
             // ---- música
-            if (!showMusic) Unit else if (musicName != null) {
-                val l = max(x(0f), -10f); val r = min(x(total), size.width + 10f)
-                drawRoundRect(Palette.Ok.copy(alpha = 0.85f), Offset(l, yMusic), Size(r - l, laneH), CornerRadius(4.dp.toPx()))
-                val t = measurer.measure("♪  $musicName", chipStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = max(20, (r - l - 12.dp.toPx()).toInt())))
-                drawText(t, topLeft = Offset(max(l, 0f) + 6.dp.toPx(), yMusic + (laneH - t.size.height) / 2))
-            } else {
-                placeholder(measurer, "+  Adicionar música", x(0f), yMusic, laneH)
+            if (showMusic) {
+                if (musicName != null) {
+                    val l = max(x(0f), -10f); val r = min(x(total), size.width + 10f)
+                    drawRoundRect(Palette.Ok.copy(alpha = 0.85f), Offset(l, yMusic), Size(r - l, laneH), CornerRadius(4 * dp1))
+                    val t = measurer.measure("♪  $musicName", chip, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = max(20, (r - l - 12 * dp1).toInt())))
+                    drawText(t, topLeft = Offset(max(l, 0f) + 6 * dp1, yMusic + (laneH - t.size.height) / 2))
+                } else {
+                    placeholder(measurer, "+  Adicionar música", x(0f), yMusic, laneH, dp1)
+                }
             }
 
-            // ---- cursor fixo no meio
-            drawLine(Color.White, Offset(center, 0f), Offset(center, size.height), 2.dp.toPx())
-            drawCircle(Color.White, 3.dp.toPx(), Offset(center, 2.dp.toPx()))
+            // ---- cursor
+            drawLine(Color.White, Offset(center, 0f), Offset(center, size.height), 2 * dp1)
+            drawCircle(Color.White, 3 * dp1, Offset(center, 2 * dp1))
 
-            // ---- "+" fixo na borda direita (adicionar clipe)
+            // ---- "+" fixo na borda direita
             if (onAddClip != null) {
-                val q = 34.dp.toPx()
-                val bx = size.width - q - 8.dp.toPx()
+                val q = 34 * dp1
+                val bx = size.width - q - 8 * dp1
                 val by = yVideo + (videoH - q) / 2
-                drawRoundRect(Color.Black.copy(alpha = 0.35f), Offset(bx - 3.dp.toPx(), by - 3.dp.toPx()), Size(q + 6.dp.toPx(), q + 6.dp.toPx()), CornerRadius(9.dp.toPx()))
-                drawRoundRect(Color.White, Offset(bx, by), Size(q, q), CornerRadius(7.dp.toPx()))
-                val cx = bx + q / 2; val cy = by + q / 2; val k = 7.dp.toPx()
-                drawLine(Palette.Bg, Offset(cx - k, cy), Offset(cx + k, cy), 2.2.dp.toPx())
-                drawLine(Palette.Bg, Offset(cx, cy - k), Offset(cx, cy + k), 2.2.dp.toPx())
+                drawRoundRect(Color.Black.copy(alpha = 0.35f), Offset(bx - 3 * dp1, by - 3 * dp1), Size(q + 6 * dp1, q + 6 * dp1), CornerRadius(9 * dp1))
+                drawRoundRect(Color.White, Offset(bx, by), Size(q, q), CornerRadius(7 * dp1))
+                val cx = bx + q / 2; val cy = by + q / 2; val k = 7 * dp1
+                drawLine(Palette.Bg, Offset(cx - k, cy), Offset(cx + k, cy), 2.2f * dp1)
+                drawLine(Palette.Bg, Offset(cx, cy - k), Offset(cx, cy + k), 2.2f * dp1)
             }
         }
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.placeholder(
-    measurer: androidx.compose.ui.text.TextMeasurer, text: String, x0: Float, y: Float, h: Float,
-) {
+/** Primeiro bloco de cada clipe, na ordem: (id, início no eixo). */
+private fun clipStarts(axis: OutAxis): List<Pair<String, Long>> {
+    val out = mutableListOf<Pair<String, Long>>()
+    for (s in axis.segs) if (out.none { it.first == s.piece.clipId }) out += s.piece.clipId to s.axisStart
+    return out
+}
+
+/** Posição nova (entre os outros clipes) para onde o clipe [id] foi solto em [at]. */
+private fun dropIndex(axis: OutAxis, id: String, at: Float): Int {
+    val others = axis.segs.groupBy { it.piece.clipId }.filterKeys { it != id }
+        .map { (_, ss) -> (ss.first().axisStart + ss.last().axisEnd) / 2f }.sorted()
+    return others.count { it < at }
+}
+
+private fun DrawScope.selectedBox(l: Float, top: Float, r: Float, h: Float, radius: Float, dp1: Float, thin: Boolean = false) {
+    val hw = (if (thin) 10 else 14) * dp1
+    drawRoundRect(Color.White, Offset(l, top), Size(r - l, h), CornerRadius(radius), style = Stroke(2 * dp1))
+    for (hx in listOf(l, r - hw)) {
+        drawRoundRect(Color.White, Offset(hx, top), Size(hw, h), CornerRadius(radius))
+        val gx = hx + hw / 2
+        drawLine(Palette.Bg, Offset(gx, top + h * 0.32f), Offset(gx, top + h * 0.68f), 2 * dp1)
+    }
+}
+
+private fun DrawScope.durationBadge(measurer: TextMeasurer, text: String, x: Float, y: Float, dp1: Float) {
+    val t = measurer.measure(text, TextStyle(fontSize = 10.sp, color = Color.White, fontFamily = Type.Value.fontFamily))
+    drawRoundRect(Color.Black.copy(alpha = 0.6f), Offset(x, y), Size(t.size.width + 8 * dp1, t.size.height + 2 * dp1), CornerRadius(4 * dp1))
+    drawText(t, topLeft = Offset(x + 4 * dp1, y + 1 * dp1))
+}
+
+private fun DrawScope.placeholder(measurer: TextMeasurer, text: String, x0: Float, y: Float, h: Float, dp1: Float) {
     val t = measurer.measure(text, TextStyle(fontSize = 11.sp, color = Palette.TextDim, fontFamily = Type.Label.fontFamily))
-    val w = t.size.width + 20.dp.toPx()
-    drawRoundRect(Palette.Panel, Offset(x0, y), Size(w, h), CornerRadius(4.dp.toPx()))
-    drawRoundRect(Palette.LineStrong, Offset(x0, y), Size(w, h), CornerRadius(4.dp.toPx()), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-    drawText(t, topLeft = Offset(x0 + 10.dp.toPx(), y + (h - t.size.height) / 2))
+    val w = t.size.width + 20 * dp1
+    drawRoundRect(Palette.Panel, Offset(x0, y), Size(w, h), CornerRadius(4 * dp1))
+    drawRoundRect(Palette.LineStrong, Offset(x0, y), Size(w, h), CornerRadius(4 * dp1), style = Stroke(dp1, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * dp1, 3 * dp1))))
+    drawText(t, topLeft = Offset(x0 + 10 * dp1, y + (h - t.size.height) / 2))
 }
 
 fun secsLabel(ms: Long): String = if (ms >= 60_000) fmtTime(ms) else String.format(Locale.US, "%.1fs", ms / 1000f)
 
 /**
- * Carrega quadros dos clipes para a tira da linha do tempo, reaproveitando um leitor por
- * arquivo (abrir o arquivo a cada quadro deixaria a rolagem lenta).
+ * Quadros da tira da linha do tempo. Três leitores em paralelo, sempre do quadro mais
+ * perto do cursor para o mais longe; nada é jogado fora ao rolar; e cada quadro fica
+ * salvo em disco (abrir o projeto de novo já mostra tudo).
  */
 class ThumbLoader(private val context: android.content.Context) {
+    @Volatile private var wanted: List<Pair<String, Long>> = emptyList()
+    private val inflight = HashSet<String>()
+    private val done = HashSet<String>()
     private val readers = HashMap<String, android.media.MediaMetadataRetriever>()
+    private val dir = File(context.cacheDir, "thumbs").apply { mkdirs() }
 
-    suspend fun load(uri: String, ms: Long): ImageBitmap? = withContext(Dispatchers.IO) {
-        val key = "$uri@$ms"
-        cache.get(key)?.let { return@withContext it }
-        val r = synchronized(readers) {
-            readers.getOrPut(uri) { android.media.MediaMetadataRetriever().apply { runCatching { setDataSource(context, Uri.parse(uri)) } } }
-        }
-        val bmp: Bitmap? = runCatching {
-            synchronized(r) {
-                r.getScaledFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 200, 200)
+    fun want(list: List<Pair<String, Long>>) { wanted = list }
+
+    suspend fun run(onLoaded: (String, ImageBitmap) -> Unit) = coroutineScope {
+        repeat(3) { worker ->
+            launch(Dispatchers.IO) {
+                while (isActive) {
+                    val next = synchronized(inflight) {
+                        wanted.firstOrNull { (u, ms) -> val k = "$u@$ms"; k !in done && k !in inflight }?.also { (u, ms) -> inflight += "$u@$ms" }
+                    }
+                    if (next == null) { delay(40); continue }
+                    val key = "${next.first}@${next.second}"
+                    val img = runCatching { load(worker, next.first, next.second) }.getOrNull()
+                    synchronized(inflight) { inflight -= key; done += key }
+                    if (img != null) withContext(Dispatchers.Main) { onLoaded(key, img) }
+                }
             }
-        }.getOrNull()
-        bmp?.let { f ->
-            val s = 120f / max(f.width, f.height)
-            val small = if (s < 1f) Bitmap.createScaledBitmap(f, (f.width * s).toInt().coerceAtLeast(1), (f.height * s).toInt().coerceAtLeast(1), true).also { if (it !== f) f.recycle() } else f
-            small.asImageBitmap().also { cache.put(key, it) }
         }
     }
+
+    private fun load(worker: Int, uri: String, ms: Long): ImageBitmap? {
+        val key = "$uri@$ms"
+        memory.get(key)?.let { return it }
+        val f = File(dir, sha(uri) + "_" + ms + ".jpg")
+        if (f.exists()) BitmapFactory.decodeFile(f.path)?.asImageBitmap()?.let { memory.put(key, it); return it }
+        val r = synchronized(readers) {
+            readers.getOrPut("$worker|$uri") { android.media.MediaMetadataRetriever().apply { runCatching { setDataSource(context, Uri.parse(uri)) } } }
+        }
+        val frame = r.getScaledFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 200, 200) ?: return null
+        val s = 120f / max(frame.width, frame.height)
+        val small = if (s < 1f) Bitmap.createScaledBitmap(frame, (frame.width * s).toInt().coerceAtLeast(1), (frame.height * s).toInt().coerceAtLeast(1), true).also { if (it !== frame) frame.recycle() } else frame
+        runCatching { f.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) } }
+        return small.asImageBitmap().also { memory.put(key, it) }
+    }
+
+    /** Já pronto na memória (as miniaturas de clipes da faixa de reordenar usam). */
+    suspend fun loadOne(uri: String, ms: Long): ImageBitmap? = withContext(Dispatchers.IO) { runCatching { load(9, uri, ms) }.getOrNull() }
 
     fun close() {
         synchronized(readers) { readers.values.forEach { runCatching { it.release() } }; readers.clear() }
     }
 
     companion object {
-        private val cache = LruCache<String, ImageBitmap>(260)
-        /** Quadros a cada 250 ms: o mesmo quadro serve para vários níveis de zoom. */
-        fun bucket(ms: Long) = (ms / 250) * 250 + 125
+        private val memory = LruCache<String, ImageBitmap>(400)
+        private fun sha(s: String) = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+
+        /** Quadros em degraus de 250 ms × 2ⁿ: com o zoom afastado, pede menos quadros. */
+        fun bucketSize(tileMs: Float): Long { var q = 250L; while (q < tileMs * 0.75f && q < 64_000) q *= 2; return q }
+        fun bucket(ms: Long, size: Long) = (ms / size) * size + size / 2
+        fun bucket(ms: Long) = bucket(ms, 250)
     }
 }

@@ -273,7 +273,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             if (moves) {
                 val clock = com.soundless.app.media.ClipClock(seg.first)
                 video += com.soundless.app.media.MotionEffect(req.motion, clock, m.displayWidth, m.displayHeight, m.rotation, edit.frame.aspect, orientation)
-                if (edit.transition in setOf(Transition.Flash, Transition.Whip, Transition.Mix, Transition.Fade)) {
+                run {
                     video += com.soundless.app.media.FlashEffect(req.motion, com.soundless.app.media.ClipClock(seg.first))
                 }
             }

@@ -70,6 +70,8 @@ data class CutsState(
     /** Vícios/repetições precisam das legendas (transcrição). */
     val needsTranscript: Boolean = false,
     val face: FaceState = FaceState.None,
+    /** Estabilizando (progresso) ou null. */
+    val stabProgress: Float? = null,
 )
 
 data class MontageWork(val label: String, val progress: Float)
@@ -141,9 +143,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val error: StateFlow<String?> = _error.asStateFlow()
 
     // histórico de ajustes (desfazer/refazer), com agrupamento de gestos contínuos
-    private val undo = ArrayDeque<Pair<CleanSettings, String?>>()
-    private val redo = ArrayDeque<Pair<CleanSettings, String?>>()
+    /** Estado da edição que o desfazer/refazer guarda: som, cortes, clipes, início/fim e música. */
+    private data class Snap(
+        val settings: CleanSettings, val presetId: String?, val edit: com.soundless.app.core.VideoEdit,
+        val montage: com.soundless.app.core.Montage, val hadMontage: Boolean, val trim: TrimRange,
+        val music: com.soundless.app.core.MusicSettings,
+    )
+    private val undo = ArrayDeque<Snap>()
+    private val redo = ArrayDeque<Snap>()
     private var lastPushAt = 0L
+    private var lastPushKind = ""
+    private var restoring = false
 
     private var waveJob: Job? = null
     private var analysisJob: Job? = null
@@ -407,21 +417,63 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val cur = _ui.value
         val next = transform(cur.settings)
         if (next == cur.settings) return
-        val now = System.currentTimeMillis()
-        if (now - lastPushAt > 700) { // um gesto contínuo vira um único passo de desfazer
-            undo.addLast(cur.settings to cur.presetId)
-            if (undo.size > 100) undo.removeFirst()
-            redo.clear()
-        }
-        lastPushAt = now
+        pushUndo("audio")
         commit(next, c.presets.all.firstOrNull { it.settings == next }?.id)
+    }
+
+    private fun snap(): Snap? {
+        val u = _ui.value
+        val m = u.media ?: return null
+        return Snap(u.settings, u.presetId, u.edit, u.montage ?: single(m, u.trim), u.montage != null, u.trim, u.music)
+    }
+
+    /** Guarda o estado antes de uma mudança. Um gesto contínuo do mesmo tipo vira um passo só. */
+    private fun pushUndo(kind: String, group: Boolean = true) {
+        if (restoring) return
+        val now = System.currentTimeMillis()
+        if (group && kind == lastPushKind && now - lastPushAt < 700) { lastPushAt = now; return }
+        val s = snap() ?: return
+        undo.addLast(s)
+        if (undo.size > 100) undo.removeFirst()
+        redo.clear()
+        lastPushAt = now
+        lastPushKind = kind
+        _ui.update { it.copy(canUndo = true, canRedo = false) }
+    }
+
+    private fun restore(s: Snap) {
+        val m = _ui.value.media ?: return
+        lastPushAt = 0
+        val cur = _ui.value.montage ?: single(m, _ui.value.trim)
+        // o arquivo atual serve para o estado guardado? (excluir/aparar/dividir não mudam o arquivo)
+        val sameFile = cur.sameFileAs(s.montage)
+        restoring = true
+        try {
+            live.settings = s.settings
+            val musicChanged = s.music.uri != _ui.value.music.uri
+            _ui.update {
+                it.copy(
+                    settings = s.settings, presetId = s.presetId, edit = s.edit, trim = s.trim, music = s.music,
+                    montage = if (sameFile) (if (s.hadMontage) s.montage else null) else it.montage,
+                    canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty(),
+                    analysis = (it.analysis as? AnalysisState.Ready)?.copy(stale = true) ?: it.analysis,
+                )
+            }
+            if (sameFile) { if (s.hadMontage) c.montages.put(m.uri, s.montage) else c.montages.remove(m.uri) }
+            if (musicChanged) { if (s.music.uri != null) loadMusicPreview() else musicPlayer?.stop() }
+            saveProject()
+            scheduleRecompute(0)
+            if (!sameFile) rebuild(s.montage, "Desfazendo")
+        } finally {
+            restoring = false
+        }
     }
 
     private fun commit(s: CleanSettings, presetId: String?) {
         live.settings = s
         _ui.update {
             it.copy(
-                settings = s, presetId = presetId, canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty(),
+                settings = s, presetId = presetId,
                 analysis = (it.analysis as? AnalysisState.Ready)?.copy(stale = true) ?: it.analysis,
             )
         }
@@ -429,27 +481,23 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun undo() {
+        if (_ui.value.montageWork != null) return
         val prev = undo.removeLastOrNull() ?: return
-        redo.addLast(_ui.value.settings to _ui.value.presetId)
-        lastPushAt = 0
-        commit(prev.first, prev.second)
+        snap()?.let { redo.addLast(it) }
+        restore(prev)
     }
 
     fun redo() {
+        if (_ui.value.montageWork != null) return
         val next = redo.removeLastOrNull() ?: return
-        undo.addLast(_ui.value.settings to _ui.value.presetId)
-        lastPushAt = 0
-        commit(next.first, next.second)
+        snap()?.let { undo.addLast(it) }
+        restore(next)
     }
 
     /** [keepMix]: modelos por tipo de ruído só mexem na limpeza, não no mixer. */
     fun applyPreset(p: Preset, keepMix: Boolean = false) {
         val cur = _ui.value
-        if (cur.settings != p.settings) {
-            undo.addLast(cur.settings to cur.presetId)
-            redo.clear()
-        }
-        lastPushAt = 0
+        if (cur.settings != p.settings) pushUndo("preset", group = false)
         // o ruído específico aprendido é do vídeo, não do modelo: continua ligado
         val next = p.settings.copy(profileReduction = cur.settings.profileReduction)
         commit(if (keepMix) next.withMixFrom(cur.settings) else next, p.id)
@@ -566,6 +614,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val minLen = 500L
         val s = startMs.coerceIn(0, media.durationMs - minLen)
         val e = endMs?.coerceIn(s + minLen, media.durationMs)?.takeIf { it < media.durationMs - 5 }
+        if (TrimRange(s, e) != _ui.value.trim) pushUndo("trim")
         _ui.update {
             it.copy(
                 trim = TrimRange(s, e),
@@ -644,6 +693,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             com.soundless.app.core.MotionPlan(
                 camSegments(keep, subs ?: doc), u.edit,
                 com.soundless.app.core.MotionPlan.impactsFrom(subs ?: doc), faceTrack, hardStarts(keep),
+                u.montage?.junctionKinds().orEmpty(), stabTrack.takeIf { u.edit.stabilize },
             )
         } else null
         val baseEdit = if (media.hasVideo) u.edit else u.edit.copy(transition = com.soundless.app.core.Transition.None, slowZoom = false, emphasisZoom = false, frame = com.soundless.app.core.Frame.Original)
@@ -747,6 +797,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun updateEdit(transform: (com.soundless.app.core.VideoEdit) -> com.soundless.app.core.VideoEdit) {
         val next = transform(_ui.value.edit)
         if (next == _ui.value.edit) return
+        pushUndo("edit")
         _ui.update { it.copy(edit = next) }
         saveProject()
         scheduleRecompute(40)
@@ -827,10 +878,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val camSegs = camSegments(segs, d)
         motionSegs = camSegs
         val plan = if (media.hasVideo && edit.movesVideo) {
-            com.soundless.app.core.MotionPlan(camSegs, edit, com.soundless.app.core.MotionPlan.impactsFrom(d), faceTrack, hardStarts(segs))
+            com.soundless.app.core.MotionPlan(camSegs, edit, com.soundless.app.core.MotionPlan.impactsFrom(d), faceTrack, hardStarts(segs), u.montage?.junctionKinds().orEmpty(), stabTrack.takeIf { edit.stabilize })
         } else null
         applyPreviewEffects(media, edit, plan)
         maybeTrackFace(media, edit)
+        maybeStabilize(media, edit)
 
         envelope = if (u.music.enabled) {
             val speech = com.soundless.app.core.DuckEnvelope.speechTimeline(segs, analysis, d?.words)
@@ -873,6 +925,115 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         for (s in k) { if (ms < s.first) return acc; acc += s.last - s.first }
         return acc
     }
+
+    // ---- estabilização
+
+    private var stabTrack: com.soundless.app.core.StabTrack? = null
+    private var stabFor: Uri? = null
+    private var stabJob: Job? = null
+
+    private fun maybeStabilize(media: MediaInfo, edit: com.soundless.app.core.VideoEdit) {
+        if (!media.hasVideo || !edit.stabilize) return
+        if (stabFor == media.uri && stabTrack != null) return
+        if (stabJob?.isActive == true) return
+        val app = getApplication<Application>()
+        val f = com.soundless.app.media.Stabilizer.fileFor(app, media)
+        stabJob = viewModelScope.launch {
+            val loaded = if (f.exists()) withContext(Dispatchers.IO) { com.soundless.app.media.Stabilizer.load(f) } else null
+            val t = loaded ?: runCatching {
+                _ui.update { it.copy(cuts = it.cuts.copy(stabProgress = 0f)) }
+                com.soundless.app.media.Stabilizer.compute(app, media, f) { p -> _ui.update { it.copy(cuts = it.cuts.copy(stabProgress = p)) } }
+            }.onFailure { e ->
+                if (e !is kotlinx.coroutines.CancellationException) {
+                    com.soundless.app.data.ErrorLog.record("Estabilizar", e, media.name)
+                    _error.value = "Não consegui estabilizar este vídeo."
+                }
+            }.getOrNull()
+            _ui.update { it.copy(cuts = it.cuts.copy(stabProgress = null)) }
+            if (t != null && _ui.value.media?.uri == media.uri) { stabTrack = t; stabFor = media.uri; scheduleRecompute(0) }
+        }
+    }
+
+    // ---- blocos da linha do tempo (o que fica de cada clipe, depois dos cortes)
+
+    /** Trechos que ficam (tempo do arquivo), já separados por clipe: os blocos da linha do tempo. */
+    fun pieces(): List<Pair<String, LongRange>> {
+        val u = _ui.value
+        val mt = clips() ?: return emptyList()
+        val keep = u.cuts.keep ?: mt.visible.map { it.kept }
+        val out = mutableListOf<Pair<String, LongRange>>()
+        for (r in keep) for (p in mt.visible) {
+            val a = maxOf(r.first, p.kept.first); val b = minOf(r.last, p.kept.last)
+            if (b - a > 30) out += p.clip.id to a..b
+        }
+        return out.sortedBy { it.second.first }
+    }
+
+    private fun com.soundless.app.core.VideoEdit.restoring(r: LongRange) = copy(
+        textCuts = textCuts.flatMap { t ->
+            if (t.last <= r.first || t.first >= r.last) listOf(t)
+            else listOfNotNull((t.first..r.first).takeIf { r.first - t.first > 20 }, (r.last..t.last).takeIf { t.last - r.last > 20 })
+        },
+        restored = restored + listOf(r),
+    )
+
+    /**
+     * Arrastar a alça de um bloco: para fora traz de volta o que tinha sido cortado (pausa,
+     * vício, pedaço apagado ou ponta aparada); para dentro corta. [old] e [new] em tempo do arquivo.
+     */
+    fun adjustPiece(old: LongRange, new: LongRange) {
+        val u = _ui.value
+        val m = u.media ?: return
+        val mt = clips() ?: return
+        val p = mt.placed.firstOrNull { old.first >= it.atMs && old.first < it.endMs } ?: return
+        val c = p.clip
+        val ns = new.first.coerceIn(p.atMs, (new.last - 200).coerceAtLeast(p.atMs))
+        val ne = new.last.coerceIn(ns + 200, p.endMs)
+        if (ns == old.first && ne == old.last) return
+        fun src(t: Long) = c.srcStart + (t - p.atMs)
+        var e = u.edit
+        var inMs = c.inMs
+        var outMs = c.outMs
+        if (ns < old.first) { if (ns < p.kept.first) inMs = src(ns); e = e.restoring(ns..old.first) }
+        else if (ns > old.first) { if (old.first <= p.kept.first + 5) inMs = src(ns) else e = e.copy(textCuts = e.textCuts + listOf(old.first..ns)) }
+        if (ne > old.last) { if (ne > p.kept.last) outMs = src(ne); e = e.restoring(old.last..ne) }
+        else if (ne < old.last) { if (old.last >= p.kept.last - 5) outMs = src(ne) else e = e.copy(textCuts = e.textCuts + listOf(ne..old.last)) }
+        pushUndo("piece", group = false)
+        if (u.montage == null) {
+            _ui.update { it.copy(edit = e, trim = TrimRange(inMs, outMs.takeIf { it < m.durationMs - 5 })) }
+        } else {
+            val next = u.montage.update(c.id) { it.copy(inMs = inMs, outMs = outMs) }
+            c.montages.put(m.uri, next)
+            _ui.update { it.copy(edit = e, montage = next) }
+        }
+        _ui.update { it.copy(analysis = (it.analysis as? AnalysisState.Ready)?.copy(stale = true) ?: it.analysis) }
+        saveProject()
+        scheduleRecompute(0)
+    }
+
+    /** Exclui um bloco: o clipe inteiro (se for só ele) ou só aquele trecho. */
+    fun deletePiece(r: LongRange) {
+        val u = _ui.value
+        val mt = clips() ?: return
+        val p = mt.visible.firstOrNull { r.first >= it.kept.first - 5 && r.first < it.kept.last } ?: return
+        val all = pieces()
+        if (all.size < 2) return
+        val ofClip = all.filter { it.first == p.clip.id }
+        if (ofClip.size == 1 && u.montage != null && mt.visible.size > 1) { removeClip(p.clip.id); return }
+        updateEdit { it.copy(textCuts = it.textCuts + listOf(r)) }
+    }
+
+    /** Transição de uma emenda (ou de todas). Sem clipes, vale para os cortes. */
+    fun setJunctionTransition(clipId: String?, t: com.soundless.app.core.Transition, all: Boolean) {
+        val mt = _ui.value.montage
+        if (mt == null || (clipId == null && !all)) { updateEdit { it.copy(transition = t) }; return }
+        val first = mt.visible.firstOrNull()?.clip?.id
+        commitMontage(
+            com.soundless.app.core.Montage(mt.clips.map { c -> if (c.id != first && (all || c.id == clipId)) c.copy(transitionIn = t) else c }),
+        )
+    }
+
+    fun setStabilize(on: Boolean) = updateEdit { it.copy(stabilize = on) }
 
     // ---- rosto
 
@@ -967,8 +1128,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     effectsFrame = edit.frame
                 }
                 // formato mudou: novos efeitos (o tamanho do quadro de saída muda)
+                // formato mudou: player novo (trocar os efeitos no mesmo player deixava a imagem fora do lugar)
                 effectsFrame != edit.frame || previewMotion == null -> {
-                    player.setVideoEffects(newPreviewEffects(media, edit.frame, plan))
+                    rebuildPlayer(newPreviewEffects(media, edit.frame, plan), media, player.currentPosition, player.isPlaying)
                     effectsFrame = edit.frame
                 }
             }
@@ -1010,6 +1172,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         runCatching {
             getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        pushUndo("music", group = false)
         _ui.update { it.copy(music = it.music.copy(uri = uri.toString(), name = name, startMs = 0)) }
         saveProject()
         loadMusicPreview()
@@ -1018,6 +1181,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeMusic() {
         musicPlayer?.stop()
+        pushUndo("music", group = false)
         _ui.update { it.copy(music = com.soundless.app.core.MusicSettings()) }
         saveProject()
         scheduleRecompute(0)
@@ -1027,6 +1191,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val before = _ui.value.music
         val next = transform(before)
         if (next == before) return
+        pushUndo("music")
         _ui.update { it.copy(music = next) }
         saveProject()
         if (next.startMs != before.startMs) musicPlayer?.seekTo(next.startMs)
@@ -1144,6 +1309,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val j = i + delta
         if (i < 0 || j !in vis.indices) return
         vis.add(j, vis.removeAt(i))
+        pushUndo("order", group = false)
         rebuild(com.soundless.app.core.Montage(vis), "Reorganizando os clipes")
     }
 
@@ -1156,6 +1322,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val j = index.coerceIn(0, vis.lastIndex)
         if (i == j) return
         vis.add(j, vis.removeAt(i))
+        pushUndo("order", group = false)
         rebuild(com.soundless.app.core.Montage(vis), "Reorganizando os clipes")
     }
 
@@ -1167,6 +1334,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val byId = vis.associateBy { it.id }
         val next = ids.mapNotNull { byId[it] }
         if (next.size != vis.size) return
+        pushUndo("order", group = false)
         rebuild(com.soundless.app.core.Montage(next), "Reorganizando os clipes")
     }
 
@@ -1179,6 +1347,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val i = base.clips.indexOfFirst { it.id == id }
         if (i < 0) return
         val copy = base.clips[i].copy(id = com.soundless.app.core.Montage.newId())
+        pushUndo("order", group = false)
         rebuild(com.soundless.app.core.Montage(base.clips.toMutableList().apply { add(i + 1, copy) }), "Duplicando o clipe")
     }
 
@@ -1197,6 +1366,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (added.isEmpty()) { _error.value = "Não consegui abrir os vídeos escolhidos."; return@launch }
             val base = _ui.value.montage ?: single(m, _ui.value.trim)
+            pushUndo("order", group = false)
             rebuild(com.soundless.app.core.Montage(base.clips + added), if (added.size == 1) "Juntando o clipe novo" else "Juntando ${added.size} clipes novos")
         }
     }
@@ -1206,6 +1376,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun commitMontage(next: com.soundless.app.core.Montage) {
         val m = _ui.value.media ?: return
         if (next == _ui.value.montage) return
+        pushUndo("clips", group = false)
         c.montages.put(m.uri, next)
         _ui.update { it.copy(montage = next, analysis = (it.analysis as? AnalysisState.Ready)?.copy(stale = true) ?: it.analysis) }
         saveProject()
@@ -1247,6 +1418,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             }
             val newUri = Uri.fromFile(out)
             val f = com.soundless.app.core.Montage.mapper(old, target)
+            // o histórico passa a valer no arquivo novo
+            fun remapSnap(x: Snap) = x.copy(edit = x.edit.remapped(f), trim = TrimRange(), hadMontage = true)
+            val u2 = undo.map(::remapSnap); undo.clear(); undo.addAll(u2)
+            val r2 = redo.map(::remapSnap); redo.clear(); redo.addAll(r2)
             val d = doc ?: withContext(Dispatchers.IO) { c.subtitles.load(media.uri) }
             withContext(Dispatchers.IO) {
                 d?.let { c.subtitles.save(newUri, it.remapped(f, target.junctions())) }

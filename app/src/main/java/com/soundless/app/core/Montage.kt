@@ -21,6 +21,8 @@ data class MontageClip(
     val outMs: Long = srcEnd,
     /** Excluído: some na hora (vira corte) e sai do arquivo na próxima montagem. */
     val removed: Boolean = false,
+    /** Transição na entrada deste clipe (emenda com o anterior). Null = a mesma dos cortes. */
+    val transitionIn: Transition? = null,
 ) {
     val length get() = srcEnd - srcStart
     val keptMs get() = (outMs - inMs).coerceAtLeast(0)
@@ -69,6 +71,9 @@ data class Montage(val clips: List<MontageClip>) {
     /** Começo de cada clipe depois do primeiro (as emendas), em tempo do arquivo. */
     fun junctions(): List<Long> = visible.drop(1).map { it.kept.first }
 
+    /** Transição escolhida em cada emenda (só as que têm escolha própria). */
+    fun junctionKinds(): Map<Long, Transition> = visible.drop(1).mapNotNull { p -> p.clip.transitionIn?.let { p.kept.first to it } }.toMap()
+
     fun locate(ms: Long): Pair<MontageClip, Long>? {
         val p = placed.firstOrNull { ms >= it.atMs && ms < it.endMs } ?: placed.lastOrNull()?.takeIf { ms == it.endMs } ?: return null
         return p.clip to (p.clip.srcStart + (ms - p.atMs))
@@ -101,7 +106,7 @@ data class Montage(val clips: List<MontageClip>) {
         clips.forEach { c ->
             put(
                 JSONObject().put("id", c.id).put("uri", c.uri).put("name", c.name).put("sourceMs", c.sourceMs)
-                    .put("srcStart", c.srcStart).put("srcEnd", c.srcEnd).put("in", c.inMs).put("out", c.outMs).put("removed", c.removed),
+                    .put("srcStart", c.srcStart).put("srcEnd", c.srcEnd).put("in", c.inMs).put("out", c.outMs).put("removed", c.removed).put("tr", c.transitionIn?.name ?: ""),
             )
         }
     })
@@ -115,6 +120,7 @@ data class Montage(val clips: List<MontageClip>) {
                     MontageClip(
                         c.getString("id"), c.getString("uri"), c.optString("name"), c.getLong("sourceMs"),
                         c.getLong("srcStart"), c.getLong("srcEnd"), c.getLong("in"), c.getLong("out"), c.optBoolean("removed"),
+                        c.optString("tr").takeIf { it.isNotBlank() }?.let { n -> runCatching { Transition.valueOf(n) }.getOrNull() },
                     )
                 },
             )

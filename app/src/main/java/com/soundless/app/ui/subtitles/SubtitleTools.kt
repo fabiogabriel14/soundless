@@ -144,6 +144,10 @@ fun SubtitleTools(
         }
         var tool by rememberSaveable { mutableStateOf(if (u.dynamicApplied) SubTool.Dynamic else SubTool.Text) }
         LaunchedEffect(tool) { vm.setEditingHook(tool == SubTool.Hook) }
+        // a aba Edição pediu uma ferramenta (ex.: Título)
+        LaunchedEffect(u.openTool) {
+            u.openTool?.let { n -> SubTool.entries.firstOrNull { it.name == n }?.let { tool = it }; vm.requestTool(null) }
+        }
         val selected = u.selected?.takeIf { it in doc.words.indices }
 
         if (!compact) {

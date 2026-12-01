@@ -75,6 +75,8 @@ data class HookTitle(
     val positionY: Float = 0.2f,
     /** Passa por trás da pessoa (recorte da pessoa por cima do título). */
     val behind: Boolean = false,
+    /** Quando entra (tempo do vídeo final). */
+    val startMs: Long = 0,
 )
 
 enum class SubAnimation(val label: String, val detail: String, val group: String) {

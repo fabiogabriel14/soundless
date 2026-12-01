@@ -80,6 +80,8 @@ class MotionState {
     var flash = 0f
     /** Escurecimento 0..1 (transição Escurecer). */
     var dark = 0f
+    /** Luz quente 0..1 (transição Flare). */
+    var flare = 0f
     /** Centro do enquadramento (formato diferente do original). */
     var fx = 0.5f
     var fy = 0.42f
@@ -88,7 +90,7 @@ class MotionState {
     var follow = 1f
 
     fun reset() {
-        scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; dark = 0f; fx = 0.5f; fy = 0.42f; follow = 1f
+        scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; dark = 0f; flare = 0f; fx = 0.5f; fy = 0.42f; follow = 1f
     }
 }
 
@@ -105,10 +107,14 @@ class MotionPlan(
     private val face: FaceTrack?,
     /** Inícios de trecho que são cortes de verdade ou emendas de clipes (não só começo de frase). */
     private val hardStarts: Set<Long> = emptySet(),
+    /** Transição escolhida em cada emenda de clipes (início do clipe → efeito). */
+    private val junctionKinds: Map<Long, Transition> = emptyMap(),
+    /** Correção de tremido (estabilização). */
+    private val stab: StabTrack? = null,
 ) {
     /** Efeito de entrada de cada trecho (o "Automático" varia sem repetir). */
     private val kinds: List<Transition> = segments.indices.map { i ->
-        when (edit.transition) {
+        junctionKinds[segments[i].first] ?: when (edit.transition) {
             Transition.Mix -> {
                 val cycle = listOf(Transition.PunchIn, Transition.Impact, Transition.PunchIn, Transition.Flash, Transition.Whip, Transition.PunchIn, Transition.Shake)
                 cycle[(i * 5 + i / 7) % cycle.size]
@@ -181,7 +187,10 @@ class MotionPlan(
         val alternate = edit.transition == Transition.PunchIn || edit.transition == Transition.Mix
         if (alternate && i % 2 == 1) z *= 1f + 0.08f + 0.16f * k
 
-        if (i > 0) when (kinds[i]) {
+        val kin = if (i > 0) kinds[i] else Transition.None
+        val isHard = seg.first in hardStarts
+        // efeitos de entrada
+        if (i > 0 && (!kin.hardOnly || isHard)) when (kin) {
             Transition.Impact -> {
                 val e = (t / 280f).coerceIn(0f, 1f)
                 z *= 1f + (0.12f + 0.25f * k) * (1f - e) * (1f - e)
@@ -209,17 +218,33 @@ class MotionPlan(
                     out.flash = max(out.flash, r * 0.18f)
                 }
             }
+            Transition.Fade, Transition.FadeIn -> { val h = half(kin, k); if (t < h) out.dark = max(out.dark, 1f - t / h) }
+            Transition.White -> { val h = half(kin, k); if (t < h) out.flash = max(out.flash, (1f - t / h) * 0.95f) }
+            Transition.Flare -> {
+                val h = half(kin, k)
+                if (t < h) { val v = 1f - t / h; out.flare = max(out.flare, v * v); z *= 1f + 0.05f * v }
+            }
+            Transition.ZoomIn -> {
+                val e = (t / 260f).coerceIn(0f, 1f)
+                z *= 1f + 0.3f * (1f - e) * (1f - e)
+            }
             else -> Unit
         }
-
-        // Escurecer: some no fim do trecho anterior e volta no começo deste (só em corte de verdade)
-        if (edit.transition == Transition.Fade) {
-            val half = 160f + 140f * k
-            if (i > 0 && seg.first in hardStarts && t < half) out.dark = max(out.dark, 1f - t / half)
-            val next = segments.getOrNull(i + 1)
-            if (next != null && next.first in hardStarts) {
-                val left = (seg.last - srcMs).toFloat()
-                if (left < half) out.dark = max(out.dark, 1f - left.coerceAtLeast(0f) / half)
+        // efeitos de saída: o trecho anterior já prepara a entrada do próximo
+        val next = segments.getOrNull(i + 1)
+        if (next != null && next.first in hardStarts) {
+            val kout = kinds[i + 1]
+            val left = (seg.last - srcMs).toFloat().coerceAtLeast(0f)
+            val h = half(kout, k)
+            if (left < h) {
+                val v = 1f - left / h
+                when (kout) {
+                    Transition.Fade, Transition.FadeOut -> out.dark = max(out.dark, v)
+                    Transition.White -> out.flash = max(out.flash, v * 0.95f)
+                    Transition.Flare -> { out.flare = max(out.flare, v * v); z *= 1f + 0.05f * v }
+                    Transition.ZoomIn -> z *= 1f + 0.3f * v * v
+                    else -> Unit
+                }
             }
         }
 
@@ -244,7 +269,25 @@ class MotionPlan(
             val eased = env * env * (3f - 2f * env)
             z *= 1f + (0.07f + 0.10f * k) * eased
         }
+        // estabilização: desloca o quadro contra o tremido, com uma aproximação fixa para não aparecer borda
+        stab?.let { st ->
+            if (st.at(srcMs, stabTmp)) {
+                z *= st.zoom
+                out.jx += stabTmp[0] * 2f * z
+                out.jy -= stabTmp[1] * 2f * z
+            }
+        }
         out.scale = z.coerceIn(1f, 2.5f)
+    }
+
+    private val stabTmp = FloatArray(2)
+
+    private fun half(t: Transition, k: Float): Float = when (t) {
+        Transition.Fade, Transition.White -> 180f + 160f * k
+        Transition.FadeIn, Transition.FadeOut -> 260f + 240f * k
+        Transition.Flare -> 220f + 180f * k
+        Transition.ZoomIn -> 220f + 120f * k
+        else -> 200f
     }
 
     companion object {
@@ -340,5 +383,22 @@ object Camera {
         m[0] = a; m[1] = 0f; m[2] = ox
         m[3] = 0f; m[4] = d; m[5] = oy
         m[6] = 0f; m[7] = 0f; m[8] = 1f
+    }
+}
+
+
+/**
+ * Correção de tremido calculada no aparelho: para cada instante, quanto deslocar o quadro
+ * (frações da largura/altura) para seguir um caminho suave em vez do caminho tremido.
+ */
+class StabTrack(private val stepMs: Int, private val xy: FloatArray, val zoom: Float) {
+    private val n = xy.size / 2
+    fun at(ms: Long, out: FloatArray): Boolean {
+        if (n < 2) return false
+        val f = (ms.toFloat() / stepMs).coerceIn(0f, (n - 1).toFloat())
+        val i = f.toInt().coerceAtMost(n - 2); val k = f - i
+        out[0] = xy[i * 2] + (xy[i * 2 + 2] - xy[i * 2]) * k
+        out[1] = xy[i * 2 + 1] + (xy[i * 2 + 3] - xy[i * 2 + 1]) * k
+        return true
     }
 }

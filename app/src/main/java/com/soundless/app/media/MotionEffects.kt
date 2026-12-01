@@ -140,17 +140,19 @@ class FlashEffect(
         val p = plan
         var f = 0f
         var d = 0f
+        var fl = 0f
         if (p != null && !useHdr) {
             p.at(clock.sourceMs(presentationTimeUs), state)
             f = state.flash.coerceIn(0f, 0.95f)
             d = state.dark.coerceIn(0f, 1f)
+            fl = state.flare.coerceIn(0f, 1f)
         }
-        // cor = (cor * (1 − f) + f) * (1 − d)  (matriz 4×4 em colunas)
-        val g = (1f - f) * (1f - d)
+        // cor = (cor * (1 − f) * (1 − 0,45 fl) + f + fl · luz quente) * (1 − d)  (matriz 4×4 em colunas)
+        val g = (1f - f) * (1f - 0.45f * fl) * (1f - d)
         val o = f * (1f - d)
         java.util.Arrays.fill(m, 0f)
         m[0] = g; m[5] = g; m[10] = g; m[15] = 1f
-        m[12] = o; m[13] = o; m[14] = o
+        m[12] = o + fl * 0.95f * (1f - d); m[13] = o + fl * 0.62f * (1f - d); m[14] = o + fl * 0.22f * (1f - d)
         return m
     }
 }
