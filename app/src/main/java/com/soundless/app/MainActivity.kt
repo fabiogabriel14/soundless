@@ -258,8 +258,8 @@ class MainActivity : ComponentActivity() {
                     Modifier
                         .padding(16.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Palette.Raised)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Palette.RaisedSolid)
                         .border(1.dp, Palette.LineStrong, RoundedCornerShape(12.dp))
                         .clickable { toast = null }
                         .padding(14.dp),

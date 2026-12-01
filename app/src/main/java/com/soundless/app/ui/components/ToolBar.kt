@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.soundless.app.ui.icons.Ph
 import androidx.compose.ui.unit.dp
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 
 data class ToolItem(val label: String, val icon: ImageVector, val badge: Boolean = false)
@@ -62,8 +63,7 @@ fun ToolBar(items: List<ToolItem>, selected: Int, onSelect: (Int) -> Unit, modif
                     Column(
                         Modifier
                             .width(itemW)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) Palette.Raised else Palette.Bg)
+                            .then(if (on) Modifier.card(RoundedCornerShape(12.dp)) else Modifier.clip(RoundedCornerShape(12.dp)))
                             .clickable { onSelect(i) }
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,

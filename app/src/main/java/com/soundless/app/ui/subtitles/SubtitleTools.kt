@@ -81,6 +81,7 @@ import com.soundless.app.ui.editor.fmtTime
 import com.soundless.app.ui.editor.MenuItem
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 import java.util.Locale
 import kotlin.math.abs
@@ -166,7 +167,7 @@ fun SubtitleTools(
             (u.phase as? SubPhase.Working)?.let { WorkingCard(it, vm::cancel) }
             u.notice?.let { n ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Palette.Panel)
+                    Modifier.fillMaxWidth().card(RoundedCornerShape(10.dp))
                         .clickable { vm.clearNotice() }.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -212,8 +213,7 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
         Row(
             Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (word != null) Palette.SignalDeep else Palette.Panel)
+                .card(RoundedCornerShape(10.dp), selected = word != null)
                 .border(1.dp, if (word != null) Palette.Signal.copy(alpha = 0.55f) else Palette.Line, RoundedCornerShape(10.dp))
                 .padding(start = 10.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -287,8 +287,7 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
                 Column(
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Palette.Panel)
+                        .card(RoundedCornerShape(12.dp))
                         .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
                         .clickable { vm.applyDynamic(th.id, energy) },
                 ) {
@@ -358,8 +357,7 @@ private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundl
     } else 1300f
     Column(
         modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Palette.Panel)
+            .card(RoundedCornerShape(12.dp))
             .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
             .clickable { vm.style { style } },
     ) {
@@ -440,7 +438,7 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
         Hint("Cada cartão é uma legenda. Toque na ✂ para começar uma legenda nova ali; toque em “Juntar” para unir com a de baixo.")
         cues.forEachIndexed { k, cue ->
             Column(
-                Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                Modifier.fillMaxWidth().padding(top = 8.dp).card(RoundedCornerShape(12.dp))
                     .border(1.dp, Palette.Line, RoundedCornerShape(12.dp)).padding(10.dp),
             ) {
                 Text(fmtTime(cue.startMs), style = Type.Value.copy(color = Palette.TextFaint, fontSize = Type.Small.fontSize))
@@ -714,7 +712,7 @@ private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
             row.forEach { st ->
                 val on = h.styleId == st.id
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                    Modifier.weight(1f).card(RoundedCornerShape(12.dp))
                         .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
                         .clickable { vm.setHook { x -> (x ?: h).copy(styleId = st.id, text = (x?.text ?: text).ifBlank { "Seu título aqui" }) } },
                 ) {
@@ -755,7 +753,7 @@ private fun TranslateTool(vm: SubtitlesViewModel, doc: SubtitleDoc, u: Subtitles
             row.forEach { l ->
                 val on = u.translateTo == l.code
                 Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) Palette.SignalDeep else Palette.Panel)
+                    Modifier.weight(1f).card(RoundedCornerShape(10.dp), selected = on)
                         .border(1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(10.dp))
                         .clickable { vm.setTranslateTarget(l.code) }.padding(horizontal = 10.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -803,8 +801,7 @@ private fun TranslationSync(vm: SubtitlesViewModel, doc: SubtitleDoc, host: Subt
         val ks = owned[i].orEmpty()
         val original = ks.joinToString(" ") { k -> cues[k].wordIdx.joinToString(" ") { doc.words[it].text.trim() } }
         Column(
-            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp))
-                .background(if (on) Palette.SignalDeep else Palette.Panel)
+            Modifier.fillMaxWidth().padding(top = 6.dp).card(RoundedCornerShape(10.dp), selected = on)
                 .border(1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(10.dp))
                 .clickable {
                     sel = if (on) null else i
@@ -874,7 +871,7 @@ private fun EmojiTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
         com.soundless.app.core.Emojis.picker.forEach { e ->
             val on = w.emoji == e
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Palette.SignalDeep else Palette.Panel)
+                Modifier.size(44.dp).card(RoundedCornerShape(10.dp), selected = on)
                     .border(1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(10.dp))
                     .clickable { vm.setEmoji(selected, if (on) null else e) },
                 contentAlignment = Alignment.Center,
@@ -967,7 +964,7 @@ private fun MyStylesSection(vm: SubtitlesViewModel, doc: SubtitleDoc) {
                     val on = doc.style == m.style
                     val sample = remember(m.style) { SubtitlePresets.sample(m.style) }
                     Column(
-                        Modifier.weight(1f).height(118.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+                        Modifier.weight(1f).height(118.dp).card(RoundedCornerShape(12.dp))
                             .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
                             .combinedClickable(onClick = { vm.applyMyStyle(m) }, onLongClick = { menuFor = m }),
                     ) {
@@ -1169,7 +1166,7 @@ private fun Divider() = Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).he
 @Composable
 private fun WorkingCard(ph: SubPhase.Working, onCancel: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel)
+        Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp))
             .border(1.dp, Palette.Line, RoundedCornerShape(14.dp)).padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1188,7 +1185,7 @@ private fun WorkingCard(ph: SubPhase.Working, onCancel: () -> Unit) {
 
 @Composable
 private fun ErrorCard(msg: String, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel).border(1.dp, Palette.Danger.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp)).border(1.dp, Palette.Danger.copy(alpha = 0.4f), RoundedCornerShape(14.dp)).padding(16.dp)) {
         Text(msg, style = Type.Body.copy(color = Palette.Text))
         Spacer(Modifier.height(10.dp))
         SecondaryButton(Ph.ArrowsClockwise, "Tentar de novo", onClick = onRetry)
@@ -1200,7 +1197,7 @@ private fun ErrorCard(msg: String, onRetry: () -> Unit) {
 @Composable
 private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: String, onGenerate: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel)
+        Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp))
             .border(1.dp, Palette.Line, RoundedCornerShape(14.dp)).padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1302,7 +1299,7 @@ private fun LyricTool(vm: SubtitlesViewModel, v: com.soundless.app.core.LyricVid
             )
         }
         Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Panel)
+            Modifier.size(52.dp).card(RoundedCornerShape(10.dp))
                 .border(if (v.imageUri != null) 2.dp else 1.dp, if (v.imageUri != null) Palette.Signal else Palette.Line, RoundedCornerShape(10.dp))
                 .clickable { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             contentAlignment = Alignment.Center,

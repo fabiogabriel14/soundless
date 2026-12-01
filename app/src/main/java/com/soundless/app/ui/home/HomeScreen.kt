@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.soundless.app.data.Project
 import com.soundless.app.media.MediaProbe
 import com.soundless.app.ui.components.ConfirmDialog
@@ -54,6 +55,7 @@ import com.soundless.app.ui.components.Overline
 import com.soundless.app.ui.editor.fmtTime
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,7 +89,7 @@ fun HomeScreen(recent: List<Project>, activeJobs: Int, loading: Boolean, actions
                         Box(
                             Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 4.dp).size(16.dp).clip(CircleShape).background(Palette.Signal),
                             contentAlignment = Alignment.Center,
-                        ) { Text("$activeJobs", style = Type.Overline.copy(color = Palette.Bg)) }
+                        ) { Text("$activeJobs", style = Type.Value.copy(fontSize = 10.sp, color = Palette.Bg)) }
                     }
                 }
                 IconBtn(Ph.GearSix, "Configurações", actions.openSettings)
@@ -148,7 +150,7 @@ private fun Wordmark() {
             }
         }
         Spacer(Modifier.width(8.dp))
-        Text("SOUNDLESS", style = Type.Overline.copy(color = Palette.Text))
+        Text("Soundless", style = Type.Title)
     }
 }
 
@@ -156,8 +158,7 @@ private fun Wordmark() {
 private fun Tile(icon: ImageVector, title: String, sub: String, onClick: () -> Unit, modifier: Modifier) {
     Column(
         modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Palette.Panel)
+            .card(RoundedCornerShape(16.dp))
             .border(1.dp, Palette.Line, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(14.dp),
@@ -188,7 +189,7 @@ private fun ProjectCard(p: Project, actions: HomeActions, modifier: Modifier) {
             .combinedClickable(onClick = { actions.openProject(p) }, onLongClick = { menu = true }),
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(14.dp)).background(Palette.Panel)
+            Modifier.fillMaxWidth().aspectRatio(0.8f).card(RoundedCornerShape(14.dp))
                 .border(1.dp, Palette.Line, RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
         ) {

@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -177,28 +180,35 @@ fun <T> Segmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    // indicador em vidro que desliza até a opção tocada
+    val idx = options.indexOf(selected).coerceAtLeast(0)
+    androidx.compose.foundation.layout.BoxWithConstraints(
         modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Palette.Bg)
-            .border(1.dp, Palette.Line, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0x47000000))
+            .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp))
             .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        options.forEach { opt ->
-            val on = opt == selected
-            val bg by animateColorAsState(if (on) Palette.Raised else Color.Transparent, label = "seg")
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(bg)
-                    .then(if (on) Modifier.border(1.dp, Palette.LineStrong, RoundedCornerShape(7.dp)) else Modifier)
-                    .clickable { onSelect(opt) }
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(label(opt), style = Type.Label.copy(color = if (on) Palette.Text else Palette.TextDim), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
+        val n = options.size.coerceAtLeast(1)
+        val w = maxWidth / n
+        val x by androidx.compose.animation.core.animateDpAsState(
+            w * idx, androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 520f), label = "seg",
+        )
+        Box(Modifier.offset(x = x).width(w).height(38.dp).card(RoundedCornerShape(11.dp)).background(Palette.Raised))
+        Row(Modifier.fillMaxWidth().height(38.dp)) {
+            options.forEach { opt ->
+                val on = opt == selected
+                val c by animateColorAsState(if (on) Palette.Text else Palette.TextDim, label = "segc")
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(11.dp))
+                        .clickable { onSelect(opt) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label(opt), style = Type.Label.copy(color = c, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
+                }
             }
         }
     }
@@ -219,9 +229,7 @@ fun Section(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Palette.Panel)
-            .border(1.dp, Palette.Line, RoundedCornerShape(14.dp)),
+            .card(RoundedCornerShape(18.dp)),
     ) {
         Row(
             Modifier
@@ -233,14 +241,14 @@ fun Section(
             Icon(icon, null, tint = Palette.TextDim, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title.uppercase(), style = Type.Overline.copy(color = Palette.TextDim))
+                Text(title, style = Type.Overline.copy(color = Palette.TextDim))
                 Text(summary, style = Type.Small, maxLines = 1)
             }
             Icon(Ph.CaretDown, null, tint = Palette.TextFaint, modifier = Modifier.size(16.dp).rotate(rot))
         }
         AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Line))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
                 Spacer(Modifier.height(6.dp))
                 content()
             }
@@ -250,8 +258,8 @@ fun Section(
 
 @Composable
 fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit, hint: String? = null) {
-    val knob by animateFloatAsState(if (checked) 1f else 0f, label = "toggle")
-    val track by animateColorAsState(if (checked) Palette.SignalDeep else Palette.Bg, label = "track")
+    val knob by animateFloatAsState(if (checked) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 600f), label = "toggle")
+    val track by animateColorAsState(if (checked) Palette.Signal else Color(0x2EFFFFFF), label = "track")
     Row(
         Modifier
             .fillMaxWidth()
@@ -263,20 +271,20 @@ fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit, hint: S
             Text(label, style = Type.Label)
             if (hint != null) Text(hint, style = Type.Small)
         }
+        // chave estilo iOS: trilho âmbar, botão que desliza com mola
         Box(
             Modifier
-                .size(width = 40.dp, height = 22.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(track)
-                .border(1.dp, if (checked) Palette.Signal.copy(alpha = 0.5f) else Palette.LineStrong, RoundedCornerShape(11.dp)),
+                .size(width = 48.dp, height = 28.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(track),
         ) {
             Box(
                 Modifier
                     .padding(3.dp)
-                    .padding(start = (18 * knob).dp)
-                    .size(16.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (checked) Palette.Signal else Palette.TextFaint),
+                    .offset(x = (20 * knob).dp)
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (checked) Color(0xFF16130A) else Color(0xFFE9E7E1)),
             )
         }
     }

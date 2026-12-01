@@ -48,6 +48,7 @@ import com.soundless.app.ui.components.IconBtn
 import com.soundless.app.ui.editor.fmtTime
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,8 +119,7 @@ fun GalleryScreen(
         }
         if (partial) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Palette.Panel).clickable(onClick = onAskMore).padding(12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).card(RoundedCornerShape(10.dp)).clickable(onClick = onAskMore).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Ph.Info, null, tint = Palette.Signal, modifier = Modifier.size(16.dp))
@@ -152,7 +152,7 @@ private fun Tile(v: LocalVideo, onClick: () -> Unit) {
     val ctx = LocalContext.current
     var bmp by remember(v.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(v.uri) { bmp = withContext(Dispatchers.IO) { LocalGallery.thumb(ctx, v.uri) } }
-    Box(Modifier.aspectRatio(1f).background(Palette.Panel).clickable(onClick = onClick)) {
+    Box(Modifier.aspectRatio(1f).background(Palette.PanelSolid).clickable(onClick = onClick)) {
         bmp?.let { Image(it.asImageBitmap(), v.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Text(
             fmtTime(v.durationMs), style = Type.Small.copy(color = androidx.compose.ui.graphics.Color.White),

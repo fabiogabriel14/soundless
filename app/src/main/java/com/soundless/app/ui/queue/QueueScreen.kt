@@ -38,6 +38,7 @@ import com.soundless.app.ui.components.IconBtn
 import com.soundless.app.ui.components.Overline
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 
 @UnstableApi
@@ -82,8 +83,7 @@ private fun JobCard(job: ExportJob, queue: ExportQueue) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Palette.Panel)
+            .card(RoundedCornerShape(14.dp))
             .border(1.dp, Palette.Line, RoundedCornerShape(14.dp))
             .padding(14.dp),
     ) {

@@ -31,6 +31,7 @@ import com.soundless.app.ui.components.PrimaryButton
 import com.soundless.app.ui.components.SecondaryButton
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 import java.util.Locale
 
@@ -42,7 +43,7 @@ fun MusicTools(vm: EditorViewModel, u: EditorUi, onPick: () -> Unit, modifier: M
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         if (!m.enabled) {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel)
+                Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp))
                     .border(1.dp, Palette.Line, RoundedCornerShape(14.dp)).padding(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -60,7 +61,7 @@ fun MusicTools(vm: EditorViewModel, u: EditorUi, onPick: () -> Unit, modifier: M
             return@Column
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+            Modifier.fillMaxWidth().card(RoundedCornerShape(12.dp))
                 .border(1.dp, Palette.Line, RoundedCornerShape(12.dp)).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

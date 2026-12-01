@@ -49,6 +49,7 @@ import com.soundless.app.ui.components.ToolBar
 import com.soundless.app.ui.components.ToolItem
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 import java.util.Locale
 
@@ -132,7 +133,7 @@ private fun Summary(u: EditorUi) {
     val total = u.trim.lengthMs(media.durationMs)
     val n = (c.keep?.size ?: 1) - 1
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).card(RoundedCornerShape(12.dp))
             .border(1.dp, Palette.Line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -215,8 +216,7 @@ private fun StylesTool(vm: EditorViewModel, e: VideoEdit, video: Boolean) {
             row.forEach { st ->
                 val on = st.apply(e) == e
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (on) Palette.SignalDeep else Palette.Panel)
+                    Modifier.weight(1f).card(RoundedCornerShape(12.dp), selected = on)
                         .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
                         .clickable { vm.applyCutStyle(st) }.padding(12.dp),
                 ) {
@@ -269,7 +269,7 @@ private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit
     val e = u.edit
     if (u.cuts.needsTranscript) {
         Column(
-            Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+            Modifier.fillMaxWidth().padding(top = 8.dp).card(RoundedCornerShape(12.dp))
                 .border(1.dp, Palette.Line, RoundedCornerShape(12.dp)).padding(14.dp),
         ) {
             Text("Precisa das legendas", style = Type.Label)
@@ -296,8 +296,7 @@ private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit
         }
         val enabledKind = when (d.kind) { DisfluencyKind.Filler -> e.fillers; DisfluencyKind.Repeat -> e.repeats; DisfluencyKind.Sound -> e.sounds; DisfluencyKind.Retake -> e.retakes }
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp))
-                .background(Palette.Panel).clickable { onSeek((d.cut.first - 900).coerceAtLeast(0)) }
+            Modifier.fillMaxWidth().padding(vertical = 3.dp).card(RoundedCornerShape(10.dp)).clickable { onSeek((d.cut.first - 900).coerceAtLeast(0)) }
                 .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -378,7 +377,7 @@ private fun FrameTool(vm: EditorViewModel, u: EditorUi) {
             row.forEach { f ->
                 val on = e.frame == f
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) Palette.SignalDeep else Palette.Panel)
+                    Modifier.weight(1f).card(RoundedCornerShape(12.dp), selected = on)
                         .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
                         .clickable { vm.updateEdit { it.copy(frame = f) } }.padding(vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

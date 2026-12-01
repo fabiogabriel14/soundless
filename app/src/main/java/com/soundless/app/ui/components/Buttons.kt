@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 
 @Composable
@@ -47,18 +48,21 @@ fun PrimaryButton(icon: ImageVector?, text: String, modifier: Modifier = Modifie
 
 @Composable
 fun SecondaryButton(icon: ImageVector?, text: String, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true, onClick: () -> Unit) =
-    ButtonBase(icon, text, modifier, Color.Transparent, if (enabled) Palette.Text else Palette.TextFaint, Palette.LineStrong, enabled, onClick)
+    ButtonBase(icon, text, modifier, Palette.Raised, if (enabled) Palette.Text else Palette.TextFaint, null, enabled, onClick, glass = true)
 
 @Composable
 private fun ButtonBase(
-    icon: ImageVector?, text: String, modifier: Modifier, bg: Color, fg: Color, border: Color?, enabled: Boolean, onClick: () -> Unit,
+    icon: ImageVector?, text: String, modifier: Modifier, bg: Color, fg: Color, border: Color?, enabled: Boolean, onClick: () -> Unit, glass: Boolean = false,
 ) {
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier
             .height(50.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .then(if (glass) Modifier.card(shape) else Modifier.clip(shape))
             .background(bg)
-            .then(if (border != null) Modifier.border(1.dp, border, RoundedCornerShape(12.dp)) else Modifier)
+            // botão principal: linha de luz no topo, dá volume sem sombra
+            .then(if (!glass && enabled) Modifier.border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color.Transparent)), shape) else Modifier)
+            .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.Center,
@@ -68,7 +72,7 @@ private fun ButtonBase(
             Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = Type.Label.copy(color = fg))
+        Text(text, style = Type.Label.copy(color = fg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
     }
 }
 
@@ -93,8 +97,10 @@ fun IconBtn(
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
-            .then(if (outlined || active) Modifier.border(1.dp, if (active) Palette.Signal.copy(alpha = 0.6f) else Palette.Line, CircleShape) else Modifier)
+            .then(
+                if (outlined || active) Modifier.card(CircleShape, selected = active)
+                else Modifier.clip(CircleShape),
+            )
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, tint = color, modifier = Modifier.size(size * 0.42f)) }
@@ -105,9 +111,7 @@ fun IconBtn(
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     Row(
         modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) Palette.SignalDeep else Palette.Panel)
-            .border(1.dp, if (selected) Palette.Signal.copy(alpha = 0.55f) else Palette.Line, RoundedCornerShape(9.dp))
+            .card(RoundedCornerShape(12.dp), selected = selected)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -127,9 +131,9 @@ fun AppDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Palette.Panel)
-                .border(1.dp, Palette.Line, RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(24.dp))
+                .background(Palette.PanelSolid)
+                .border(1.dp, Palette.LineStrong, RoundedCornerShape(24.dp))
                 .padding(20.dp),
         ) { content() }
     }
@@ -199,5 +203,5 @@ fun ConfirmDialog(title: String, body: String, confirm: String, danger: Boolean 
 /** Rótulo de seção em caixa-alta. */
 @Composable
 fun Overline(text: String, modifier: Modifier = Modifier, color: Color = Palette.TextFaint) {
-    Text(text.uppercase(), style = Type.Overline.copy(color = color), modifier = modifier)
+    Text(text.replaceFirstChar { it.uppercase() }, style = Type.Overline.copy(color = if (color == Palette.TextFaint) Palette.TextDim else color), modifier = modifier)
 }

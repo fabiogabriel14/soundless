@@ -77,7 +77,7 @@ fun ExportSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,
-        containerColor = Palette.Panel,
+        containerColor = Palette.PanelSolid,
         contentColor = Palette.Text,
         dragHandle = {
             Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Palette.LineStrong))

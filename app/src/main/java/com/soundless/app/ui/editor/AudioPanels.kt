@@ -54,6 +54,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 import java.util.Locale
 import kotlin.math.abs
@@ -263,8 +264,7 @@ private fun CompareCard(monitor: com.soundless.app.core.Monitor, onSelect: (com.
 @Composable
 private fun ChoiceCard(title: String, note: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(12.dp))
-            .background(if (on) Palette.SignalDeep else Palette.Panel)
+        modifier.card(RoundedCornerShape(12.dp), selected = on)
             .border(if (on) 1.5.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -301,7 +301,7 @@ private fun AmbientGrid(vm: EditorViewModel, selected: String?) {
 private fun LearnNoiseCard(vm: EditorViewModel, u: EditorUi) {
     val s = u.settings
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel)
+        Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp))
             .border(1.dp, if (u.noiseLearned) Palette.Signal.copy(alpha = 0.5f) else Palette.Line, RoundedCornerShape(14.dp)).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -356,8 +356,7 @@ private fun PresetRow(vm: EditorViewModel, selected: String?, user: List<Preset>
             Column(
                 Modifier
                     .width(156.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (on) Palette.SignalDeep else Palette.Panel)
+                    .card(RoundedCornerShape(12.dp), selected = on)
                     .border(1.dp, if (on) Palette.Signal.copy(alpha = 0.55f) else Palette.Line, RoundedCornerShape(12.dp))
                     .combinedClickable(onClick = { vm.applyPreset(p) }, onLongClick = { menuFor = p })
                     .padding(12.dp),

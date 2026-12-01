@@ -6,6 +6,9 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import com.soundless.app.ui.theme.card
+import com.soundless.app.ui.theme.glass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +55,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
@@ -156,6 +160,9 @@ fun EditorScreen(
     var stageFrac by rememberSaveable { mutableStateOf(if (screenH < 720) 0.24f else 0.28f) }
     val maxStage = (screenH * if (keyboard) 0.22f else stageFrac).dp
 
+    Box(Modifier.fillMaxSize()) {
+    // fundo ambiente: um quadro do próprio vídeo, minúsculo e ampliado (desfoque de graça)
+    AmbientBackdrop(media)
     Column(Modifier.fillMaxSize()) {
         // desfazer/refazer do topo são do áudio: só aparecem na aba Áudio (dá espaço ao nome do arquivo)
         EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = tab == 0)
@@ -206,21 +213,86 @@ fun EditorScreen(
                 if (tab == 0) MeterStrip(vm, u.monitor, playing)
             }
         }
-        if (!keyboard) StageHandle(
-            onDrag = { dy -> stageFrac = (stageFrac + dy / screenH).coerceIn(0.16f, 0.55f) },
-            onToggle = { stageFrac = if (stageFrac < 0.36f) 0.46f else 0.24f },
-        )
         // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
         LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
-        if (!keyboard) TabBar(tab, su.doc?.isEmpty == false, u.cuts.keep != null || u.edit.movesVideo, u.music.enabled) { tab = it }
 
-        // ---------- ferramentas (rolam) ----------
-        when (tab) {
-            0 -> AudioTools(vm, u, playing, Modifier.weight(1f))
-            1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.weight(1f), words = su.doc?.words, positionMs = position)
-            2 -> SubtitleTools(subs, media, subHost, position, Modifier.weight(1f), compact = keyboard, peaks = u.peaks)
-            else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f))
+        // ---------- folha de vidro com as ferramentas ----------
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(top = if (keyboard) 4.dp else 6.dp)
+                .glass(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+        ) {
+            if (!keyboard) StageHandle(
+                onDrag = { dy -> stageFrac = (stageFrac + dy / screenH).coerceIn(0.16f, 0.55f) },
+                onToggle = { stageFrac = if (stageFrac < 0.36f) 0.46f else 0.24f },
+            )
+            if (!keyboard) TabBar(tab, su.doc?.isEmpty == false, u.cuts.keep != null || u.edit.movesVideo, u.music.enabled) { tab = it }
+
+            // troca de aba: o painel novo entra deslizando do lado da aba tocada, o antigo sai do outro
+            androidx.compose.animation.AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))
+                    (androidx.compose.animation.slideInHorizontally(spec) { w -> dir * w / 6 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, delayMillis = 60)))
+                        .togetherWith(androidx.compose.animation.slideOutHorizontally(spec) { w -> -dir * w / 6 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)))
+                        .using(androidx.compose.animation.SizeTransform(clip = true))
+                },
+                modifier = Modifier.weight(1f),
+                label = "tools",
+            ) { t ->
+                Box(Modifier.fillMaxSize()) {
+                    when (t) {
+                        0 -> AudioTools(vm, u, playing, Modifier.fillMaxSize())
+                        1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position)
+                        2 -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks)
+                        else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
         }
+    }
+    }
+}
+
+/**
+ * Fundo ambiente: um quadro do vídeo reduzido a poucos pixels e ampliado com filtro
+ * bilinear. O resultado parece um desfoque forte, sem custo nenhum por quadro.
+ */
+@Composable
+private fun AmbientBackdrop(media: MediaInfo) {
+    if (!media.hasVideo) return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val bmp by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, media.uri) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val r = android.media.MediaMetadataRetriever()
+                try {
+                    r.setDataSource(ctx, media.uri)
+                    val at = (media.durationMs.coerceAtMost(6000) / 3) * 1000
+                    r.getScaledFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 18, 32)
+                } finally { r.release() }
+            }.getOrNull()
+        }
+    }
+    val a by androidx.compose.animation.core.animateFloatAsState(if (bmp != null) 1f else 0f, androidx.compose.animation.core.tween(600), label = "amb")
+    bmp?.let {
+        androidx.compose.foundation.Image(
+            it.asImageBitmap(), null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+            alpha = a * 0.85f,
+            modifier = Modifier.fillMaxSize(),
+        )
+        // escurece e puxa para o fundo do app embaixo, para o texto sempre ler bem
+        Box(
+            Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.45f), 0.55f to Color.Black.copy(alpha = 0.55f), 1f to Palette.Bg,
+                ),
+            ),
+        )
     }
 }
 
@@ -234,28 +306,36 @@ private fun displayName(vm: EditorViewModel, uri: android.net.Uri): String = run
 
 @Composable
 private fun TabBar(tab: Int, hasSubs: Boolean, hasCuts: Boolean, hasMusic: Boolean, onTab: (Int) -> Unit) {
-    // telas estreitas: só o texto (os ícones espremiam os nomes)
-    val narrow = LocalConfiguration.current.screenWidthDp < 380
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp)) {
-        listOf("Áudio" to Ph.Waveform, "Cortes" to Ph.Scissors, "Legendas" to Ph.Subtitles, "Música" to Ph.MusicNotes).forEachIndexed { i, (label, icon) ->
-            val on = tab == i
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onTab(i) }.padding(top = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!narrow) {
-                        Icon(icon, null, tint = if (on) Palette.Text else Palette.TextFaint, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(label, style = Type.Label.copy(color = if (on) Palette.Text else Palette.TextFaint), maxLines = 1)
+    val labels = listOf("Áudio", "Cortes", "Legendas", "Música")
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0x47000000))
+            .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(16.dp))
+            .padding(3.dp),
+    ) {
+        val w = maxWidth / labels.size
+        val x by androidx.compose.animation.core.animateDpAsState(
+            w * tab, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f), label = "tabx",
+        )
+        Box(Modifier.offset(x = x).width(w).height(40.dp).card(RoundedCornerShape(13.dp)).background(Palette.Raised))
+        Row(Modifier.fillMaxWidth().height(40.dp)) {
+            labels.forEachIndexed { i, label ->
+                val on = tab == i
+                val c by animateColorAsState(if (on) Palette.Text else Palette.TextDim, label = "tabc")
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(13.dp)).clickable { onTab(i) },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, style = Type.Label.copy(color = c, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium), maxLines = 1)
                     if (i == 1 && hasCuts || i == 2 && hasSubs || i == 3 && hasMusic) {
-                        Spacer(Modifier.width(6.dp))
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Palette.Signal))
+                        Spacer(Modifier.width(5.dp))
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(Palette.Signal))
                     }
                 }
-                Spacer(Modifier.height(7.dp))
-                Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) Palette.Signal else Palette.Line))
             }
         }
     }
@@ -284,7 +364,8 @@ private fun EditorTopBar(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconBtn(Ph.ArrowLeft, "Voltar", onBack)
+        IconBtn(Ph.ArrowLeft, "Voltar", onBack, outlined = true, size = 40.dp)
+        Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f).padding(start = 2.dp, end = 6.dp)) {
             Text(media.name, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(fmtTime(media.durationMs), style = Type.Value.copy(color = Palette.TextFaint, fontSize = Type.Small.fontSize), maxLines = 1)
@@ -297,15 +378,16 @@ private fun EditorTopBar(
         Spacer(Modifier.width(4.dp))
         Row(
             Modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(13.dp))
                 .background(Palette.Signal)
+                .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color.Transparent)), RoundedCornerShape(13.dp))
                 .clickable(onClick = onExport)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Ph.Export, null, tint = Palette.Bg, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Exportar", style = Type.Label.copy(color = Palette.Bg))
+            Text("Exportar", style = Type.Label.copy(color = Palette.Bg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
         }
     }
 }
@@ -357,7 +439,10 @@ private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, 
         // maior retângulo com a proporção do vídeo que cabe no espaço
         val w = min(maxWidth, maxHeight * a)
         val h = w / a
-        Box(Modifier.size(w, h).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+        Box(
+            Modifier.size(w, h).clip(RoundedCornerShape(20.dp)).background(Color.Black)
+                .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0DFFFFFF))), RoundedCornerShape(20.dp)),
+        ) {
             // um TextureView por player: quando o player é trocado, a prévia religa sozinha
             androidx.compose.runtime.key(player) {
                 AndroidView(
@@ -522,7 +607,7 @@ private fun Stat(label: String, value: String, unit: String, color: Color, modif
 @Composable
 private fun MeterRow(label: String, level: Float, color: Color, db: Float) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = Type.Overline, modifier = Modifier.width(34.dp))
+        Text(label, style = Type.Value.copy(fontSize = 10.5.sp, color = Palette.TextFaint), modifier = Modifier.width(34.dp))
         SegmentMeter(level, color, Modifier.weight(1f))
         Text(
             if (db <= -89f) "  −∞" else String.format(Locale.US, "%4.0f", db),
@@ -547,6 +632,6 @@ private fun StageHandle(onDrag: (Float) -> Unit, onToggle: () -> Unit) {
             .clickable(onClick = onToggle),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Palette.LineStrong))
+        Box(Modifier.width(40.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x47FFFFFF)))
     }
 }

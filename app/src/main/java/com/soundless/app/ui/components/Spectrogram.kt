@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.soundless.app.engine.SpectrogramTap
 import com.soundless.app.ui.theme.Type
@@ -66,7 +67,7 @@ private fun SpectroStrip(label: String, tap: SpectrogramTap, ramp: IntArray, mod
         }
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = Type.Overline, modifier = Modifier.width(56.dp).padding(end = 6.dp))
+        Text(label, style = Type.Value.copy(fontSize = 10.5.sp, color = Palette.TextFaint), modifier = Modifier.width(56.dp).padding(end = 6.dp))
         Canvas(Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(6.dp))) {
             if (tick < 0) return@Canvas // lê o estado para redesenhar a cada coluna nova
             drawImage(

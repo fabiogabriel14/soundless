@@ -46,6 +46,7 @@ import com.soundless.app.ui.components.Toggle
 import com.soundless.app.ui.editor.fmtTime
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 import kotlinx.coroutines.launch
 import java.io.File
@@ -94,7 +95,7 @@ fun RecorderScreen(recorder: Recorder, settings: CleanSettings, onBack: () -> Un
         )
         Spacer(Modifier.weight(1f))
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Panel).border(1.dp, Palette.Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp)).border(1.dp, Palette.Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
         ) {
             Toggle("Ouvir a voz limpa no fone", ui.monitoring, recorder::setMonitoring, hint = "Use fone com fio.")
         }

@@ -46,6 +46,7 @@ import com.soundless.app.ui.components.Toggle
 import com.soundless.app.ui.editor.MenuItem
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
+import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 
 @kotlin.OptIn(ExperimentalLayoutApi::class)
@@ -220,8 +221,7 @@ fun Card(title: String, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Palette.Panel)
+            .card(RoundedCornerShape(14.dp))
             .border(1.dp, Palette.Line, RoundedCornerShape(14.dp))
             .padding(16.dp),
     ) {
