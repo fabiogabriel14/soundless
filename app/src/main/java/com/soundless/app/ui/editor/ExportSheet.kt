@@ -112,7 +112,10 @@ fun ExportSheet(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 IncludeChip(Ph.SparkleFill, "Som limpo · $presetName", true)
                 IncludeChip(Ph.Scissors, if (cutsN > 0) "$cutsN cortes · −${ExportRunner.fmtSecs(u.cuts.removedMs)}" else "Sem cortes", cutsN > 0)
-                if (media.hasVideo) IncludeChip(Ph.Subtitles, if (subsOn) "Legendas" else "Sem legendas", subsOn && video)
+                if (media.hasVideo) IncludeChip(
+                    Ph.Subtitles, if (subsOn && video && su.burn) "Legendas" else "Sem legendas", subsOn && video && su.burn,
+                    onClick = if (subsOn && video) ({ subs.setBurn(!su.burn) }) else null,
+                )
                 if (lyricOn) IncludeChip(Ph.FilmStrip, if (video) "Vídeo com letra · ${su.lyric.aspect.label}" else "Letra (escolha Vídeo MP4)", video)
                 if (video && u.edit.transition != com.soundless.app.core.Transition.None) IncludeChip(Ph.Sparkle, u.edit.transition.label, true)
                 if (video && u.edit.frame != com.soundless.app.core.Frame.Original) IncludeChip(Ph.FrameCorners, "Formato ${u.edit.frame.label}", true)
@@ -165,10 +168,7 @@ fun ExportSheet(
             if (doc != null && !doc.isEmpty) {
                 Spacer(Modifier.height(10.dp))
                 Overline("Legendas")
-                if (media.hasVideo && o.format == ExportFormat.Mp4) {
-                    Toggle("Queimar legendas no vídeo", su.burn, subs::setBurn)
-                }
-                Toggle("Salvar arquivo .srt", su.saveSrt, subs::setSaveSrt, hint = "Vai para Downloads/Soundless.")
+                Toggle("Também salvar as legendas em arquivo (.srt)", su.saveSrt, subs::setSaveSrt, hint = "Para subir no YouTube ou em outro editor. Vai para Downloads/Soundless.")
             }
 
             Spacer(Modifier.height(16.dp))
@@ -285,11 +285,15 @@ fun JobProgress(job: ExportJob, onOpenQueue: () -> Unit, onClose: () -> Unit) {
                 style = Type.Body, modifier = Modifier.padding(top = 6.dp),
             )
             Spacer(Modifier.height(16.dp))
-            out.outputs.forEach { o ->
+            val media = out.outputs.filterNot { it.name.endsWith(".srt") }
+            media.forEach { o ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                     SecondaryButton(Ph.ShareNetwork, "Compartilhar", Modifier.weight(1f)) { Share.send(ctx, o.uri, o.mime) }
-                    PrimaryButton(Ph.PlayFill, if (out.outputs.size > 1) o.name.substringAfterLast('_').substringBefore('.').ifBlank { "Abrir" } else "Abrir", Modifier.weight(1f)) { Share.open(ctx, o.uri, o.mime) }
+                    PrimaryButton(Ph.PlayFill, outputLabel(o, media.size), Modifier.weight(1f)) { Share.open(ctx, o.uri, o.mime) }
                 }
+            }
+            out.outputs.filter { it.name.endsWith(".srt") }.forEach { o ->
+                SecondaryButton(Ph.Subtitles, "Compartilhar legendas (.srt)", Modifier.fillMaxWidth().padding(bottom = 8.dp)) { Share.send(ctx, o.uri, o.mime) }
             }
             SecondaryButton(null, "Fechar", onClick = onClose)
         }
@@ -313,9 +317,9 @@ fun JobProgress(job: ExportJob, onOpenQueue: () -> Unit, onClose: () -> Unit) {
 
 /** Item do resumo da exportação: aceso = vai no arquivo. */
 @Composable
-private fun IncludeChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, on: Boolean) {
+private fun IncludeChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, on: Boolean, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) Palette.SignalDeep else Palette.Bg)
+        Modifier.clip(RoundedCornerShape(9.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).background(if (on) Palette.SignalDeep else Palette.Bg)
             .border(1.dp, if (on) Palette.Signal.copy(alpha = 0.45f) else Palette.Line, RoundedCornerShape(9.dp))
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -323,5 +327,17 @@ private fun IncludeChip(icon: androidx.compose.ui.graphics.vector.ImageVector, t
         Icon(icon, null, tint = if (on) Palette.Signal else Palette.TextFaint, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
         Text(text, style = Type.Small.copy(color = if (on) Palette.Text else Palette.TextFaint))
+    }
+}
+
+/** Rótulo do botão de abrir: diz o que é o arquivo, nunca o carimbo de hora do nome. */
+private fun outputLabel(o: com.soundless.app.export.SavedOutput, count: Int): String {
+    val n = o.name.substringBeforeLast('.')
+    return when {
+        n.endsWith("_voz") -> "Abrir voz"
+        n.endsWith("_ambiente") -> "Abrir ambiente"
+        count > 1 -> Regex("(\\d+)x(\\d+)$").find(n)?.let { "Abrir ${it.groupValues[1]}:${it.groupValues[2]}" } ?: "Abrir"
+        o.mime.startsWith("video") -> "Abrir vídeo"
+        else -> "Abrir áudio"
     }
 }
