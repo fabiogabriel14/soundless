@@ -129,8 +129,11 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         behind: com.soundless.app.media.BehindMask? = null,
         /** Edição pausada: entre legendas (e no fim do vídeo) mantém a última à vista para tocar e mover. */
         hold: Boolean = false,
+        /** Movimento do cenário (frações do quadro) num instante do original; para a Parede 3D. */
+        scene: ((Long, FloatArray) -> Boolean)? = null,
     ): List<WordBox> {
         holdNow = hold
+        sceneNow = scene
         val hookBehind = behind != null && doc.hook?.behind == true
         val subsBehind = behind != null && doc.anyBehind
         if (hookBehind || subsBehind) {
@@ -150,6 +153,9 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
     }
 
     @Volatile private var holdNow = false
+    @Volatile private var sceneNow: ((Long, FloatArray) -> Boolean)? = null
+    private val sA = FloatArray(2)
+    private val sB = FloatArray(2)
 
     private val maskPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
@@ -299,6 +305,15 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val toScreen = Matrix().apply {
             if (fit < 1f) postScale(fit, fit, cx, cy)
             if (rot != 0f) postRotate(rot, cx, cy)
+        }
+
+        // Parede 3D: a legenda anda com o cenário desde que apareceu e fica em perspectiva
+        if (st.wall3d) {
+            val sc = sceneNow
+            if (sc != null && sc(timeMs, sA) && sc(cue.startMs, sB)) {
+                canvas.translate((sA[0] - sB[0]) * width, (sA[1] - sB[1]) * height)
+            }
+            apply3d(canvas, 9f, st.wallAngle, cx, cy, max(blockW, totalH))
         }
 
         // transição do bloco (entrada/saída)
@@ -777,6 +792,10 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             }
             SubAnimation.FlipUp -> { val a = k(320f); it.alpha = min(1f, a * 2.5f); it.rotX = (1f - backOut(a)) * 85f }
             SubAnimation.FlipCard -> { val a = k(360f); it.alpha = min(1f, a * 3f); it.rotY = (1f - cubicOut(a)) * 90f }
+            SubAnimation.Unfold -> { val a = k(420f); it.alpha = min(1f, a * 3f); it.rotX = -(1f - backOut(a)) * 90f }
+            SubAnimation.Door -> { val a = k(520f); it.alpha = min(1f, a * 2.5f); it.rotY = (1f - elasticOut(a).coerceAtMost(1.15f)) * 110f }
+            SubAnimation.ZoomOut -> { val a = cubicOut(k(380f)); it.alpha = min(1f, a * 1.8f); it.scale = 2.4f - 1.4f * a; it.blur = (1f - a) * 0.9f }
+            SubAnimation.Drop3D -> { val a = k(440f); val e2 = backOut(a); it.alpha = min(1f, a * 3f); it.dy = -(1f - e2) * size * 1.3f; it.rotX = (1f - cubicOut(a)) * -70f }
             SubAnimation.MaskUp -> { it.mask = true; it.dy = (1f - cubicOut(k(280f))) * (it.ascent + it.descent) * 1.05f }
             SubAnimation.Wipe -> it.wipe = cubicOut(k(280f))
             SubAnimation.Elastic -> { val a = k(620f); val el = elasticOut(a); it.alpha = min(1f, a * 5f); it.sx = el; it.sy = 0.6f + 0.4f * el }

@@ -118,6 +118,10 @@ enum class SubAnimation(val label: String, val detail: String, val group: String
     Elastic("Elástico", "Palavra estica e volta como elástico", "Entrada"),
     Stretch("Esticar", "Palavra nasce esticada na vertical e se ajusta", "Entrada"),
     Swing("Pêndulo", "Palavra entra balançando, presa pelo topo", "Entrada"),
+    Unfold("Desdobrar", "Abre em 3D, de cima para baixo", "Entrada"),
+    Door("Porta 3D", "Gira como uma porta e para de frente", "Entrada"),
+    ZoomOut("Aproximar", "Vem de perto da câmera, desfocada, e assenta", "Entrada"),
+    Drop3D("Queda 3D", "Cai de cima girando em perspectiva", "Entrada"),
     Flicker("Lâmpada", "Palavra acende piscando como letreiro", "Entrada"),
     Glitch("Glitch", "Palavra entra com tremor digital colorido", "Entrada"),
     Scramble("Embaralhar", "Letras embaralhadas até formar a palavra", "Entrada"),
@@ -248,6 +252,13 @@ data class SubtitleStyle(
     val sfxEvery: Boolean = false,
     /** As legendas passam por trás da pessoa. */
     val behind: Boolean = false,
+    /**
+     * Parede 3D: cada legenda fica "colada" no cenário (segue o movimento da câmera,
+     * medido no aparelho) e inclinada em perspectiva, como se estivesse na parede.
+     */
+    val wall3d: Boolean = false,
+    /** Inclinação da parede (graus; negativo = parede à esquerda). */
+    val wallAngle: Float = -24f,
 ) {
     val textCase get() = when { lowercase -> TextCase.Lower; uppercase -> TextCase.Upper; else -> TextCase.Normal }
     fun withCase(c: TextCase) = copy(uppercase = c == TextCase.Upper, lowercase = c == TextCase.Lower)

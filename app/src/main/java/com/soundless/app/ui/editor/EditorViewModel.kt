@@ -680,6 +680,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return com.soundless.app.media.BehindMask(bmp, com.soundless.app.media.PersonMasks.matrix(f.width, f.height, w, h, src, frame, motion?.plan, sourceMs))
     }
 
+    /** Movimento do cenário no instante [sourceMs] (Parede 3D). */
+    fun sceneAt(sourceMs: Long, out: FloatArray): Boolean =
+        (c.personMasks.state.value as? com.soundless.app.media.MaskState.Ready)?.file?.sceneAt(sourceMs, out) == true
+
     /** Editor de texto: apagar as palavras [a]..[b] corta o trecho delas do vídeo. */
     fun cutWords(a: Int, b: Int) {
         val w = doc?.words ?: return

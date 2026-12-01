@@ -35,7 +35,10 @@ sealed interface SubPhase {
 }
 
 /** O que o arrasto na prévia move. */
-enum class MoveScope(val label: String) { Block("Só esta legenda"), All("Todas as legendas") }
+enum class MoveScope(val label: String, val short: String, val hint: String) {
+    Block("Legenda desta tela", "Desta tela", "Mover e pinçar mexe só na legenda que está na tela."),
+    All("Todas as legendas do vídeo", "Do vídeo todo", "Mover e pinçar leva todas as legendas do vídeo juntas."),
+}
 
 data class SubtitlesUi(
     val doc: SubtitleDoc? = null,
@@ -124,6 +127,13 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         style { it.copy(behind = on) }
         if (on) c.personMasks.ensure()
     }
+
+    /** Parede 3D: legenda presa ao cenário (mede o movimento da câmera na 1ª vez). */
+    fun setWall3d(on: Boolean) {
+        style { it.copy(wall3d = on) }
+        if (on) c.personMasks.ensure()
+    }
+    fun setWallAngle(deg: Float) = style { it.copy(wallAngle = deg) }
 
     /** Título de gancho atrás da pessoa. */
     fun setHookBehind(on: Boolean) {
@@ -427,6 +437,16 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMoveScope(m: MoveScope) = _ui.update { it.copy(moveScope = m) }
 
+    /** Leva a posição (e o alinhamento) da legenda [firstWord] para TODAS as legendas do vídeo. */
+    fun alignAllTo(firstWord: Int) {
+        val d = _ui.value.doc ?: return
+        val w = d.words.getOrNull(firstWord) ?: return
+        val x = w.posX ?: d.style.positionX
+        val y = w.posY ?: d.style.positionY
+        val words = d.words.map { if (it.posX != null || it.posY != null) it.copy(posX = null, posY = null) else it }
+        setDoc(d.copy(style = d.style.copy(positionX = x, positionY = y), words = words), coalesce = false)
+    }
+
     fun setAutoDynamic(on: Boolean) = _ui.update { it.copy(autoDynamic = on) }
 
     /** Aplica (ou reaplica) o layout dinâmico com o tema e a energia escolhidos. */
@@ -436,6 +456,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         var next = com.soundless.app.core.DynamicLayout.generate(d, theme, energy)
         if (_ui.value.autoEmoji) next = com.soundless.app.core.Emojis.auto(com.soundless.app.core.Emojis.clear(next))
         setDoc(next)
+        if (next.style.wall3d || next.anyBehind) c.personMasks.ensure()
         _ui.update { it.copy(dynamicTheme = themeId, energy = energy, dynamicApplied = true, selected = null) }
     }
 

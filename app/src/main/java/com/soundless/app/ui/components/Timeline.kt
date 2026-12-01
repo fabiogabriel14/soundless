@@ -65,6 +65,9 @@ import kotlin.math.sqrt
  *   (fica tracejado) e toque de novo para voltar a cortar
  * - zoom com dois dedos ou pelos botões; com zoom, arrastar rola a linha do tempo
  */
+/** Cor da onda ainda não tocada (igual em todas as linhas do tempo). */
+val WaveIdle = Color(0x70F0EEE8)
+
 @Composable
 fun Timeline(
     peaks: FloatArray?,
@@ -219,7 +222,8 @@ fun Timeline(
                     peaks == null -> Palette.LineStrong
                     !inside -> Palette.Line
                     bx + barW <= playX -> playedColor
-                    else -> Palette.LineStrong
+                    // onda clara (a mesma da linha do tempo das legendas): bem visível sobre o vidro
+                    else -> WaveIdle
                 }
                 drawRoundRect(color, Offset(bx, mid - bh / 2), Size(barW, bh), CornerRadius(barW / 2))
             }

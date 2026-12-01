@@ -147,7 +147,7 @@ fun SubtitleTools(
         val selected = u.selected?.takeIf { it in doc.words.indices }
 
         if (!compact) {
-            TargetBar(vm, doc, selected, u.canUndo, u.canRedo, host)
+            TargetBar(vm, doc, selected, u.canUndo, u.canRedo, host, u.moveScope, positionMs)
             // só áudio: "Fundo" vem primeiro (vídeo com letra)
             val tools = if (media.hasVideo) SubTool.entries.filter { it != SubTool.Lyric } else listOf(SubTool.Lyric) + SubTool.entries.filter { it != SubTool.Lyric }
             ToolBar(
@@ -201,8 +201,9 @@ fun SubtitleTools(
 
 @UnstableApi
 @Composable
-private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, canUndo: Boolean, canRedo: Boolean, host: SubtitleHost) {
+private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, canUndo: Boolean, canRedo: Boolean, host: SubtitleHost, scope: MoveScope, positionMs: Long) {
     var menu by remember { mutableStateOf(false) }
+    var scopeMenu by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmRegen by remember { mutableStateOf(false) }
     var replacing by remember { mutableStateOf(false) }
@@ -218,12 +219,51 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
                 .padding(start = 10.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                if (word != null) "“${word.text.trim()}”" else "Todas as legendas",
-                style = Type.Label.copy(color = if (word != null) Palette.Signal else Palette.Text),
+            if (word != null) Text(
+                "“${word.text.trim()}”",
+                style = Type.Label.copy(color = Palette.Signal),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(vertical = 9.dp),
-            )
+            ) else Box(Modifier.weight(1f)) {
+                // alvo do arraste/pinça na prévia: só a legenda da tela ou todas do vídeo
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { scopeMenu = true }.padding(vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(scope.label, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Icon(Ph.CaretDown, null, tint = Palette.TextDim, modifier = Modifier.padding(end = 8.dp).size(14.dp))
+                }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = scopeMenu, onDismissRequest = { scopeMenu = false },
+                    containerColor = Palette.PanelSolid, shape = RoundedCornerShape(16.dp),
+                ) {
+                    MoveScope.entries.forEach { m ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Column(Modifier.padding(vertical = 4.dp)) {
+                                    Text(m.label, style = Type.Label.copy(color = if (m == scope) Palette.Signal else Palette.Text))
+                                    Text(m.hint, style = Type.Small)
+                                }
+                            },
+                            onClick = { vm.setMoveScope(m); scopeMenu = false },
+                        )
+                    }
+                    val first = vm.blockStart(null, positionMs)
+                    val own = first?.let { doc.words[it].posX != null || doc.words[it].posY != null } == true
+                    if (own && first != null) {
+                        androidx.compose.material3.HorizontalDivider(color = Palette.Line)
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Column(Modifier.padding(vertical = 4.dp)) {
+                                    Text("Usar esta posição em todas", style = Type.Label)
+                                    Text("Todas as legendas do vídeo vão para onde está a da tela.", style = Type.Small)
+                                }
+                            },
+                            onClick = { vm.alignAllTo(first); vm.setMoveScope(MoveScope.All); scopeMenu = false },
+                        )
+                    }
+                }
+            }
             if (selected != null) {
                 val accent = com.soundless.app.core.DynamicLayout.isAccent(doc.words[selected])
                 IconBtn(if (accent) Ph.StarFill else Ph.Star, if (accent) "Tirar do destaque" else "Colocar em destaque",
@@ -561,6 +601,8 @@ private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
         Hint("Arraste a palavra selecionada na prévia para colocá-la onde quiser.")
     } else {
         BehindToggle(vm, "Legenda atrás da pessoa", st.behind) { vm.setSubsBehind(it) }
+        BehindToggle(vm, "Parede 3D", st.wall3d, hint = "A legenda fica colada no cenário: anda junto quando a câmera mexe, em perspectiva.", working = "Medindo o movimento da câmera") { vm.setWall3d(it) }
+        if (st.wall3d) ParamFader("Inclinação da parede", st.wallAngle, -45f..45f, -24f, { "${it.toInt()}°" }, { v -> vm.setWallAngle(v) }, bipolar = true, step = 1f)
     }
     
     ParamFader("Contorno", st.strokePct, 0f..30f, 14f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(strokePct = v) } }, step = 1f)
@@ -595,7 +637,7 @@ private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int
     val st = doc.style
     Hint("Na prévia: arraste para mover, pinça para o tamanho.")
     LabeledRow("O arraste move") {
-        Segmented(MoveScope.entries.toList(), scope, { it.label }, vm::setMoveScope, Modifier.fillMaxWidth())
+        Segmented(MoveScope.entries.toList(), scope, { it.short }, vm::setMoveScope, Modifier.fillMaxWidth())
     }
     val first = vm.blockStart(selected, positionMs)
     if (scope == MoveScope.Block) {
@@ -915,9 +957,9 @@ private fun AppliesToAll(vm: SubtitlesViewModel) {
  */
 @UnstableApi
 @Composable
-private fun BehindToggle(vm: SubtitlesViewModel, label: String, on: Boolean, onToggle: (Boolean) -> Unit) {
+private fun BehindToggle(vm: SubtitlesViewModel, label: String, on: Boolean, hint: String = "O texto passa por trás de você.", working: String = "Recortando você", onToggle: (Boolean) -> Unit) {
     val st by vm.maskState.collectAsState()
-    Toggle(label, on, onToggle, hint = "O texto passa por trás de você.")
+    Toggle(label, on, onToggle, hint = hint)
     if (on) when (val s = st) {
         is com.soundless.app.media.MaskState.Running -> Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.LinearProgressIndicator(
@@ -925,10 +967,10 @@ private fun BehindToggle(vm: SubtitlesViewModel, label: String, on: Boolean, onT
                 color = Palette.Signal, trackColor = Palette.Line,
             )
             Spacer(Modifier.width(10.dp))
-            Text("Recortando você… ${(s.progress * 100).toInt()}%", style = Type.Small)
+            Text("$working… ${(s.progress * 100).toInt()}%", style = Type.Small)
         }
         is com.soundless.app.media.MaskState.Failed -> Text(s.message, style = Type.Small.copy(color = Palette.Danger), modifier = Modifier.padding(bottom = 8.dp))
-        com.soundless.app.media.MaskState.None -> Chip("Recortar a pessoa", false, { onToggle(true) }, icon = Ph.UserFocus)
+        com.soundless.app.media.MaskState.None -> Chip("Analisar o vídeo", false, { onToggle(true) }, icon = Ph.UserFocus)
         else -> Unit
     }
 }

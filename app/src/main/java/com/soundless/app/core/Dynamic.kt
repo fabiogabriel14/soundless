@@ -67,7 +67,23 @@ object DynamicThemes {
             accentUpper = false, transIn = SubTransition.Blur),
     )
 
-    val all = aestheticThemes + listOf(
+    /** Temas 3D: palavras que entram em perspectiva; "Parede 3D" cola a legenda no cenário. */
+    val threeDThemes = listOf(
+        DynamicTheme("parede", "Parede 3D", "Colada no cenário, anda com a câmera. Em perspectiva.",
+            SubtitleStyle(fontId = "anton", sizePct = 7.2f, uppercase = true, strokePct = 0f, shadow = true, color = W, activeColor = W,
+                animation = SubAnimation.Unfold, positionY = 0.42f, depthPct = 9f, depthColor = 0xFF151515.toInt(), wall3d = true),
+            "anton", listOf(0xFFF2B84B.toInt(), W), 1.5f, SubAnimation.Door, accentUpper = true, transIn = SubTransition.Fade),
+        DynamicTheme("porta", "Porta 3D", "Cada destaque gira como uma porta.",
+            SubtitleStyle(fontId = "inter", sizePct = 5.6f, uppercase = false, strokePct = 0f, shadow = true, color = W, activeColor = W,
+                animation = SubAnimation.FlipUp, positionY = 0.62f, depthPct = 5f, depthColor = 0xFF101010.toInt()),
+            "anton", listOf(0xFF38BDF8.toInt(), 0xFFF2B84B.toInt()), 1.9f, SubAnimation.Door, accentUpper = true, transIn = SubTransition.Fade),
+        DynamicTheme("queda", "Queda 3D", "Destaques caem do alto girando, com peso.",
+            SubtitleStyle(fontId = "inter", sizePct = 5.4f, uppercase = false, strokePct = 0f, shadow = true, color = W, activeColor = W,
+                animation = SubAnimation.ZoomOut, positionY = 0.62f),
+            "anton", listOf(0xFFFF5A1F.toInt(), W), 2.0f, SubAnimation.Drop3D, accentUpper = true, transIn = SubTransition.Fade),
+    )
+
+    val all = threeDThemes + aestheticThemes + listOf(
         DynamicTheme(
             "editorial", "Editorial", "Sem serifa limpa + serifa itálica nas palavras de peso.",
             SubtitleStyle(fontId = "inter", sizePct = 4.6f, uppercase = false, strokePct = 0f, shadow = true,
@@ -315,7 +331,7 @@ object DynamicLayout {
 
         // cada tema entra do seu jeito; na energia alta, cada bloco entra diferente
         // (índice só entre os temas clássicos: a família Aesthetic tem a entrada própria)
-        val ti = (DynamicThemes.all - DynamicThemes.aestheticThemes.toSet()).indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
+        val ti = (DynamicThemes.all - DynamicThemes.aestheticThemes.toSet() - DynamicThemes.threeDThemes.toSet()).indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
         val own = theme.transIn ?: THEME_IN[ti % THEME_IN.size]
         val style = theme.base.copy(
             maxWordsPerLine = 6, maxLines = 3, emphasis = false,

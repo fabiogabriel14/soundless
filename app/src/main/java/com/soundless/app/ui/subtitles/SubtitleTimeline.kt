@@ -223,7 +223,7 @@ fun SubtitleTimeline(
                         var m = 0f
                         for (k in i0 until i1) if (peaks[k] > m) m = peaks[k]
                         val amp = (m.coerceIn(0f, 1f) * h * 0.48f).coerceAtLeast(0.6f)
-                        drawLine(Palette.TextFaint.copy(alpha = 0.55f), Offset(x + bar / 2, mid - amp), Offset(x + bar / 2, mid + amp), bar * 0.6f)
+                        drawLine(com.soundless.app.ui.components.WaveIdle, Offset(x + bar / 2, mid - amp), Offset(x + bar / 2, mid + amp), bar * 0.6f)
                     }
                     x += bar
                 }

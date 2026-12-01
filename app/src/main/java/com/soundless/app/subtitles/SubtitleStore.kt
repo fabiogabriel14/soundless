@@ -151,7 +151,7 @@ class SubtitleStore(context: Context) {
             put("tin", s.transIn.name); put("tout", s.transOut.name); put("tms", s.transMs); put("vin", s.varyIn); put("vw", s.varyWords)
             s.gradientColor?.let { put("grad", it) }
             put("depth", s.depthPct.toDouble()); put("depthColor", s.depthColor); put("o2", s.outline2Pct.toDouble()); put("o2Color", s.outline2Color)
-            put("sfx", s.sfx.name); put("sfxDb", s.sfxDb.toDouble()); put("sfxEvery", s.sfxEvery); put("behind", s.behind)
+            put("sfx", s.sfx.name); put("sfxDb", s.sfxDb.toDouble()); put("sfxEvery", s.sfxEvery); put("behind", s.behind); put("wall", s.wall3d); put("wallA", s.wallAngle)
         }
 
         fun styleFrom(o: JSONObject): SubtitleStyle {
@@ -195,6 +195,8 @@ class SubtitleStore(context: Context) {
                 sfxDb = o.optDouble("sfxDb", d.sfxDb.toDouble()).toFloat(),
                 sfxEvery = o.optBoolean("sfxEvery", false),
                 behind = o.optBoolean("behind", false),
+                wall3d = o.optBoolean("wall", false),
+                wallAngle = o.optDouble("wallA", -24.0).toFloat(),
             )
         }
 

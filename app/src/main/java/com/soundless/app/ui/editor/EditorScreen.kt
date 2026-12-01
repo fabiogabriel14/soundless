@@ -146,6 +146,7 @@ fun EditorScreen(
                     onMoveWord = { i, dx, dy -> subs.moveWord(i, dx, dy) },
                 ) else null,
                 behindAt = vm::behindMask,
+                sceneAt = vm::sceneAt,
                 paused = !playing,
             )
         }
@@ -202,7 +203,9 @@ fun EditorScreen(
                 Spacer(Modifier.height(8.dp))
                 val cutting = tab == 1
                 Timeline(
-                    u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
+                    u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
+                    // tocado em branco; no "Antes" da limpeza, no azul do original
+                    if (tab == 0 && u.monitor == Monitor.Original) modeColor else Palette.Text,
                     vm::seekTo, vm::setTrim,
                     // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
                     Modifier.fillMaxWidth().height(if (media.hasVideo) 52.dp else 96.dp),

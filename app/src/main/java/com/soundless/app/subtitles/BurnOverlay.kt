@@ -80,7 +80,8 @@ class BurnOverlay(
         val behind = mask?.at(srcMs)?.let { bm ->
             com.soundless.app.media.BehindMask(bm, com.soundless.app.media.PersonMasks.matrix(mask.width, mask.height, w, h, srcAspect, dstAspect, plan, srcMs))
         }
-        renderer.draw(c, w, h, doc, cues, srcMs, outputMs = outputStartMs + elapsed, behind = behind)
+        renderer.draw(c, w, h, doc, cues, srcMs, outputMs = outputStartMs + elapsed, behind = behind,
+            scene = if (doc.style.wall3d && mask != null) { ms, out -> mask.sceneAt(ms, out) } else null)
         c.restoreToCount(save)
         return bmp
     }

@@ -102,9 +102,115 @@ class PersonMaskFile(private val file: File) {
 
     fun close() = runCatching { raf.close() }
 
+    /**
+     * Movimento acumulado do CENÁRIO (sem a pessoa) no instante [ms], em frações da largura e
+     * altura do quadro: é o quanto a parede andou desde o início. Null se não foi calculado.
+     */
+    fun sceneAt(ms: Long, out: FloatArray): Boolean {
+        val t = track ?: return false
+        if (t.size < 4) return false
+        val n = t.size / 2
+        val f = (ms.toFloat() / stepMs).coerceIn(0f, (n - 1).toFloat())
+        val i = f.toInt().coerceAtMost(n - 2); val k = f - i
+        out[0] = t[i * 2] + (t[i * 2 + 2] - t[i * 2]) * k
+        out[1] = t[i * 2 + 1] + (t[i * 2 + 3] - t[i * 2 + 1]) * k
+        return true
+    }
+
+    private val track: FloatArray? = runCatching {
+        val tf = File(file.parentFile, file.nameWithoutExtension + ".cmot")
+        if (!tf.exists()) null else java.io.DataInputStream(tf.inputStream().buffered()).use { i ->
+            if (i.readInt() != MOT_MAGIC) null else FloatArray(i.readInt() * 2) { i.readFloat() }
+        }
+    }.getOrNull()
+
     companion object {
         const val MAGIC = 0x504D534B // "PMSK"
+        const val MOT_MAGIC = 0x434D4F54 // "CMOT"
         const val HEADER = 20L
+    }
+}
+
+/**
+ * Estima o deslocamento do cenário entre quadros seguidos (casamento de blocos em duas
+ * escalas, só com pixels fora da pessoa). Rápido: ~0,5 M operações por quadro.
+ */
+internal class SceneMotion(private val w: Int, private val h: Int) {
+    private var prev: ByteArray? = null
+    private val cur = ByteArray(w * h)
+    private val hw = w / 2; private val hh = h / 2
+    private var prevHalf: ByteArray? = null
+    private val curHalf = ByteArray(hw * hh)
+    private val use = BooleanArray(w * h)
+
+    /** Devolve (dx, dy) em frações do quadro: quanto o cenário andou desde o quadro anterior. */
+    fun feed(argb: IntArray, mask: ByteArray?, mw: Int, mh: Int): Pair<Float, Float>? {
+        for (i in 0 until w * h) {
+            val c = argb[i]
+            cur[i] = (((c shr 16 and 255) * 77 + (c shr 8 and 255) * 150 + (c and 255) * 29) shr 8).toByte()
+            val x = i % w; val y = i / w
+            val inPerson = mask != null && (mask[(y * mh / h) * mw + (x * mw / w)].toInt() and 255) > 90
+            use[i] = !inPerson && x > 8 && y > 8 && x < w - 8 && y < h - 8
+        }
+        for (y in 0 until hh) for (x in 0 until hw) {
+            val a = cur[(y * 2) * w + x * 2].toInt() and 255; val b = cur[(y * 2) * w + x * 2 + 1].toInt() and 255
+            val c = cur[(y * 2 + 1) * w + x * 2].toInt() and 255; val d = cur[(y * 2 + 1) * w + x * 2 + 1].toInt() and 255
+            curHalf[y * hw + x] = ((a + b + c + d) shr 2).toByte()
+        }
+        val p = prev; val ph = prevHalf
+        val r = if (p == null || ph == null) null else {
+            // escala reduzida: busca ±7 px (≈ ±10% do quadro)
+            var best = Long.MAX_VALUE; var bx = 0; var by = 0
+            for (dy in -7..7) for (dx in -7..7) {
+                val s = sad(curHalf, ph, hw, hh, dx, dy, 2, true)
+                if (s < best) { best = s; bx = dx; by = dy }
+            }
+            // refino na escala cheia
+            var best2 = Long.MAX_VALUE; var fx = bx * 2; var fy = by * 2
+            for (dy in by * 2 - 1..by * 2 + 1) for (dx in bx * 2 - 1..bx * 2 + 1) {
+                val s = sad(cur, p, w, h, dx, dy, 3, false)
+                if (s < best2) { best2 = s; fx = dx; fy = dy }
+            }
+            fx.toFloat() / w to fy.toFloat() / h
+        }
+        prev = (prev ?: ByteArray(w * h)).also { cur.copyInto(it) }
+        prevHalf = (prevHalf ?: ByteArray(hw * hh)).also { curHalf.copyInto(it) }
+        return r
+    }
+
+    /** Média do erro quando o quadro atual em (x) casa com o anterior em (x − d). */
+    private fun sad(a: ByteArray, b: ByteArray, ww: Int, hh2: Int, dx: Int, dy: Int, step: Int, half: Boolean): Long {
+        var sum = 0L; var n = 0L
+        var y = 4
+        while (y < hh2 - 4) {
+            val sy = y - dy
+            if (sy in 0 until hh2) {
+                var x = 4
+                while (x < ww - 4) {
+                    val sx = x - dx
+                    val ok = if (half) use[(y * 2).coerceAtMost(h - 1) * w + (x * 2).coerceAtMost(w - 1)] else use[y * w + x]
+                    if (ok && sx in 0 until ww) {
+                        sum += kotlin.math.abs((a[y * ww + x].toInt() and 255) - (b[sy * ww + sx].toInt() and 255)); n++
+                    }
+                    x += step
+                }
+            }
+            y += step
+        }
+        return if (n < 50) Long.MAX_VALUE else sum * 1024 / n
+    }
+
+    companion object {
+        /** Média móvel centrada (≈ 0,4 s) na trajetória (x, y intercalados). */
+        fun smooth(t: FloatArray, n: Int): FloatArray {
+            val out = FloatArray(n * 2); val r = 2
+            for (i in 0 until n) for (c in 0..1) {
+                var s = 0f; var k = 0
+                for (j in (i - r).coerceAtLeast(0)..(i + r).coerceAtMost(n - 1)) { s += t[j * 2 + c]; k++ }
+                out[i * 2 + c] = s / k
+            }
+            return out
+        }
     }
 }
 
@@ -116,7 +222,7 @@ object PersonMasks {
     private const val STEP_MS = 125 // 8 por segundo
 
     fun fileFor(context: Context, media: MediaInfo): File {
-        val key = MessageDigest.getInstance("SHA-1").digest("v1|${media.uri}|${media.sizeBytes}|${media.durationMs}".toByteArray())
+        val key = MessageDigest.getInstance("SHA-1").digest("v2|${media.uri}|${media.sizeBytes}|${media.durationMs}".toByteArray())
             .joinToString("") { "%02x".format(it) }.take(24)
         return File(File(context.filesDir, "masks").apply { mkdirs() }, "$key.pmsk")
     }
@@ -166,6 +272,10 @@ object PersonMasks {
         val small = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888)
         val maskBytes = ByteArray(mw * mh)
         var written = 0
+        // movimento da câmera (cenário sem a pessoa), estimado nos mesmos quadros
+        val mot = SceneMotion(iw, ih)
+        val track = FloatArray(total * 2)
+        var tx = 0f; var ty = 0f
         try {
             ex.setDataSource(context, media.uri, null)
             val track = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
@@ -207,10 +317,12 @@ object PersonMasks {
                                     resample(seg.buffer, seg.width, seg.height, mw, mh, maskBytes)
                                     lastMask = maskBytes.copyOf()
                                 }
+                                mot.feed(pixels, lastMask, mw, mh)?.let { (dx, dy) -> tx += dx; ty += dy }
                             }
                             // um quadro de máscara para cada passo até este instante
                             while (nextMs <= ms && written < total) {
                                 o.write(lastMask ?: ByteArray(mw * mh))
+                                track[written * 2] = tx; track[written * 2 + 1] = ty
                                 written++
                                 nextMs += STEP_MS
                             }
@@ -221,7 +333,12 @@ object PersonMasks {
                     }
                 }
                 // completa até o fim (vídeo com áudio mais longo que a imagem)
-                while (written < total) { o.write(lastMask ?: ByteArray(mw * mh)); written++ }
+                while (written < total) { o.write(lastMask ?: ByteArray(mw * mh)); track[written * 2] = tx; track[written * 2 + 1] = ty; written++ }
+            }
+            // trajetória suavizada (tira o tremido da estimativa, mantém o movimento real)
+            val sm = SceneMotion.smooth(track, total)
+            java.io.DataOutputStream(File(out.parentFile, out.nameWithoutExtension + ".cmot").outputStream().buffered()).use { o ->
+                o.writeInt(PersonMaskFile.MOT_MAGIC); o.writeInt(total); for (v in sm) o.writeFloat(v)
             }
             part.renameTo(out)
         } finally {

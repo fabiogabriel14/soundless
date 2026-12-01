@@ -413,6 +413,52 @@ class E2eTest {
         Unit
     }
 
+    /** Parede 3D: mede o movimento do cenário e a legenda anda junto. Novas animações 3D. */
+    @Test
+    fun f9_wall3d() = runBlocking {
+        // movimento: textura que anda 6 px para a direita e 4 para baixo entre dois quadros
+        val w = 144; val h = 256
+        val rnd = java.util.Random(7)
+        val tex = Array(h + 40) { IntArray(w + 40) { val v = rnd.nextInt(256); (0xFF shl 24) or (v shl 16) or (v shl 8) or v } }
+        // borra um pouco (textura parecida com foto)
+        val a = IntArray(w * h) { i -> tex[i / w + 20][i % w + 20] }
+        val b = IntArray(w * h) { i -> tex[i / w + 20 - 4][i % w + 20 - 6] }
+        val sm = com.soundless.app.media.SceneMotion(w, h)
+        sm.feed(a, null, 1, 1)
+        val d = sm.feed(b, null, 1, 1)!!
+        log("cenário: dx=%.1f px dy=%.1f px".format(d.first * w, d.second * h))
+        assertEquals(6f, d.first * w, 0.6f); assertEquals(4f, d.second * h, 0.6f)
+
+        // render: com o cenário andando 10% para a direita, a legenda anda junto
+        val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        val doc = SubtitleDoc(words("parede tridimensional", 0, 600)).let { it.copy(style = it.style.copy(wall3d = true)) }
+        val cues = doc.cues()
+        val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
+        fun centerX(scene: ((Long, FloatArray) -> Boolean)?): Float {
+            bmp.eraseColor(0)
+            rr.draw(android.graphics.Canvas(bmp), 540, 960, doc, cues, 1000, scene = scene)
+            var sx = 0.0; var n = 0
+            for (y in 0 until 960 step 2) for (x in 0 until 540 step 2) if (android.graphics.Color.alpha(bmp.getPixel(x, y)) > 128) { sx += x; n++ }
+            return if (n == 0) -1f else (sx / n).toFloat()
+        }
+        val still = centerX(null)
+        val moved = centerX { ms, out -> out[0] = ms / 10000f; out[1] = 0f; true } // 1 s depois do início: +10%
+        log("parede 3D: centro %.0f → %.0f".format(still, moved))
+        assertTrue(still > 0)
+        assertEquals(54f, moved - still, 8f)
+
+        // as novas animações desenham e terminam de frente
+        for (an in listOf(com.soundless.app.core.SubAnimation.Unfold, com.soundless.app.core.SubAnimation.Door, com.soundless.app.core.SubAnimation.ZoomOut, com.soundless.app.core.SubAnimation.Drop3D)) {
+            val dd = SubtitleDoc(words("teste", 0, 900)).let { it.copy(style = it.style.copy(animation = an)) }
+            bmp.eraseColor(0); rr.draw(android.graphics.Canvas(bmp), 540, 960, dd, dd.cues(), 800)
+            var n = 0; for (y in 0 until 960 step 3) for (x in 0 until 540 step 3) if (android.graphics.Color.alpha(bmp.getPixel(x, y)) > 128) n++
+            log("animação ${an.name}: $n")
+            assertTrue("${an.name} não aparece", n > 30)
+        }
+        bmp.recycle()
+        Unit
+    }
+
     private fun wavRms(f: File): Double {
         val b = f.readBytes()
         var acc = 0.0

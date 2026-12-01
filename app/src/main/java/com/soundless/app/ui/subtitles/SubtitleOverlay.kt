@@ -64,6 +64,8 @@ fun SubtitleOverlay(
     outputMs: Long? = null,
     /** Recorte da pessoa no instante (texto atrás dela). */
     behindAt: ((Long, Int, Int) -> com.soundless.app.media.BehindMask?)? = null,
+    /** Movimento do cenário (Parede 3D). */
+    sceneAt: ((Long, FloatArray) -> Boolean)? = null,
     /** Vídeo pausado: a última legenda fica à vista para tocar/mover (inclusive no fim). */
     paused: Boolean = false,
 ) {
@@ -187,7 +189,7 @@ fun SubtitleOverlay(
     Canvas(modifier.then(gestures)) {
         drawIntoCanvas { c ->
             val behind = if (doc.anyBehind || doc.hook?.behind == true) behindAt?.invoke(positionMs, size.width.toInt(), size.height.toInt()) else null
-            boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected, outputMs, behind, hold = hold)
+            boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected, outputMs, behind, hold = hold, scene = if (doc.style.wall3d) sceneAt else null)
         }
         if (dragging) {
             val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
