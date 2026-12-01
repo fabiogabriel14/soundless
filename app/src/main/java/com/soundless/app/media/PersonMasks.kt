@@ -274,7 +274,7 @@ object PersonMasks {
         var written = 0
         // movimento da câmera (cenário sem a pessoa), estimado nos mesmos quadros
         val mot = SceneMotion(iw, ih)
-        val track = FloatArray(total * 2)
+        val scene = FloatArray(total * 2)
         var tx = 0f; var ty = 0f
         try {
             ex.setDataSource(context, media.uri, null)
@@ -322,7 +322,7 @@ object PersonMasks {
                             // um quadro de máscara para cada passo até este instante
                             while (nextMs <= ms && written < total) {
                                 o.write(lastMask ?: ByteArray(mw * mh))
-                                track[written * 2] = tx; track[written * 2 + 1] = ty
+                                scene[written * 2] = tx; scene[written * 2 + 1] = ty
                                 written++
                                 nextMs += STEP_MS
                             }
@@ -333,10 +333,10 @@ object PersonMasks {
                     }
                 }
                 // completa até o fim (vídeo com áudio mais longo que a imagem)
-                while (written < total) { o.write(lastMask ?: ByteArray(mw * mh)); track[written * 2] = tx; track[written * 2 + 1] = ty; written++ }
+                while (written < total) { o.write(lastMask ?: ByteArray(mw * mh)); scene[written * 2] = tx; scene[written * 2 + 1] = ty; written++ }
             }
             // trajetória suavizada (tira o tremido da estimativa, mantém o movimento real)
-            val sm = SceneMotion.smooth(track, total)
+            val sm = SceneMotion.smooth(scene, total)
             java.io.DataOutputStream(File(out.parentFile, out.nameWithoutExtension + ".cmot").outputStream().buffered()).use { o ->
                 o.writeInt(PersonMaskFile.MOT_MAGIC); o.writeInt(total); for (v in sm) o.writeFloat(v)
             }
