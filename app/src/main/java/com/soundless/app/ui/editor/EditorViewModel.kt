@@ -1147,6 +1147,41 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         rebuild(com.soundless.app.core.Montage(vis), "Reorganizando os clipes")
     }
 
+    /** Leva o clipe para a posição [index] (entre os que aparecem). Monta o arquivo de novo. */
+    fun moveClipTo(id: String, index: Int) {
+        val mt = _ui.value.montage ?: return
+        val vis = mt.clips.filterNot { it.removed }.toMutableList()
+        val i = vis.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val j = index.coerceIn(0, vis.lastIndex)
+        if (i == j) return
+        vis.add(j, vis.removeAt(i))
+        rebuild(com.soundless.app.core.Montage(vis), "Reorganizando os clipes")
+    }
+
+    /** Nova ordem dos clipes (ids na ordem desejada). Monta o arquivo de novo uma vez só. */
+    fun reorderClips(ids: List<String>) {
+        val mt = _ui.value.montage ?: return
+        val vis = mt.clips.filterNot { it.removed }
+        if (vis.map { it.id } == ids) return
+        val byId = vis.associateBy { it.id }
+        val next = ids.mapNotNull { byId[it] }
+        if (next.size != vis.size) return
+        rebuild(com.soundless.app.core.Montage(next), "Reorganizando os clipes")
+    }
+
+    /** Duplica o clipe logo depois dele (a cópia ganha legenda própria). */
+    fun duplicateClip(id: String) {
+        val u = _ui.value
+        val m = u.media ?: return
+        if (!m.hasVideo) return
+        val base = u.montage ?: single(m, u.trim)
+        val i = base.clips.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val copy = base.clips[i].copy(id = com.soundless.app.core.Montage.newId())
+        rebuild(com.soundless.app.core.Montage(base.clips.toMutableList().apply { add(i + 1, copy) }), "Duplicando o clipe")
+    }
+
     /** Coloca mais clipes no fim do vídeo. Monta o arquivo de novo; só os clipes novos ganham legenda nova. */
     fun addClips(uris: List<Uri>) {
         val u = _ui.value

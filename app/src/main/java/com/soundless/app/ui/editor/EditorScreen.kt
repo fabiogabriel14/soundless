@@ -179,8 +179,10 @@ fun EditorScreen(
 
         // ---------- área fixa ----------
         Column(Modifier.padding(horizontal = 12.dp)) {
+            // Edição: a linha do tempo de clipes fica embaixo; a onda e o medidor dão lugar a uma prévia maior
+            val editing = tab == 0 && media.hasVideo && !keyboard
             if (media.hasVideo) {
-                VideoStage(vm, media, u.monitor, modeColor, maxStage, u.edit.frame.aspect, overlay, u.montageWork)
+                VideoStage(vm, media, u.monitor, modeColor, if (editing) maxStage + 82.dp else maxStage, u.edit.frame.aspect, overlay, u.montageWork)
             } else if (su.lyric.enabled && doc != null && !doc.isEmpty) {
                 // vídeo com letra: o fundo escolhido, no formato do vídeo, com a letra por cima
                 val lv = su.lyric
@@ -207,7 +209,9 @@ fun EditorScreen(
                     Box(Modifier.padding(8.dp)) { ModeBadge(u.monitor, modeColor) }
                 }
             }
-            if (!keyboard) {
+            if (editing) {
+                EditTransport(playing, position, vm.timelineTrim(), u, media.durationMs, vm::togglePlay, vm::toggleLoop)
+            } else if (!keyboard) {
                 Spacer(Modifier.height(8.dp))
                 val cutting = tab == 0
                 val (ts, te) = remember(u.montage, u.trim, media) { vm.timelineTrim() }
@@ -263,7 +267,11 @@ fun EditorScreen(
             ) { t ->
                 Box(Modifier.fillMaxSize()) {
                     when (t) {
-                        0 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, onAddClips = onAddClips)
+                        0 -> CutTools(
+                            vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() },
+                            modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, onAddClips = onAddClips,
+                            doc = su.doc, onOpenTab = { tab = it },
+                        )
                         1 -> AudioTools(vm, u, playing, Modifier.fillMaxSize())
                         2 -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks)
                         else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
@@ -518,6 +526,35 @@ private fun Transport(
         Spacer(Modifier.weight(1f))
         IconBtn(Ph.Repeat, "Repetir", onLoop, active = u.loop, size = 38.dp)
     }
+}
+
+/**
+ * Transporte da Edição: tempo atual / duração final à esquerda, tocar no centro e repetir à
+ * direita (como nos editores de vídeo). Mesma altura somada da onda + transporte + medidor
+ * das outras abas menos o que a prévia ganhou, para a folha de ferramentas não pular.
+ */
+@Composable
+private fun EditTransport(playing: Boolean, pos: Long, bounds: Pair<Long, Long>, u: EditorUi, duration: Long, onPlay: () -> Unit, onLoop: () -> Unit) {
+    val finalMs = if (u.cuts.keep != null) u.cuts.finalMs else (bounds.second - bounds.first)
+    Box(Modifier.fillMaxWidth().height(48.dp + 8.dp + 52.dp + 24.dp - 82.dp).padding(top = 2.dp)) {
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+            Text(fmtTime(vm_outputTime(u, pos, bounds)), style = Type.Value)
+            Text(" / ${fmtTime(finalMs)}", style = Type.Value.copy(color = Palette.TextFaint))
+        }
+        Box(
+            Modifier.align(Alignment.Center).size(44.dp).clip(CircleShape).clickable(onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Text, modifier = Modifier.size(26.dp)) }
+        IconBtn(Ph.Repeat, "Repetir", onLoop, active = u.loop, size = 36.dp, modifier = Modifier.align(Alignment.CenterEnd))
+    }
+}
+
+/** Tempo do vídeo final no ponto atual (pula o que foi cortado). */
+private fun vm_outputTime(u: EditorUi, pos: Long, bounds: Pair<Long, Long>): Long {
+    val k = u.cuts.keep ?: return (pos - bounds.first).coerceAtLeast(0)
+    var acc = 0L
+    for (s in k) { if (pos < s.first) return acc; if (pos < s.last) return acc + (pos - s.first); acc += s.last - s.first }
+    return acc
 }
 
 /** Linha compacta de medição sempre visível na aba Áudio. */
