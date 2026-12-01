@@ -78,6 +78,8 @@ class MotionState {
     var jy = 0f
     /** Clarão branco 0..1. */
     var flash = 0f
+    /** Escurecimento 0..1 (transição Escurecer). */
+    var dark = 0f
     /** Centro do enquadramento (formato diferente do original). */
     var fx = 0.5f
     var fy = 0.42f
@@ -86,7 +88,7 @@ class MotionState {
     var follow = 1f
 
     fun reset() {
-        scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; fx = 0.5f; fy = 0.42f; follow = 1f
+        scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; dark = 0f; fx = 0.5f; fy = 0.42f; follow = 1f
     }
 }
 
@@ -101,6 +103,8 @@ class MotionPlan(
     /** Palavras de ênfase (início..fim), para o zoom de ênfase. */
     private val impacts: List<LongRange>,
     private val face: FaceTrack?,
+    /** Inícios de trecho que são cortes de verdade ou emendas de clipes (não só começo de frase). */
+    private val hardStarts: Set<Long> = emptySet(),
 ) {
     /** Efeito de entrada de cada trecho (o "Automático" varia sem repetir). */
     private val kinds: List<Transition> = segments.indices.map { i ->
@@ -206,6 +210,17 @@ class MotionPlan(
                 }
             }
             else -> Unit
+        }
+
+        // Escurecer: some no fim do trecho anterior e volta no começo deste (só em corte de verdade)
+        if (edit.transition == Transition.Fade) {
+            val half = 160f + 140f * k
+            if (i > 0 && seg.first in hardStarts && t < half) out.dark = max(out.dark, 1f - t / half)
+            val next = segments.getOrNull(i + 1)
+            if (next != null && next.first in hardStarts) {
+                val left = (seg.last - srcMs).toFloat()
+                if (left < half) out.dark = max(out.dark, 1f - left.coerceAtLeast(0f) / half)
+            }
         }
 
         if (edit.slowZoom) z *= 1f + (0.03f + 0.05f * k) * (t / 6000f).coerceIn(0f, 1f)

@@ -10,6 +10,9 @@ import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.soundless.app.ui.theme.glass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,22 +98,33 @@ object LocalGallery {
 @Composable
 fun GalleryScreen(
     onBack: () -> Unit,
-    onPick: (Uri) -> Unit,
+    /** Vídeos escolhidos, na ordem em que foram tocados. */
+    onPick: (List<Uri>) -> Unit,
     onOtherFiles: () -> Unit,
     /** Acesso só a alguns vídeos (Android 14): pedir para escolher mais. */
     partial: Boolean,
     onAskMore: () -> Unit,
     reloadKey: Int,
+    /** Adicionando clipes a um vídeo aberto (em vez de abrir um novo). */
+    adding: Boolean = false,
 ) {
     val ctx = LocalContext.current
+    var chosen by remember(reloadKey) { mutableStateOf(listOf<Uri>()) }
     val videos by produceState<List<LocalVideo>?>(null, reloadKey) { value = withContext(Dispatchers.IO) { LocalGallery.videos(ctx) } }
     androidx.activity.compose.BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(Palette.Bg).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Palette.Bg)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ph.ArrowLeft, "Voltar", onBack)
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text("Escolha um vídeo", style = Type.Title)
-                Text(videos?.let { "${it.size} vídeos no celular" } ?: "Carregando…", style = Type.Small)
+                Text(if (adding) "Adicionar clipes" else "Escolha seus vídeos", style = Type.Title)
+                Text(
+                    when {
+                        chosen.isNotEmpty() -> "Na ordem em que você tocar"
+                        else -> videos?.let { "Toque em um ou mais · ${it.size} no celular" } ?: "Carregando…"
+                    },
+                    style = Type.Small,
+                )
             }
             Text(
                 "Outros arquivos", style = Type.Label.copy(color = Palette.Signal),
@@ -141,19 +155,59 @@ fun GalleryScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 item(span = { GridItemSpan(3) }) { Spacer(Modifier.height(4.dp)) }
-                items(list, key = { it.uri.toString() }) { v -> Tile(v) { onPick(v.uri) } }
+                items(list, key = { it.uri.toString() }) { v ->
+                    val n = chosen.indexOf(v.uri)
+                    Tile(v, if (n >= 0) n + 1 else null) { chosen = if (n >= 0) chosen - v.uri else chosen + v.uri }
+                }
+                item(span = { GridItemSpan(3) }) { Spacer(Modifier.height(96.dp)) }
             }
         }
+    }
+    // escolha feita: botão de seguir, com quantos e quanto tempo
+    androidx.compose.animation.AnimatedVisibility(
+        chosen.isNotEmpty(),
+        enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+        modifier = Modifier.align(Alignment.BottomCenter),
+    ) {
+        val total = chosen.sumOf { u -> videos?.firstOrNull { it.uri == u }?.durationMs ?: 0L }
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)
+                .glass(RoundedCornerShape(20.dp)).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(if (chosen.size == 1) "1 vídeo" else "${chosen.size} vídeos", style = Type.Label)
+                Text(fmtTime(total), style = Type.Small)
+            }
+            com.soundless.app.ui.components.PrimaryButton(
+                if (adding) Ph.Plus else Ph.ArrowLineRight,
+                when {
+                    adding -> "Adicionar"
+                    chosen.size == 1 -> "Abrir"
+                    else -> "Juntar e editar"
+                },
+                Modifier,
+            ) { onPick(chosen) }
+        }
+    }
     }
 }
 
 @Composable
-private fun Tile(v: LocalVideo, onClick: () -> Unit) {
+private fun Tile(v: LocalVideo, number: Int?, onClick: () -> Unit) {
     val ctx = LocalContext.current
     var bmp by remember(v.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(v.uri) { bmp = withContext(Dispatchers.IO) { LocalGallery.thumb(ctx, v.uri) } }
     Box(Modifier.aspectRatio(1f).background(Palette.PanelSolid).clickable(onClick = onClick)) {
         bmp?.let { Image(it.asImageBitmap(), v.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        if (number != null) Box(Modifier.fillMaxSize().border(3.dp, Palette.Signal).background(Palette.Signal.copy(alpha = 0.18f)))
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (number != null) Palette.Signal else androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f))
+                .border(1.5.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = if (number != null) 0f else 0.85f), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { if (number != null) Text("$number", style = Type.Label.copy(color = Palette.Bg)) }
         Text(
             fmtTime(v.durationMs), style = Type.Small.copy(color = androidx.compose.ui.graphics.Color.White),
             modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp).clip(RoundedCornerShape(5.dp))

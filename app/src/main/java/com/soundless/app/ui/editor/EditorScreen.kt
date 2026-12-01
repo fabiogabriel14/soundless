@@ -96,6 +96,7 @@ fun EditorScreen(
     onOpenQueue: () -> Unit,
     subs: SubtitlesViewModel,
     subHost: SubtitleHost,
+    onAddClips: () -> Unit = {},
 ) {
     val u by vm.ui.collectAsState()
     val su by subs.ui.collectAsState()
@@ -105,6 +106,13 @@ fun EditorScreen(
     LaunchedEffect(media.uri) { subs.attach(media) }
     // as legendas alimentam os cortes de vícios, o zoom nas ênfases e o volume da música
     LaunchedEffect(su.doc) { vm.onSubtitles(su.doc) }
+    // clipes novos na montagem: só eles ganham legenda (o resto foi aproveitado)
+    LaunchedEffect(u.pendingTranscribe) {
+        if (u.pendingTranscribe.isNotEmpty()) {
+            subs.transcribeRanges(media, u.settings, u.pendingTranscribe, u.montage?.junctions().orEmpty())
+            vm.clearPendingTranscribe()
+        }
+    }
     val pickMusic = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) vm.setMusic(uri, displayName(vm, uri)) }
@@ -167,12 +175,12 @@ fun EditorScreen(
     AmbientBackdrop(media)
     Column(Modifier.fillMaxSize()) {
         // desfazer/refazer do topo são do áudio: só aparecem na aba Áudio (dá espaço ao nome do arquivo)
-        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = tab == 0)
+        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = tab == 1)
 
         // ---------- área fixa ----------
         Column(Modifier.padding(horizontal = 12.dp)) {
             if (media.hasVideo) {
-                VideoStage(vm, media, u.monitor, modeColor, maxStage, u.edit.frame.aspect, overlay)
+                VideoStage(vm, media, u.monitor, modeColor, maxStage, u.edit.frame.aspect, overlay, u.montageWork)
             } else if (su.lyric.enabled && doc != null && !doc.isEmpty) {
                 // vídeo com letra: o fundo escolhido, no formato do vídeo, com a letra por cima
                 val lv = su.lyric
@@ -201,26 +209,31 @@ fun EditorScreen(
             }
             if (!keyboard) {
                 Spacer(Modifier.height(8.dp))
-                val cutting = tab == 1
+                val cutting = tab == 0
+                val (ts, te) = remember(u.montage, u.trim, media) { vm.timelineTrim() }
+                val veils = remember(u.montage, ts, te) { u.montage?.clipCuts().orEmpty().filter { it.first > ts + 5 && it.last < te - 5 } }
+                val junctions = remember(u.montage) { u.montage?.junctions().orEmpty() }
                 Timeline(
-                    u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
+                    u.peaks, media.durationMs, position, ts, te,
                     // tocado em branco; no "Antes" da limpeza, no azul do original
-                    if (tab == 0 && u.monitor == Monitor.Original) modeColor else Palette.Text,
-                    vm::seekTo, vm::setTrim,
+                    if (tab == 1 && u.monitor == Monitor.Original) modeColor else Palette.Text,
+                    vm::seekTo, vm::setTimelineTrim,
                     // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
                     Modifier.fillMaxWidth().height(if (media.hasVideo) 52.dp else 96.dp),
                     cuts = u.cuts.marks,
                     onToggleCut = if (cutting) vm::toggleCut else null,
                     playing = playing,
                     showZoomButtons = cutting,
+                    veils = veils,
+                    junctions = junctions,
                 )
                 Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor)
                 // medidor só no Áudio, mas o espaço dele fica reservado nas outras abas
-                Box(Modifier.fillMaxWidth().height(24.dp)) { if (tab == 0) MeterStrip(vm, u.monitor, playing) }
+                Box(Modifier.fillMaxWidth().height(24.dp)) { if (tab == 1) MeterStrip(vm, u.monitor, playing) }
             }
         }
         // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
-        LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
+        LaunchedEffect(tab) { if (tab != 1 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
 
         // ---------- folha de vidro com as ferramentas ----------
         Column(
@@ -233,7 +246,7 @@ fun EditorScreen(
                 onDrag = { dy -> stageFrac = (stageFrac + dy / screenH).coerceIn(0.16f, 0.55f) },
                 onToggle = { stageFrac = if (stageFrac < 0.36f) 0.46f else 0.24f },
             )
-            if (!keyboard) TabBar(tab, su.doc?.isEmpty == false, u.cuts.keep != null || u.edit.movesVideo, u.music.enabled) { tab = it }
+            if (!keyboard) TabBar(tab, su.doc?.isEmpty == false, u.cuts.keep != null || u.edit.movesVideo || u.montage != null, u.music.enabled) { tab = it }
 
             // troca de aba: o painel novo entra deslizando do lado da aba tocada, o antigo sai do outro
             androidx.compose.animation.AnimatedContent(
@@ -250,8 +263,8 @@ fun EditorScreen(
             ) { t ->
                 Box(Modifier.fillMaxSize()) {
                     when (t) {
-                        0 -> AudioTools(vm, u, playing, Modifier.fillMaxSize())
-                        1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position)
+                        0 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, onAddClips = onAddClips)
+                        1 -> AudioTools(vm, u, playing, Modifier.fillMaxSize())
                         2 -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks)
                         else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
                     }
@@ -314,7 +327,7 @@ private fun displayName(vm: EditorViewModel, uri: android.net.Uri): String = run
 
 @Composable
 private fun TabBar(tab: Int, hasSubs: Boolean, hasCuts: Boolean, hasMusic: Boolean, onTab: (Int) -> Unit) {
-    val labels = listOf("Áudio", "Cortes", "Legendas", "Música")
+    val labels = listOf("Edição", "Áudio", "Legendas", "Música")
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier
             .fillMaxWidth()
@@ -339,7 +352,7 @@ private fun TabBar(tab: Int, hasSubs: Boolean, hasCuts: Boolean, hasMusic: Boole
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(label, style = Type.Label.copy(color = c, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium), maxLines = 1)
-                    if (i == 1 && hasCuts || i == 2 && hasSubs || i == 3 && hasMusic) {
+                    if (i == 0 && hasCuts || i == 2 && hasSubs || i == 3 && hasMusic) {
                         Spacer(Modifier.width(5.dp))
                         Box(Modifier.size(5.dp).clip(CircleShape).background(Palette.Signal))
                     }
@@ -426,7 +439,7 @@ fun ModeBadge(monitor: Monitor, color: Color) {
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, modeColor: Color, maxHeight: Dp, frameAspect: Float?, overlay: @Composable () -> Unit) {
+private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, modeColor: Color, maxHeight: Dp, frameAspect: Float?, overlay: @Composable () -> Unit, work: MontageWork? = null) {
     val initial = if (media.displayWidth > 0 && media.displayHeight > 0) media.displayWidth.toFloat() / media.displayHeight else 16f / 9f
     var aspect by remember(media.uri) { mutableFloatStateOf(initial) }
     val player by vm.playerFlow.collectAsState()
@@ -461,6 +474,16 @@ private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, 
             }
             overlay()
             Box(Modifier.padding(8.dp)) { ModeBadge(monitor, modeColor) }
+            // juntando os clipes: a prévia espera, com o andamento por cima
+            androidx.compose.animation.AnimatedVisibility(work != null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(), modifier = Modifier.fillMaxSize()) {
+                val wk = work ?: MontageWork("", 0f)
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(12.dp)) {
+                        Text("${(wk.progress * 100).toInt()}%", style = Type.Title.copy(fontFamily = Type.Value.fontFamily, color = Palette.Signal))
+                        Text(wk.label, style = Type.Small.copy(color = Palette.Text), modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
         }
     }
 }

@@ -10,6 +10,7 @@ enum class Transition(val label: String, val detail: String) {
     Flash("Flash", "Clarão branco curtinho no corte"),
     Shake("Tremida", "A câmera treme por um instante"),
     Whip("Chicote", "Deslize rápido, como se a câmera virasse"),
+    Fade("Escurecer", "Escurece e clareia de volta, suave (só nos cortes de verdade e entre clipes)"),
     Mix("Automático", "Combina vários: zoom alternado com impacto, flash, chicote e tremida variando"),
 }
 

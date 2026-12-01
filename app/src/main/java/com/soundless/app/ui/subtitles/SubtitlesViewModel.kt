@@ -1,5 +1,7 @@
 package com.soundless.app.ui.subtitles
 
+import com.soundless.app.core.breakAt
+
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -256,6 +258,50 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     fun setSaveSrt(b: Boolean) = _ui.update { it.copy(saveSrt = b) }
 
     // ---------- geração ----------
+
+    /**
+     * Legenda só os trechos novos (clipes acrescentados à montagem) e junta às legendas que
+     * já existem, sem mexer nelas: correções, cores e posições continuam como estavam.
+     */
+    fun transcribeRanges(media: MediaInfo, settings: CleanSettings, ranges: List<LongRange>, junctions: List<Long>) {
+        if (ranges.isEmpty() || _ui.value.doc == null) return
+        job?.cancel()
+        val u = _ui.value
+        job = viewModelScope.launch {
+            try {
+                val model = WhisperModel.Parakeet
+                if (!models.isReady(model)) {
+                    _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", 0f)) }
+                    c.downloads.run("sub_${model.name}", "modelo de legendas", { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", p)) } }) { cb -> models.download(model, cb) }
+                }
+                val got = mutableListOf<com.soundless.app.core.SubWord>()
+                val vocs = mutableListOf<LongRange>()
+                for ((k, r) in ranges.withIndex()) {
+                    val res = transcriber.run(media, settings, TrimRange(r.first, r.last), model, models.file(model), u.language, com.soundless.app.subtitles.Translation.None, music = false) { _, p ->
+                        _ui.update { it.copy(phase = SubPhase.Working(if (ranges.size == 1) "Legendando o clipe novo" else "Legendando os clipes novos", (k + p) / ranges.size)) }
+                    }
+                    got += res.words.filter { it.startMs >= r.first - 50 && it.endMs <= r.last + 50 }
+                    vocs += res.vocalizations
+                }
+                val cur = _ui.value.doc ?: return@launch
+                var add = SubtitleDoc(got, cur.style, cur.language)
+                if (_ui.value.dynamicApplied && got.isNotEmpty()) {
+                    add = com.soundless.app.core.DynamicLayout.generate(add, com.soundless.app.core.DynamicThemes.byId(_ui.value.dynamicTheme), _ui.value.energy)
+                }
+                val words = (cur.words + add.words).sortedBy { it.startMs }
+                setDoc(
+                    cur.copy(words = words.breakAt(junctions), vocalizations = (cur.vocalizations + vocs).sortedBy { it.first }),
+                    push = true,
+                )
+                _ui.update { it.copy(phase = SubPhase.Idle) }
+            } catch (e: CancellationException) {
+                _ui.update { it.copy(phase = SubPhase.Idle) }
+            } catch (e: Throwable) {
+                com.soundless.app.data.ErrorLog.record("Legendar clipes novos", e)
+                _ui.update { it.copy(phase = SubPhase.Error(e.message ?: "Falha ao legendar os clipes novos")) }
+            }
+        }
+    }
 
     fun generate(media: MediaInfo, settings: CleanSettings, trim: TrimRange) {
         job?.cancel()

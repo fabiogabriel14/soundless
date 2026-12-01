@@ -54,6 +54,7 @@ import com.soundless.app.ui.theme.Type
 import java.util.Locale
 
 private enum class CutTool(val label: String, val icon: ImageVector, val videoOnly: Boolean = false) {
+    Clips("Clipes", Ph.FilmStrip),
     Text("Texto", Ph.TextAa),
     Auto("Automático", Ph.MagicWand),
     Effects("Efeitos", Ph.Sparkle, videoOnly = true),
@@ -75,18 +76,20 @@ fun CutTools(
     modifier: Modifier = Modifier,
     words: List<com.soundless.app.core.SubWord>? = null,
     positionMs: Long = 0,
+    onAddClips: () -> Unit = {},
 ) {
     val media = u.media ?: return
     val e = u.edit
     val tools = CutTool.entries.filter { media.hasVideo || !it.videoOnly }
-    var tool by rememberSaveable { mutableStateOf(CutTool.Text) }
-    if (tool !in tools) tool = CutTool.Text
+    var tool by rememberSaveable { mutableStateOf(CutTool.Clips) }
+    if (tool !in tools) tool = CutTool.Clips
     Column(modifier) {
         ToolBar(
             tools.map {
                 ToolItem(
                     it.label, it.icon,
                     badge = when (it) {
+                        CutTool.Clips -> u.montage != null || !u.trim.isFull(media.durationMs)
                         CutTool.Text -> e.textCuts.isNotEmpty()
                         CutTool.Auto -> e.pauses || e.fillers || e.repeats || e.sounds || e.retakes
                         CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom || e.followCam
@@ -97,6 +100,10 @@ fun CutTools(
             },
             tools.indexOf(tool), onSelect = { tool = tools[it] },
         )
+        if (tool == CutTool.Clips) {
+            ClipsTool(vm, u, positionMs, onAddClips, Modifier.weight(1f))
+            return@Column
+        }
         if (tool == CutTool.Text) {
             TextCutTool(vm, u, words, positionMs, onSeek, onNeedSubtitles, Modifier.weight(1f))
             return@Column
@@ -117,7 +124,7 @@ fun CutTools(
             }
             when (tool) {
                 CutTool.Auto -> AutoTool(vm, u, media.hasVideo, onSeek, onNeedSubtitles)
-                CutTool.Text -> Unit
+                CutTool.Text, CutTool.Clips -> Unit
                 CutTool.Effects -> EffectsTool(vm, u)
                 CutTool.Frame -> FrameTool(vm, u)
             }
@@ -337,7 +344,7 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
             { v -> vm.updateEdit { it.copy(followSmooth = v) } }, step = 0.01f)
     }
     Spacer(Modifier.height(10.dp))
-    Overline("Efeito no corte")
+    Overline(if (u.montage != null) "Efeito nos cortes e entre os clipes" else "Efeito no corte")
     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Transition.entries.forEach { t ->
             Chip(t.label, e.transition == t, {
