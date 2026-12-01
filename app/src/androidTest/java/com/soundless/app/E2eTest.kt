@@ -731,7 +731,7 @@ class E2eTest {
             val m0 = media(asset("en.wav"))
             val d = SubtitleDoc(words("Ask not what your country can do for you", 100, 250), language = "en")
             val r = ExportRunner(ctx, app.container.fonts).run(
-                RenderRequest(m0, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, d, true, false, lyric = LyricVideo(enabled = true)),
+                RenderRequest(m0, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, d, true, false, lyric = LyricVideo(enabled = true, presetId = "por-do-sol")),
             ) { }
             ctx.contentResolver.openInputStream(r.outputs.first().uri)!!.use { i -> src.outputStream().use { i.copyTo(it) } }
         }
