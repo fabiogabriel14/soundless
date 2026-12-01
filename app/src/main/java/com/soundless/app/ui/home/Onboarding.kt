@@ -41,19 +41,19 @@ private data class Page(val icons: List<ImageVector>, val title: String, val bod
 
 private val pages = listOf(
     Page(
-        listOf(Ph.FilmStrip, Ph.MusicNotes, Ph.Microphone),
-        "Importe ou grave",
-        "Abra um vídeo ou áudio do celular, ou grave na hora. A IA roda no aparelho: nada é enviado para a internet.",
+        listOf(Ph.FilmStrip, Ph.Wind, Ph.Microphone),
+        "Voz limpa em qualquer gravação",
+        "Tira vento, trânsito, chiado e eco de vídeos e áudios, até dos gravados na hora. Tudo processado no próprio celular, sem internet.",
     ),
     Page(
-        listOf(Ph.SparkleFill, Ph.Waveform, Ph.Wind),
-        "Escolha um modelo e ouça",
-        "Toque num modelo e a voz limpa já toca. Em Áudio › Limpeza, alterne Antes e Depois para ouvir a diferença; Mixer de voz, Cortes e Legendas ficam nas abas logo abaixo.",
+        listOf(Ph.SparkleFill, Ph.Waveform, Ph.MusicNotes),
+        "Som de estúdio",
+        "Deixa a voz mais encorpada e clara, separa a fala da música de fundo e ajusta o volume para soar profissional.",
     ),
     Page(
         listOf(Ph.Subtitles, Ph.Scissors, Ph.Export),
-        "Legendas, cortes e exportação",
-        "Gere legendas dinâmicas, corte pausas e vícios, coloque música e exporte pronto para Reels, TikTok ou YouTube.",
+        "Vídeo pronto para postar",
+        "Cria legendas animadas automaticamente, remove pausas e vícios de fala e entrega o vídeo no formato de Reels, TikTok e YouTube.",
     ),
 )
 
