@@ -1,6 +1,10 @@
 package com.soundless.app.ui.editor
 
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectDragGestures

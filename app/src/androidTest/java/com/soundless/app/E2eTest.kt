@@ -887,6 +887,23 @@ class E2eTest {
         plan.at(j / 2, st); val mid = st.dark
         log("escurecer: emenda ${"%.2f".format(atJ)} · antes ${"%.2f".format(beforeJ)} · meio ${"%.2f".format(mid)}")
         assertTrue(atJ > 0.9f && beforeJ > 0.9f && mid == 0f)
+        // transição por emenda: Fade out só escurece antes, Fade in só depois; Flare acende
+        fun at(kind: com.soundless.app.core.Transition, ms: Long): com.soundless.app.core.MotionState {
+            val pl = com.soundless.app.core.MotionPlan(listOf(0L..j, j..m1.durationMs), com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.Flash), emptyList(), null, setOf(j), mapOf(j to kind))
+            return com.soundless.app.core.MotionState().also { pl.at(ms, it) }
+        }
+        val fo = at(com.soundless.app.core.Transition.FadeOut, j - 10).dark to at(com.soundless.app.core.Transition.FadeOut, j + 10).dark
+        val fi = at(com.soundless.app.core.Transition.FadeIn, j - 10).dark to at(com.soundless.app.core.Transition.FadeIn, j + 10).dark
+        val fl = at(com.soundless.app.core.Transition.Flare, j + 10).flare
+        log("fade out ${fo} · fade in ${fi} · flare ${"%.2f".format(fl)}")
+        assertTrue(fo.first > 0.9f && fo.second == 0f && fi.first == 0f && fi.second > 0.9f && fl > 0.8f)
+        // estabilização roda no aparelho e gera uma correção para o vídeo todo
+        val sf = File(ctx.cacheDir, "e2e.stab").apply { delete() }
+        val st = timed("estabilizar ${m.durationMs} ms") { com.soundless.app.media.Stabilizer.compute(ctx, m, sf) { } }
+        val c = FloatArray(2)
+        assertTrue(st.at(m.durationMs / 2, c))
+        log("estabilização: correção no meio ${"%.3f".format(c[0])}, ${"%.3f".format(c[1])} · arquivo ${sf.length()} bytes")
+        assertTrue(kotlin.math.abs(c[0]) <= 0.051f && sf.length() > 100)
         out.delete()
         Unit
     }

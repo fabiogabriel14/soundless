@@ -986,14 +986,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val m = u.media ?: return
         val mt = clips() ?: return
         val p = mt.placed.firstOrNull { old.first >= it.atMs && old.first < it.endMs } ?: return
-        val c = p.clip
+        val clip = p.clip
         val ns = new.first.coerceIn(p.atMs, (new.last - 200).coerceAtLeast(p.atMs))
         val ne = new.last.coerceIn(ns + 200, p.endMs)
         if (ns == old.first && ne == old.last) return
-        fun src(t: Long) = c.srcStart + (t - p.atMs)
+        fun src(t: Long) = clip.srcStart + (t - p.atMs)
         var e = u.edit
-        var inMs = c.inMs
-        var outMs = c.outMs
+        var inMs = clip.inMs
+        var outMs = clip.outMs
         if (ns < old.first) { if (ns < p.kept.first) inMs = src(ns); e = e.restoring(ns..old.first) }
         else if (ns > old.first) { if (old.first <= p.kept.first + 5) inMs = src(ns) else e = e.copy(textCuts = e.textCuts + listOf(old.first..ns)) }
         if (ne > old.last) { if (ne > p.kept.last) outMs = src(ne); e = e.restoring(old.last..ne) }
@@ -1002,7 +1002,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (u.montage == null) {
             _ui.update { it.copy(edit = e, trim = TrimRange(inMs, outMs.takeIf { it < m.durationMs - 5 })) }
         } else {
-            val next = u.montage.update(c.id) { it.copy(inMs = inMs, outMs = outMs) }
+            val next = u.montage.update(clip.id) { it.copy(inMs = inMs, outMs = outMs) }
             c.montages.put(m.uri, next)
             _ui.update { it.copy(edit = e, montage = next) }
         }
