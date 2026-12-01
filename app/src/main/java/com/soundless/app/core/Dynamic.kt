@@ -17,6 +17,8 @@ data class DynamicTheme(
     val accentUpper: Boolean? = null,
     /** Entrada própria do bloco (null = a do tema pela posição). */
     val transIn: SubTransition? = null,
+    /** Destaques passam por trás da pessoa (palavra gigante atrás da cabeça). */
+    val accentBehind: Boolean = false,
 )
 
 enum class Energy(val label: String) { Low("Sutil"), Mid("Média"), High("Alta") }
@@ -81,6 +83,10 @@ object DynamicThemes {
             SubtitleStyle(fontId = "inter", sizePct = 5.4f, uppercase = false, strokePct = 0f, shadow = true, color = W, activeColor = W,
                 animation = SubAnimation.ZoomOut, positionY = 0.62f),
             "anton", listOf(0xFFFF5A1F.toInt(), W), 2.0f, SubAnimation.Drop3D, accentUpper = true, transIn = SubTransition.Fade),
+        DynamicTheme("cabeca", "Atrás da cabeça", "Destaque gigante, translúcido, passando por trás de você.",
+            SubtitleStyle(fontId = "inter", sizePct = 4.6f, uppercase = true, strokePct = 0f, shadow = true, color = W, activeColor = W,
+                animation = SubAnimation.Fade, positionY = 0.3f),
+            "anton", listOf(0xE6FFFFFF.toInt()), 3.4f, SubAnimation.ZoomOut, accentUpper = true, transIn = SubTransition.Fade, accentBehind = true),
     )
 
     val all = threeDThemes + aestheticThemes + listOf(
@@ -303,7 +309,7 @@ object DynamicLayout {
                 val text = when (theme.accentUpper) { true -> w.text.uppercase(); false -> w.text.lowercase(); null -> w.text }
                 words[p] = w.copy(
                     text = text,
-                    style = WordStyle(fontId = theme.accentFont, scale = scale, color = color, anim = theme.accentAnim),
+                    style = WordStyle(fontId = theme.accentFont, scale = scale, color = color, anim = theme.accentAnim, behind = if (theme.accentBehind) true else null),
                 )
                 // a palavra de ênfase fica sozinha na linha
                 val prev = p - 1
