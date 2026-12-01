@@ -116,7 +116,7 @@ enum class Translation(val label: String, val detail: String) {
 
 val Languages = listOf(
     "auto" to "Detectar", "pt" to "Português", "en" to "Inglês", "es" to "Espanhol",
-    "fr" to "Francês", "it" to "Italiano", "de" to "Alemão", "ja" to "Japonês",
+    "fr" to "Francês", "it" to "Italiano", "de" to "Alemão",
 )
 
 class ModelManager(private val context: Context) {

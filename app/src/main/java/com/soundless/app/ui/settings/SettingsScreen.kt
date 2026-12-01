@@ -102,7 +102,8 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit, extra: @Composable () ->
 
             Card("Legendas") {
                 var tick by remember { mutableStateOf(0) }
-                com.soundless.app.subtitles.WhisperModel.entries.forEach { m ->
+                // o Recomendado sempre; os antigos só aparecem se ainda ocupam espaço (para apagar)
+                com.soundless.app.subtitles.WhisperModel.entries.filter { it == com.soundless.app.subtitles.WhisperModel.Parakeet || c.models.isReady(it) }.forEach { m ->
                     val ready = remember(tick) { c.models.isReady(m) }
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

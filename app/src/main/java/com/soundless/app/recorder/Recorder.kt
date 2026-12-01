@@ -101,7 +101,9 @@ class Recorder(private val context: Context) {
             val pipeline = AudioProcessingPipeline(ImmutableList.copyOf<AudioProcessor>(CleanerProcessor.chain(live)))
             pipeline.configure(AudioProcessor.AudioFormat(sr, 1, C.ENCODING_PCM_16BIT))
             pipeline.flush()
-            val writer = WavWriter(out, sr, 1, 24)
+            // 16 bits, como o microfone entrega e como o áudio de um vídeo: o arquivo segue
+            // exatamente o mesmo caminho de limpeza do vídeo ao abrir no editor
+            val writer = WavWriter(out, sr, 1, 16)
             val shorts = ShortArray(960) // 20 ms
             val floats = FloatArray(960)
             val bb = ByteBuffer.allocateDirect(960 * 2).order(ByteOrder.nativeOrder())
@@ -125,7 +127,8 @@ class Recorder(private val context: Context) {
                         bb.clear()
                         for (i in 0 until n) bb.putShort(shorts[i])
                         bb.flip()
-                        while (bb.hasRemaining()) {
+                        var guard = 0
+                        while (bb.hasRemaining() && guard++ < 50) {
                             pipeline.queueInput(bb)
                             val o = pipeline.output
                             if (o.hasRemaining()) {

@@ -93,9 +93,10 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                 // memória o Whisper Small é o melhor equilíbrio
                 val am = app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
                 val ram = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem
-                c.prefs.whisperModel = (if (ram >= 5_500_000_000L) WhisperModel.Parakeet else WhisperModel.Small).name
+                c.prefs.whisperModel = WhisperModel.Parakeet.name
             }
-            runCatching { WhisperModel.valueOf(c.prefs.whisperModel) }.getOrDefault(WhisperModel.Parakeet)
+            // só o modelo Recomendado (Parakeet) é usado agora
+            WhisperModel.Parakeet
         }),
     )
     val ui: StateFlow<SubtitlesUi> = _ui.asStateFlow()
@@ -126,6 +127,13 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     fun setSubsBehind(on: Boolean) {
         style { it.copy(behind = on) }
         if (on) c.personMasks.ensure()
+    }
+
+    /** Muda a cor de TODAS as palavras de destaque do vídeo de uma vez. */
+    fun setAccentColor(color: Int) {
+        val d = _ui.value.doc ?: return
+        val words = d.words.map { w -> if (com.soundless.app.core.DynamicLayout.isAccent(w)) w.copy(style = w.style.copy(color = color)) else w }
+        setDoc(d.copy(words = words), coalesce = false)
     }
 
     /** Parede 3D: legenda presa ao cenário (mede o movimento da câmera na 1ª vez). */
@@ -255,9 +263,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             try {
                 // o Parakeet cobre 25 línguas europeias; nas outras (ex.: japonês) usa o Whisper
-                val model = if (u.model.isParakeet && u.language !in com.soundless.app.subtitles.ParakeetAsr.languages) {
-                    listOf(WhisperModel.Small, WhisperModel.Turbo, WhisperModel.Base).firstOrNull { models.isReady(it) } ?: WhisperModel.Small
-                } else u.model
+                val model = WhisperModel.Parakeet
                 if (!models.isReady(model)) {
                     _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", 0f)) }
                     c.downloads.run("sub_${model.name}", "modelo de legendas", { p -> _ui.update { it.copy(phase = SubPhase.Working("Baixando modelo (${model.sizeMb} MB, só uma vez)", p)) } }) { cb -> models.download(model, cb) }

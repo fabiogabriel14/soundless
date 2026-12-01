@@ -571,6 +571,14 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
         LabeledRow(if (st.alternateColors) "Segunda cor (alternada)" else "Palavra sendo falada") {
             ColorRow(st.activeColor, { c -> c?.let { col -> vm.style { it.copy(activeColor = col) } } })
         }
+        // palavras de efeito (destaques da Legenda Dinâmica ou da estrela): todas de uma vez
+        val accents = remember(doc.words) { doc.words.filter { com.soundless.app.core.DynamicLayout.isAccent(it) } }
+        if (accents.isNotEmpty()) {
+            val cur = accents.groupingBy { it.style.color }.eachCount().maxByOrNull { it.value }?.key ?: st.activeColor
+            LabeledRow("Palavras de destaque (${accents.size})") {
+                ColorRow(cur, { c -> c?.let { col -> vm.setAccentColor(col) } })
+            }
+        }
         Toggle("Cores alternadas", st.alternateColors, { on -> vm.style { it.copy(alternateColors = on) } })
         Divider()
         Toggle("Destacar palavras-chave", st.emphasis, { on -> vm.style { it.copy(emphasis = on) } },
@@ -1251,24 +1259,15 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
             style = Type.Small, modifier = Modifier.padding(top = 6.dp),
         )
         Spacer(Modifier.height(14.dp))
-        Overline("Modelo")
-        // cartões do mesmo tamanho: a linha toma a altura do maior e cada texto reserva 2 linhas
-        WhisperModel.entries.chunked(2).forEach { pair -> Row(Modifier.padding(top = 8.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pair.forEach { m ->
-                val ready = vm.models.isReady(m)
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().card(RoundedCornerShape(14.dp), selected = m == model)
-                        .clickable { vm.setModel(m) }.padding(12.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(m.label, style = Type.Label.copy(color = if (m == model) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f))
-                        if (ready) Icon(Ph.Check, null, tint = Palette.Ok, modifier = Modifier.size(14.dp))
-                    }
-                    Text(if (ready) "Baixado · pronto" else m.detail, style = Type.Small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+        // um só modelo (o Recomendado): só mostra se já está no aparelho
+        val ready = vm.models.isReady(WhisperModel.Parakeet)
+        Row(Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Modelo de legendas", style = Type.Label)
+                Text(if (ready) "Baixado · pronto" else "Baixa uma vez (670 MB) e depois funciona sem internet", style = Type.Small)
             }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
-        } }
+            if (ready) Icon(Ph.Check, null, tint = Palette.Ok, modifier = Modifier.size(16.dp))
+        }
         Spacer(Modifier.height(12.dp))
         Overline("Idioma da fala")
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -477,11 +477,13 @@ class E2eTest {
         var i = 0
         while (i < input.size) {
             bb.clear(); for (j in 0 until 960) bb.putShort((input[i + j] * 32767).toInt().coerceIn(-32768, 32767).toShort()); bb.flip()
-            while (bb.hasRemaining()) {
+            var guard = 0
+            while (bb.hasRemaining() && guard++ < 50) {
                 pipe.queueInput(bb)
                 val o = pipe.output.order(java.nio.ByteOrder.nativeOrder())
                 while (o.remaining() >= 2) out.add(o.short / 32768f)
             }
+            if (guard >= 50) { log("gravador (fone): o limpador parou de aceitar áudio (operacional=${pipe.isOperational})"); break }
             i += 960
         }
         val o = out.toFloatArray()
@@ -491,9 +493,9 @@ class E2eTest {
         val outN = if (o.size > sr * 2) rms(o, (sr * 1.6).toInt(), (sr * 1.95).toInt()) else 1.0
         val dropLive = 20 * kotlin.math.log10(inN / outN.coerceAtLeast(1e-9))
         log("gravador (fone): ruído caiu %.1f dB".format(dropLive))
-        // 2) arquivo gravado (24 bits, como o gravador salva), limpo pelo mesmo caminho do vídeo
+        // 2) arquivo gravado (16 bits, como o gravador salva), limpo pelo mesmo caminho do vídeo
         val wav = File(ctx.cacheDir, "e2e_rec.wav")
-        com.soundless.app.media.WavWriter(wav, sr, 1, 24).use { it.write(input, input.size) }
+        com.soundless.app.media.WavWriter(wav, sr, 1, 16).use { it.write(input, input.size) }
         val runner = ExportRunner(ctx, (ctx.applicationContext as SoundlessApp).container.fonts)
         val r = runner.run(RenderRequest(media(wav), CleanSettings(), ExportOptions(format = ExportFormat.Wav), TrimRange(), null, null, false, false)) { }
         val bytes = ctx.contentResolver.openInputStream(r.outputs.first().uri)!!.use { it.readBytes() }

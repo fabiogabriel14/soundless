@@ -89,7 +89,30 @@ object DynamicThemes {
             "anton", listOf(0xE6FFFFFF.toInt()), 3.4f, SubAnimation.ZoomOut, accentUpper = true, transIn = SubTransition.Fade, accentBehind = true),
     )
 
-    val all = threeDThemes + aestheticThemes + listOf(
+    private fun clean(size: Float = 5.0f, y: Float = 0.62f, active: Int = W, font: String = "inter") = SubtitleStyle(
+        fontId = font, sizePct = size, uppercase = false, strokePct = 0f, shadow = true, color = W, activeColor = active,
+        animation = SubAnimation.Fade, positionY = y,
+    )
+
+    /** Destaques com efeito próprio: rebote, circulado, riscado, eco, duas camadas. */
+    val markThemes = listOf(
+        DynamicTheme("rebote", "Rebote neon", "Destaque amarelo que quica e acende.",
+            clean(), "inter", listOf(0xFFFFD60A.toInt()), 1.9f, SubAnimation.Rebound, accentUpper = false, transIn = SubTransition.Fade),
+        DynamicTheme("circulado", "Circulado", "Um traço laranja circula a palavra que importa.",
+            clean(active = 0xFFFF8A1F.toInt()), "anton", listOf(0xFFFFF4D6.toInt()), 1.7f, SubAnimation.Circle, accentUpper = true, transIn = SubTransition.Fade),
+        DynamicTheme("riscado", "Riscado", "A palavra é riscada em vermelho na hora.",
+            clean(), "anton", listOf(W), 1.7f, SubAnimation.Strike, accentUpper = true, transIn = SubTransition.Fade),
+        DynamicTheme("eco", "Eco vermelho", "Destaque vermelho com um reflexo desfocado.",
+            clean(), "inter", listOf(0xFFFF3B3B.toInt()), 2.0f, SubAnimation.Echo, accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("verde", "Verde suave", "Palavra verde em caixa-alta com brilho; frase branca embaixo.",
+            clean(size = 4.6f), "anton", listOf(0xFF4ADE80.toInt()), 2.0f, SubAnimation.BlurIn, accentUpper = true, transIn = SubTransition.Blur),
+        DynamicTheme("camadas", "Duas camadas", "Frase fina em itálico sobre o destaque roxo pesado.",
+            clean(size = 4.4f, font = "instrument_italic"), "anton", listOf(0xFFA78BFA.toInt(), 0xFF8B5CF6.toInt()), 2.4f, SubAnimation.Flicker, accentUpper = false, transIn = SubTransition.Fade),
+        DynamicTheme("ouro", "Itálico dourado", "Itálico clássico dourado que entra desfocado.",
+            clean(), "playfair_italic", listOf(0xFFF5B63B.toInt()), 2.1f, SubAnimation.BlurIn, accentUpper = true, transIn = SubTransition.Blur),
+    )
+
+    val all = threeDThemes + markThemes + aestheticThemes + listOf(
         DynamicTheme(
             "editorial", "Editorial", "Sem serifa limpa + serifa itálica nas palavras de peso.",
             SubtitleStyle(fontId = "inter", sizePct = 4.6f, uppercase = false, strokePct = 0f, shadow = true,
@@ -337,7 +360,7 @@ object DynamicLayout {
 
         // cada tema entra do seu jeito; na energia alta, cada bloco entra diferente
         // (índice só entre os temas clássicos: a família Aesthetic tem a entrada própria)
-        val ti = (DynamicThemes.all - DynamicThemes.aestheticThemes.toSet() - DynamicThemes.threeDThemes.toSet()).indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
+        val ti = (DynamicThemes.all - DynamicThemes.aestheticThemes.toSet() - DynamicThemes.threeDThemes.toSet() - DynamicThemes.markThemes.toSet()).indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
         val own = theme.transIn ?: THEME_IN[ti % THEME_IN.size]
         val style = theme.base.copy(
             maxWordsPerLine = 6, maxLines = 3, emphasis = false,

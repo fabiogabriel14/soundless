@@ -666,6 +666,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
     }
 
     private val transFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val deco = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val transStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
 
     /** Linha traduzida (modo bilíngue): menor, embaixo do bloco (ou em cima, se não couber). */
@@ -792,6 +793,17 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             }
             SubAnimation.FlipUp -> { val a = k(320f); it.alpha = min(1f, a * 2.5f); it.rotX = (1f - backOut(a)) * 85f }
             SubAnimation.FlipCard -> { val a = k(360f); it.alpha = min(1f, a * 3f); it.rotY = (1f - cubicOut(a)) * 90f }
+            SubAnimation.Circle, SubAnimation.Strike -> { val a = cubicOut(k(240f)); it.alpha = a; it.scale = 1.08f - 0.08f * a }
+            SubAnimation.Echo -> { val a = cubicOut(k(300f)); it.alpha = a; it.blur = (1f - a) * 0.8f; it.glow = 0.6f }
+            SubAnimation.Rebound -> {
+                val a = k(620f)
+                it.alpha = min(1f, a * 5f)
+                // queda com dois quiques que diminuem
+                val b = if (a < 0.45f) { val u = a / 0.45f; 1f - u * u } else if (a < 0.78f) { val u = (a - 0.615f) / 0.165f; 0.22f * (1f - u * u) } else { val u = (a - 0.89f) / 0.11f; 0.06f * (1f - u * u) }
+                it.dy = -b.coerceAtLeast(0f) * size * 0.9f
+                it.sy = if (a in 0.43f..0.5f || a in 0.76f..0.8f) 0.9f else 1f
+                it.glow = 1f
+            }
             SubAnimation.Unfold -> { val a = k(420f); it.alpha = min(1f, a * 3f); it.rotX = -(1f - backOut(a)) * 90f }
             SubAnimation.Door -> { val a = k(520f); it.alpha = min(1f, a * 2.5f); it.rotY = (1f - elasticOut(a).coerceAtMost(1.15f)) * 110f }
             SubAnimation.ZoomOut -> { val a = cubicOut(k(380f)); it.alpha = min(1f, a * 1.8f); it.scale = 2.4f - 1.4f * a; it.blur = (1f - a) * 0.9f }
@@ -898,7 +910,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val sw = strokeW * ratio
         val depth = it.size * st.depthPct / 100f
         val o2 = it.size * st.outline2Pct / 100f
-        val blur = max(it.blur, fx.blur)
+        var blur = max(it.blur, fx.blur)
         val glitch = max(it.glitch, fx.glitch)
         val drawStroke = sw > 0f && boxColor == null && !onBand
         val glowAmt = if (st.glow) max(1f, it.glow) else it.glow
@@ -1003,7 +1015,39 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 }
                 layers(sb.toString(), 0, sb.length, x, baseline, 1f)
             }
-            else -> layers(it.text, 0, n, x, baseline, 1f)
+            else -> {
+                // eco: um reflexo desfocado logo acima, que sobe e desce devagar
+                if (it.anim == SubAnimation.Echo) {
+                    val s4 = canvas.save()
+                    canvas.translate(0f, -it.size * (0.2f + 0.05f * kotlin.math.sin(timeMs / 420f)))
+                    val keepBlur = blur
+                    blur = 0.7f
+                    layers(it.text, 0, n, x, baseline, 0.45f)
+                    blur = keepBlur
+                    canvas.restoreToCount(s4)
+                }
+                layers(it.text, 0, n, x, baseline, 1f)
+            }
+        }
+
+        // decorações desenhadas à mão por cima da palavra
+        if (it.anim == SubAnimation.Circle || it.anim == SubAnimation.Strike) {
+            val k = cubicOut(((it.since - 120f) / 420f).coerceIn(0f, 1f))
+            if (k > 0f) {
+                deco.strokeWidth = max(2f, it.size * if (it.anim == SubAnimation.Circle) 0.06f else 0.085f)
+                deco.color = withAlpha(if (it.anim == SubAnimation.Strike) 0xFFE5484D.toInt() else (ws.highlight ?: st.activeColor), a)
+                if (it.anim == SubAnimation.Circle) {
+                    val r = RectF(rect.left - it.size * 0.35f, rect.top - it.size * 0.12f, rect.right + it.size * 0.35f, rect.bottom + it.size * 0.12f)
+                    val s5 = canvas.save()
+                    canvas.rotate(-5f, r.centerX(), r.centerY())
+                    // passa um pouco do fechamento, como traço feito à mão
+                    canvas.drawArc(r, 200f, 385f * k, false, deco)
+                    canvas.restoreToCount(s5)
+                } else {
+                    val y = rect.centerY() + it.size * 0.04f
+                    canvas.drawLine(rect.left - it.size * 0.12f, y, rect.left - it.size * 0.12f + (rect.width() + it.size * 0.24f) * k, y - it.size * 0.03f * k, deco)
+                }
+            }
         }
 
         // preenchimento: a cor de destaque enche a palavra enquanto ela é dita

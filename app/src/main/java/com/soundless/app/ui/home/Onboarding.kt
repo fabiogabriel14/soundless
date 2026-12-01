@@ -48,7 +48,7 @@ private val pages = listOf(
     Page(
         listOf(Ph.SparkleFill, Ph.Waveform, Ph.Wind),
         "Escolha um modelo e ouça",
-        "Toque num modelo e o som limpo já toca. Compare com o original no botão Limpo / Original e ajuste o resto nas abas.",
+        "Toque num modelo e a voz limpa já toca. Em Áudio › Limpeza, alterne Antes e Depois para ouvir a diferença; Mixer de voz, Cortes e Legendas ficam nas abas logo abaixo.",
     ),
     Page(
         listOf(Ph.Subtitles, Ph.Scissors, Ph.Export),
