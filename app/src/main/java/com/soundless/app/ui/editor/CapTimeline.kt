@@ -13,6 +13,8 @@ import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -174,27 +176,33 @@ fun CapTimeline(
     val headNow by rememberUpdatedState(head)
     val ppsNow by rememberUpdatedState(pxPerSec)
 
-    // dimensões
-    val rulerH = with(density) { 20.dp.toPx() }
-    val videoH = with(density) { 52.dp.toPx() }
-    val audioH = with(density) { 26.dp.toPx() }
-    val laneH = with(density) { 24.dp.toPx() }
-    val gap = with(density) { 6.dp.toPx() }
     val handleW = with(density) { 14.dp.toPx() }
     val r6 = with(density) { 6.dp.toPx() }
-    val yVideo = rulerH
-    val yAudio = yVideo + videoH + gap
-    val ySubs = yAudio + audioH + gap
-    val yMusic = ySubs + laneH + gap
-    val totalH = yMusic + laneH + with(density) { 4.dp.toPx() }
 
     // miniaturas
     val thumbs = remember { mutableStateMapOf<String, ImageBitmap>() }
     val loader = remember { ThumbLoader(ctx) }
     DisposableEffect(Unit) { onDispose { loader.close() } }
 
-    BoxWithConstraints(modifier.fillMaxWidth().height(with(density) { totalH.toDp() })) {
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val w = with(density) { maxWidth.toPx() }
+        // trilhas cabem na altura que houver: a de vídeo cresce até 60 dp; em tela baixa, some a da música e depois a do áudio
+        val hAll = with(density) { maxHeight.toPx() }
+        val dp1 = with(density) { 1.dp.toPx() }
+        val rulerH = 18 * dp1
+        val gap = 4 * dp1
+        val laneH = 20 * dp1
+        var audioH = 22 * dp1
+        var showMusic = true
+        var showAudio = true
+        var videoH = hAll - rulerH - (gap + audioH) - (gap + laneH) - (gap + laneH) - 2 * dp1
+        if (videoH < 40 * dp1) { showMusic = false; videoH += gap + laneH }
+        if (videoH < 40 * dp1) { showAudio = false; videoH += gap + audioH; audioH = 0f }
+        videoH = videoH.coerceIn(30 * dp1, 60 * dp1)
+        val yVideo = rulerH
+        val yAudio = yVideo + videoH + gap
+        val ySubs = if (showAudio) yAudio + audioH + gap else yAudio
+        val yMusic = if (showMusic) ySubs + laneH + gap else Float.MAX_VALUE
         val center = w / 2f
         val pps = pxPerSec
         fun x(axisMs: Float) = center + (axisMs - head) / 1000f * pps
@@ -231,9 +239,9 @@ fun CapTimeline(
         val selClip = selected
         val handleHit = with(density) { 24.dp.toPx() }
         Canvas(
-            Modifier.fillMaxWidth().height(with(density) { totalH.toDp() })
+            Modifier.fillMaxSize()
                 // pinça (zoom) e alças de aparar: pegam o toque antes da rolagem
-                .pointerInput(selClip, mt) {
+                .pointerInput(selClip, mt, videoH) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val ax = axisNow
@@ -280,16 +288,16 @@ fun CapTimeline(
                     }
                 }
                 .scrollable(scroll, Orientation.Horizontal)
-                .pointerInput(mt, selClip, hasTransition, cuts, onAddClip != null) {
+                .pointerInput(mt, selClip, hasTransition, cuts, onAddClip != null, videoH, showAudio, showMusic) {
                     detectTapGestures(
                         onTap = { o ->
                             val ax = axisNow
                             val lane = when {
                                 o.y < yVideo -> Lane.Ruler
                                 o.y < yVideo + videoH + gap / 2 -> Lane.Video
-                                o.y < yAudio + audioH + gap / 2 -> Lane.Audio
+                                showAudio && o.y < yAudio + audioH + gap / 2 -> Lane.Audio
                                 o.y < ySubs + laneH + gap / 2 -> Lane.Subs
-                                else -> Lane.Music
+                                else -> if (showMusic) Lane.Music else Lane.Subs
                             }
                             val a = gAxis(o.x)
                             when (lane) {
@@ -409,7 +417,7 @@ fun CapTimeline(
             }
 
             // ---- áudio do vídeo: forma de onda alinhada aos clipes
-            if (peaks != null && peaks.size > 1 && fileDurationMs > 0) {
+            if (showAudio && peaks != null && peaks.size > 1 && fileDurationMs > 0) {
                 val bar = 2.dp.toPx(); val step = 3.dp.toPx()
                 var px = max(0f, x(0f))
                 val end = min(size.width, x(total))
@@ -450,7 +458,7 @@ fun CapTimeline(
             }
 
             // ---- música
-            if (musicName != null) {
+            if (!showMusic) Unit else if (musicName != null) {
                 val l = max(x(0f), -10f); val r = min(x(total), size.width + 10f)
                 drawRoundRect(Palette.Ok.copy(alpha = 0.85f), Offset(l, yMusic), Size(r - l, laneH), CornerRadius(4.dp.toPx()))
                 val t = measurer.measure("♪  $musicName", chipStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = max(20, (r - l - 12.dp.toPx()).toInt())))

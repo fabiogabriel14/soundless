@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import com.soundless.app.core.CutStyles
 import com.soundless.app.core.DisfluencyKind
@@ -142,11 +143,11 @@ fun CutTools(
                 val e = u.edit
                 val actions = if (sel == null) listOfNotNull(
                     Action(Ph.Scissors, "Dividir", enabled = canSplit) { vm.splitHere() }.takeIf { media.hasVideo },
-                    Action(Ph.TextAa, "Cortar pelo texto", badge = e.textCuts.isNotEmpty()) { panel = EditPanel.Text },
-                    Action(Ph.MagicWand, "Pausas e vícios", badge = e.pauses || e.fillers || e.repeats || e.sounds || e.retakes) { panel = EditPanel.Auto },
+                    Action(Ph.TextAa, "Texto", badge = e.textCuts.isNotEmpty()) { panel = EditPanel.Text },
+                    Action(Ph.MagicWand, "Pausas", badge = e.pauses || e.fillers || e.repeats || e.sounds || e.retakes) { panel = EditPanel.Auto },
                     Action(Ph.Sparkle, "Efeitos", badge = e.slowZoom || e.emphasisZoom || e.followCam || e.transition != Transition.None) { panel = EditPanel.Effects }.takeIf { media.hasVideo },
                     Action(Ph.FrameCorners, "Formato", badge = e.frame != Frame.Original) { panel = EditPanel.Frame }.takeIf { media.hasVideo },
-                    Action(Ph.Plus, "Adicionar clipe", enabled = !busy, onClick = onAddClips).takeIf { media.hasVideo },
+                    Action(Ph.Plus, "Adicionar", enabled = !busy, onClick = onAddClips).takeIf { media.hasVideo },
                 ) else listOfNotNull(
                     Action(Ph.CaretLeft, "Voltar") { selected = null },
                     Action(Ph.Scissors, "Dividir", enabled = canSplit) { vm.splitHere() }.takeIf { media.hasVideo },
@@ -206,7 +207,7 @@ private class Action(
 @Composable
 private fun ActionBar(actions: List<Action>) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val itemW = maxOf(66.dp, (maxWidth - 12.dp) / actions.size.coerceAtLeast(1)).coerceAtMost(96.dp)
+        val itemW = maxOf(62.dp, (maxWidth - 12.dp) / actions.size.coerceAtLeast(1)).coerceAtMost(96.dp)
         androidx.compose.foundation.lazy.LazyRow(
             Modifier.fillMaxWidth().drawBehind { drawLine(Palette.Line, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 6.dp),
@@ -227,7 +228,7 @@ private fun ActionBar(actions: List<Action>) {
                         if (a.badge) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(6.dp).clip(CircleShape).background(Palette.Signal))
                     }
                     Spacer(Modifier.height(5.dp))
-                    Text(a.label, style = Type.Small.copy(color = if (a.enabled) Palette.TextDim else Palette.TextFaint.copy(alpha = 0.5f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.label, style = Type.Small.copy(fontSize = 11.sp, color = if (a.enabled) Palette.TextDim else Palette.TextFaint.copy(alpha = 0.5f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

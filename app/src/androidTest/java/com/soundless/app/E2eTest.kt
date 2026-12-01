@@ -984,9 +984,12 @@ class E2eTest {
             dev.click(dev.displayWidth / 2 + 20, tabs.bottom + (bar.top - tabs.bottom) * 28 / 100)
         }
         shot("01b_clipe_selecionado")
-        if (tap("Transição")) { shot("01c_transicao"); dev.pressBack() }
-        if (tap("Voltar")) Unit
-        if (tap("Pausas e vícios")) { shot("01d_pausas"); dev.pressBack() }
+        // toca no vazio à esquerda do começo: tira a seleção
+        runCatching {
+            val tabs = dev.findObject(androidx.test.uiautomator.By.text("Edição")).visibleBounds
+            val bar = dev.findObject(androidx.test.uiautomator.By.text("Dividir")).visibleBounds
+            dev.click(dev.displayWidth / 10, tabs.bottom + (bar.top - tabs.bottom) * 28 / 100)
+        }
         if (tap("Áudio")) shot("02_audio")
         if (tap("Música")) shot("03_musica")
         if (tap("Legendas")) {
