@@ -77,6 +77,7 @@ fun Modifier.glass(shape: Shape, tint: Color = Color(0xB3121316)): Modifier = th
     .background(tint)
     .border(1.dp, Brush.verticalGradient(listOf(Palette.EdgeTop, Color.Transparent)), shape)
 
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun inter(w: Int) = Font(R.font.inter, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
 
 /** Inter variável (texto). */

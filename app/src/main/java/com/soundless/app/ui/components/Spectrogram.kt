@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.soundless.app.engine.SpectrogramTap
+import com.soundless.app.ui.theme.Palette
 import com.soundless.app.ui.theme.Type
 
 /** Dois espectrogramas rolando ao vivo: entrada (original) e saída (processada). */
