@@ -1197,8 +1197,7 @@ private fun ErrorCard(msg: String, onRetry: () -> Unit) {
 @Composable
 private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: String, onGenerate: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp))
-            .border(1.dp, Palette.Line, RoundedCornerShape(14.dp)).padding(16.dp),
+        Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Ph.Subtitles, null, tint = Palette.Signal, modifier = Modifier.size(20.dp))
@@ -1211,22 +1210,22 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
         )
         Spacer(Modifier.height(14.dp))
         Overline("Modelo")
-        WhisperModel.entries.chunked(2).forEach { pair -> Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // cartões do mesmo tamanho: a linha toma a altura do maior e cada texto reserva 2 linhas
+        WhisperModel.entries.chunked(2).forEach { pair -> Row(Modifier.padding(top = 8.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             pair.forEach { m ->
                 val ready = vm.models.isReady(m)
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                        .background(if (m == model) Palette.SignalDeep else Palette.Bg)
-                        .border(1.dp, if (m == model) Palette.Signal.copy(alpha = 0.6f) else Palette.Line, RoundedCornerShape(10.dp))
-                        .clickable { vm.setModel(m) }.padding(10.dp),
+                    Modifier.weight(1f).fillMaxHeight().card(RoundedCornerShape(14.dp), selected = m == model)
+                        .clickable { vm.setModel(m) }.padding(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(m.label, style = Type.Label.copy(color = if (m == model) Palette.Signal else Palette.Text), modifier = Modifier.weight(1f))
                         if (ready) Icon(Ph.Check, null, tint = Palette.Ok, modifier = Modifier.size(14.dp))
                     }
-                    Text(if (ready) "Baixado · pronto" else m.detail, style = Type.Small)
+                    Text(if (ready) "Baixado · pronto" else m.detail, style = Type.Small, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
         } }
         Spacer(Modifier.height(12.dp))
         Overline("Idioma da fala")

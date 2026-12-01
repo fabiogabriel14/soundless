@@ -256,6 +256,21 @@ class E2eTest {
             val r = runner.run(RenderRequest(m, s, ExportOptions(format = ExportFormat.Wav), TrimRange(), null, null, false, false)) { }
             return ctx.contentResolver.openInputStream(r.outputs.first().uri)!!.use { pcm24(it) }
         }
+        // encorpar: um 120 Hz puro passa a ter harmônicos em 240/360 Hz
+        run {
+            val pc = com.soundless.app.engine.PostChain(1)
+            fun bandRatio(full: Float): Double {
+                pc.configure(CleanSettings(fullness = full, leveling = 0f, limiter = false)); pc.reset()
+                val n = 48000; val b = FloatArray(n) { (0.2 * kotlin.math.sin(2 * Math.PI * 120 * it / 48000.0)).toFloat() }
+                pc.process(b, n)
+                fun goertzel(f: Double): Double { val w = 2 * Math.PI * f / 48000; val c = 2 * kotlin.math.cos(w); var s1 = 0.0; var s2 = 0.0
+                    for (i in 12000 until n) { val s0 = b[i] + c * s1 - s2; s2 = s1; s1 = s0 }; return s1 * s1 + s2 * s2 - c * s1 * s2 }
+                return 10 * kotlin.math.log10((goertzel(240.0) + goertzel(360.0)) / goertzel(120.0) + 1e-12)
+            }
+            val off = bandRatio(0f); val on = bandRatio(80f)
+            log("encorpar: harmônicos %.1f dB → %.1f dB".format(off, on))
+            assertTrue("encorpar não gera harmônicos", on - off > 20)
+        }
         val base = CleanSettings() // limpeza de ruído no padrão (IA ligada)
         log("motor da limpeza: ${base.engine}")
         val natural = render(base)
@@ -267,7 +282,7 @@ class E2eTest {
             for (i in 0 until n) { val x = natural[i].toDouble(); val y = out[i].toDouble(); d += (y - x) * (y - x); e += x * x }
             val diffDb = 10 * kotlin.math.log10(d / e.coerceAtLeast(1e-12))
             log("som da voz '$id' com limpeza ligada: diferença = %.1f dB".format(diffDb))
-            assertTrue("$id não muda nada com a limpeza ligada (%.1f dB)".format(diffDb), diffDb > -16)
+            assertTrue("$id quase não muda o som (%.1f dB)".format(diffDb), diffDb > -10)
         }
     }
 

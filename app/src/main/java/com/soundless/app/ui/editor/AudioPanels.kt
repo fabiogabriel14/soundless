@@ -62,7 +62,7 @@ import kotlin.math.roundToInt
 
 private enum class AudioTool(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Clean("Limpeza", Ph.Sparkle),
-    Voice("Som da voz", Ph.Equalizer),
+    Voice("Mixer de voz", Ph.Equalizer),
     Trim("Duração", Ph.Scissors),
 }
 
@@ -84,7 +84,7 @@ private val Ambients = listOf(
 /**
  * Aba Áudio em 3 ferramentas, cada uma com UM objetivo:
  * - Limpeza: tirar o que atrapalha (escolha o ambiente e quanto tirar; IA para casos difíceis)
- * - Som da voz: deixar a voz bonita (estilo pronto + 6 controles)
+ * - Mixer de voz: deixar a voz bonita (estilo pronto + 6 controles)
  * - Duração: início e fim
  * O que é técnico fica em "Mais opções".
  */
@@ -188,7 +188,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
     }
 }
 
-/** Som da voz: estilo pronto + 6 controles que todo mundo entende; o resto em "Mais ajustes". */
+/** Mixer de voz: estilo pronto + 6 controles que todo mundo entende; o resto em "Mais ajustes". */
 @OptIn(UnstableApi::class)
 @Composable
 private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean, setAdvanced: (Boolean) -> Unit) {
@@ -204,6 +204,7 @@ private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean,
     }
 
     Overline("Ajuste", Modifier.padding(top = 18.dp))
+    ParamFader("Encorpar", s.fullness, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(fullness = v) } }, step = 1f, hint = "Voz cheia e presente, até no alto-falante do celular.")
     ParamFader("Graves", s.lowDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(lowDb = v) } }, bipolar = true, step = 0.5f)
     ParamFader("Corpo", s.bodyDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(bodyDb = v) } }, bipolar = true, step = 0.5f, hint = "O \"peso\" de um microfone condensador.")
     ParamFader("Presença", s.presenceDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(presenceDb = v) } }, bipolar = true, step = 0.5f, hint = "A voz vem para frente.")

@@ -115,7 +115,8 @@ fun Timeline(
         }
     }
 
-    Column(Modifier.fillMaxWidth()) {
+    // zoom fica POR CIMA da onda (canto superior direito): a altura da área não muda entre as abas
+    Box(Modifier.fillMaxWidth()) {
         Canvas(
             modifier
                 // pinça (dois dedos): zoom em volta do ponto entre os dedos
@@ -264,13 +265,14 @@ fun Timeline(
             }
         }
 
-        // botões de zoom embaixo da linha do tempo (também dá para usar dois dedos)
+        // botões de zoom sobre a onda (também dá para usar dois dedos)
         if (showZoomButtons && peaks != null && maxZoom > 1.01f) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (zoom > 1.01f) "${zoom.toInt()}×" else "",
-                    style = Type.Small, modifier = Modifier.weight(1f),
-                )
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 30.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(Palette.PanelSolid.copy(alpha = 0.88f)).padding(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (zoom > 1.01f) Text("${zoom.toInt()}×", style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.padding(horizontal = 6.dp))
                 if (zoom > 1.01f) {
                     Text(
                         "Ver tudo", style = Type.Small.copy(color = Palette.Signal),
@@ -293,7 +295,7 @@ fun Timeline(
 @Composable
 private fun ZoomBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.padding(start = 6.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Raised)
+        Modifier.padding(start = 2.dp).size(26.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Raised)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

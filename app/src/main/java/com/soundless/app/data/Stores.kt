@@ -28,7 +28,7 @@ object Codec {
         put("highPassHz", s.highPassHz); put("gateDb", s.gateDb); put("deEss", s.deEss)
         put("lowDb", s.lowDb); put("mudDb", s.mudDb); put("presenceDb", s.presenceDb); put("airDb", s.airDb)
         put("leveling", s.leveling); put("outputGainDb", s.outputGainDb); put("limiter", s.limiter)
-        put("bodyDb", s.bodyDb); put("lowPassHz", s.lowPassHz); put("warmth", s.warmth); put("exciter", s.exciter)
+        put("bodyDb", s.bodyDb); put("lowPassHz", s.lowPassHz); put("warmth", s.warmth); put("fullness", s.fullness); put("exciter", s.exciter)
         put("reverb", s.reverb); put("reverbSize", s.reverbSize); put("width", s.width)
     }
 
@@ -46,7 +46,7 @@ object Codec {
             lowDb = f("lowDb", d.lowDb), mudDb = f("mudDb", d.mudDb), presenceDb = f("presenceDb", d.presenceDb),
             airDb = f("airDb", d.airDb), leveling = f("leveling", d.leveling),
             outputGainDb = f("outputGainDb", d.outputGainDb), limiter = o.optBoolean("limiter", d.limiter),
-            bodyDb = f("bodyDb", d.bodyDb), lowPassHz = f("lowPassHz", d.lowPassHz), warmth = f("warmth", d.warmth),
+            bodyDb = f("bodyDb", d.bodyDb), lowPassHz = f("lowPassHz", d.lowPassHz), warmth = f("warmth", d.warmth), fullness = f("fullness", d.fullness),
             exciter = f("exciter", d.exciter), reverb = f("reverb", d.reverb), reverbSize = f("reverbSize", d.reverbSize),
             width = f("width", d.width),
         )

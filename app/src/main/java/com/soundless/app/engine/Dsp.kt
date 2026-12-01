@@ -212,6 +212,39 @@ class Saturator {
     }
 }
 
+/**
+ * Encorpador (graves psicoacústicos): isola 80–250 Hz, gera 2º e 3º harmônicos com nível
+ * independente do volume (normaliza pelo envelope) e soma em 150–900 Hz. O ouvido
+ * "completa" o grave a partir dos harmônicos: a voz fica cheia até em alto-falante de celular.
+ */
+class Fullness(channels: Int) {
+    private val hp = Biquad(channels).also { it.c.highPass(80.0, 0.707) }
+    private val lp = Biquad(channels).also { it.c.lowPass(250.0, 0.707) }
+    private val oh = Biquad(channels).also { it.c.highPass(150.0, 0.707) }
+    private val ol = Biquad(channels).also { it.c.lowPass(900.0, 0.707) }
+    private val boost = Biquad(channels)
+    private val env = FloatArray(channels)
+    private var amount = 0f
+    val active get() = amount > 0.001f
+    fun setAmount(a: Float) {
+        amount = (a / 100f).coerceIn(0f, 1f)
+        // um pouco de corpo direto em 220 Hz junto com os harmônicos
+        boost.c.peak(220.0, 0.8, 4.5 * amount.toDouble())
+    }
+    fun process(x: Float, ch: Int): Float {
+        val h = lp.process(hp.process(x, ch), ch)
+        val a = abs(h)
+        env[ch] = if (a > env[ch]) a else env[ch] * 0.9993f
+        val e = env[ch] + 1e-5f
+        val n = (h / e).coerceIn(-1f, 1f)
+        // 2º (n²) e 3º (n³) harmônicos, na escala do sinal original
+        val harm = e * (0.75f * n * n + 0.55f * n * n * n)
+        val y = ol.process(oh.process(harm, ch), ch)
+        return boost.process(x, ch) + amount * 1.6f * y
+    }
+    fun reset() { hp.reset(); lp.reset(); oh.reset(); ol.reset(); boost.reset(); env.fill(0f) }
+}
+
 /** Exciter: gera harmônicos só nos agudos (acima de ~3 kHz) e soma de volta. */
 class Exciter(channels: Int) {
     private val hp = Biquad(channels).also { it.c.highPass(3000.0, 0.707) }
@@ -300,6 +333,7 @@ class PostChain(private val channels: Int) {
     private val lp1 = Biquad(channels); private val lp2 = Biquad(channels)
     private val sat = Saturator()
     private val exciter = Exciter(channels)
+    private val fullness = Fullness(channels)
     private val reverb = Reverb()
     private val leveler = Leveler()
     private val limiter = Limiter()
@@ -321,6 +355,7 @@ class PostChain(private val channels: Int) {
         lp1.c.lowPass(s.lowPassHz.toDouble(), 0.541); lp2.c.lowPass(s.lowPassHz.toDouble(), 1.307)
         sat.setAmount(s.warmth)
         exciter.setAmount(s.exciter)
+        fullness.setAmount(s.fullness)
         reverb.configure(s.reverb, s.reverbSize)
         width = (s.width / 100f).coerceIn(0f, 2f)
         leveler.setAmount(s.leveling)
@@ -345,6 +380,7 @@ class PostChain(private val channels: Int) {
                 var x = buf[o + c]
                 x = air.process(presence.process(mud.process(body.process(low.process(x, c), c), c), c), c)
                 x = lp2.process(lp1.process(x, c), c)
+                if (fullness.active) x = fullness.process(x, c)
                 if (sat.active) x = sat.process(x)
                 if (exciter.active) x = exciter.process(x, c)
                 buf[o + c] = x
@@ -378,7 +414,7 @@ class PostChain(private val channels: Int) {
 
     fun reset() {
         gate.reset(); deEss.reset(); low.reset(); body.reset(); mud.reset(); presence.reset(); air.reset()
-        lp1.reset(); lp2.reset(); exciter.reset(); reverb.reset()
+        lp1.reset(); lp2.reset(); exciter.reset(); fullness.reset(); reverb.reset()
         leveler.reset(); limiter.reset()
     }
 }

@@ -204,14 +204,16 @@ fun EditorScreen(
                 Timeline(
                     u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs), modeColor,
                     vm::seekTo, vm::setTrim,
-                    Modifier.fillMaxWidth().height(if (cutting) 56.dp else if (editingSubs) 36.dp else if (media.hasVideo) 48.dp else 96.dp),
+                    // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
+                    Modifier.fillMaxWidth().height(if (media.hasVideo) 52.dp else 96.dp),
                     cuts = u.cuts.marks,
                     onToggleCut = if (cutting) vm::toggleCut else null,
                     playing = playing,
                     showZoomButtons = cutting,
                 )
                 Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor)
-                if (tab == 0) MeterStrip(vm, u.monitor, playing)
+                // medidor só no Áudio, mas o espaço dele fica reservado nas outras abas
+                Box(Modifier.fillMaxWidth().height(24.dp)) { if (tab == 0) MeterStrip(vm, u.monitor, playing) }
             }
         }
         // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)

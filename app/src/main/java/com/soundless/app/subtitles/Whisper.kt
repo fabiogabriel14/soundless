@@ -94,11 +94,11 @@ enum class WhisperModel(
     val alignmentHeads: Int,
 ) {
     /** NVIDIA Parakeet TDT v3 (ONNX): várias vezes mais rápido que o Whisper; 25 línguas europeias. */
-    Parakeet("parakeet-tdt-0.6b-v3", "Recomendado", "Rápido, preciso e esquenta pouco · português, inglês, espanhol e mais 22 línguas · 670 MB", 670, 0),
+    Parakeet("parakeet-tdt-0.6b-v3", "Recomendado", "Rápido e preciso · 25 línguas · 670 MB", 670, 0),
     Base("ggml-base-q5_1.bin", "Rápido", "Bom para fala clara · 57 MB", 57, 6),
-    Small("ggml-small-q5_1.bin", "Preciso", "Melhor em sotaques e ruído · 181 MB", 181, 8),
+    Small("ggml-small-q5_1.bin", "Preciso", "Sotaques e ruído · 181 MB", 181, 8),
     /** whisper large-v3-turbo: o mais preciso; mais lento em aparelhos simples. */
-    Turbo("ggml-large-v3-turbo-q5_0.bin", "Máximo", "O mais preciso, ideal para gírias e fala rápida · 547 MB", 547, 14),
+    Turbo("ggml-large-v3-turbo-q5_0.bin", "Máximo", "O mais preciso, até gírias · 547 MB", 547, 14),
     ;
 
     val url get() = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$file"

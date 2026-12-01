@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -240,10 +241,11 @@ fun SubtitleTimeline(
                 val bx = Offset(x1 + 1, top + 6.dp.toPx())
                 val bs = Size(x2 - x1 - 2, h - 12.dp.toPx())
                 drawRoundRect(
-                    (if (on) Palette.SignalDeep else if (playing) Palette.Raised else Palette.Panel).copy(alpha = if (on) 0.8f else 0.6f),
+                    // blocos sólidos: a palavra precisa ler bem por cima da onda
+                    if (on) Color(0xEB3A2D14) else if (playing) Palette.RaisedSolid.copy(alpha = 0.94f) else Palette.PanelSolid.copy(alpha = 0.9f),
                     bx, bs, CornerRadius(7.dp.toPx()),
                 )
-                drawRoundRect(if (on) Palette.Signal else Palette.Line, bx, bs, CornerRadius(7.dp.toPx()), style = Stroke(if (on) 2.dp.toPx() else 1.dp.toPx()))
+                drawRoundRect(if (on) Palette.Signal else Palette.LineStrong, bx, bs, CornerRadius(7.dp.toPx()), style = Stroke(if (on) 2.dp.toPx() else 1.dp.toPx()))
                 if (on && bs.width > 30.dp.toPx()) {
                     // alças nas bordas do bloco selecionado
                     val hy = top + h / 2
