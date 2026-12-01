@@ -914,7 +914,16 @@ class E2eTest {
             ) { }
             ctx.contentResolver.openInputStream(r.outputs.first().uri)!!.use { i -> src.outputStream().use { i.copyTo(it) } }
         }
-        val uri = Uri.fromFile(src)
+        // projeto com dois clipes (montagem), para ver a ferramenta Clipes de verdade
+        val sm = media(src)
+        val mt = com.soundless.app.core.Montage(listOf(
+            com.soundless.app.core.MontageClip("A", Uri.fromFile(src).toString(), "abertura.mp4", sm.durationMs, 0, sm.durationMs),
+            com.soundless.app.core.MontageClip("B", Uri.fromFile(src).toString(), "fala.mp4", sm.durationMs, 500, 2500),
+        ))
+        val mfile = File(com.soundless.app.data.MontageStore.dir(ctx), "montagem_e2e.mp4")
+        if (!mfile.exists()) runBlocking { com.soundless.app.media.MontageRenderer.render(ctx, mt, mfile) { } }
+        val uri = Uri.fromFile(mfile)
+        app.container.montages.put(uri, mt)
         val doc = SubtitleDoc(words("Isso muda tudo no seu vídeo agora mesmo com legenda bonita", 200, 330), language = "pt")
         val dyn = com.soundless.app.core.DynamicLayout.generate(doc, com.soundless.app.core.DynamicThemes.all.first(), com.soundless.app.core.Energy.Mid)
         app.container.subtitles.save(uri, dyn)
@@ -962,6 +971,9 @@ class E2eTest {
         }
         repeat(6) { dismiss(); if (dev.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Legendas")), 5000)) return@repeat }
         shot("01_edicao")
+        // transição entre os clipes
+        runCatching { dev.findObject(androidx.test.uiautomator.By.descStartsWith("Transição:"))?.click() }
+        shot("01b_transicao")
         if (tap("Áudio")) shot("02_audio")
         if (tap("Música")) shot("03_musica")
         if (tap("Legendas")) {
