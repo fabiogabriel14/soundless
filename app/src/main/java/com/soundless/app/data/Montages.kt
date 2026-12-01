@@ -22,7 +22,9 @@ class MontageStore(private val context: Context) {
         fun dir(context: Context) = File(context.filesDir, "montagens").apply { mkdirs() }
 
         /** Arquivo montado pelo app (pode ser apagado quando for substituído). */
-        fun isOwned(context: Context, uri: Uri): Boolean =
-            uri.scheme == "file" && File(uri.path ?: return false).parentFile?.canonicalPath == dir(context).canonicalPath
+        fun isOwned(context: Context, uri: Uri): Boolean {
+            val path = uri.path ?: return false
+            return uri.scheme == "file" && File(path).parentFile?.canonicalPath == dir(context).canonicalPath
+        }
     }
 }
