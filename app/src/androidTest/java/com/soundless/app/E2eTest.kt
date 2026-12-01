@@ -961,11 +961,17 @@ class E2eTest {
             return o
         }
         fun tapTool(text: String): Boolean {
-            for (dir in listOf(androidx.test.uiautomator.Direction.RIGHT, androidx.test.uiautomator.Direction.LEFT)) repeat(5) {
+            for (dir in listOf(1, -1)) repeat(6) {
                 val hit = runCatching { dev.findObject(androidx.test.uiautomator.By.text(text))?.click() }.getOrNull()
                 if (hit != null) return true
-                runCatching { toolRow()?.scroll(dir, 0.6f) }
-                Thread.sleep(400)
+                // arrasta a barra de ferramentas na horizontal, na altura dela
+                val y = runCatching {
+                    (dev.findObject(androidx.test.uiautomator.By.text("Dinâmico")) ?: dev.findObject(androidx.test.uiautomator.By.text("Emojis"))
+                        ?: dev.findObject(androidx.test.uiautomator.By.text("Fonte")) ?: dev.findObject(androidx.test.uiautomator.By.text("Cor")))?.visibleBounds?.centerY()
+                }.getOrNull() ?: (dev.displayHeight * 0.72f).toInt()
+                val w = dev.displayWidth
+                if (dir == 1) dev.swipe(w * 8 / 10, y, w * 2 / 10, y, 25) else dev.swipe(w * 2 / 10, y, w * 8 / 10, y, 25)
+                Thread.sleep(500)
             }
             log("não achei ferramenta: $text"); return false
         }
