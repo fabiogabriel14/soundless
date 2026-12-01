@@ -899,11 +899,11 @@ class E2eTest {
         assertTrue(fo.first > 0.9f && fo.second == 0f && fi.first == 0f && fi.second > 0.9f && fl > 0.8f)
         // estabilização roda no aparelho e gera uma correção para o vídeo todo
         val sf = File(ctx.cacheDir, "e2e.stab").apply { delete() }
-        val st = timed("estabilizar ${m.durationMs} ms") { com.soundless.app.media.Stabilizer.compute(ctx, m, sf) { } }
-        val c = FloatArray(2)
-        assertTrue(st.at(m.durationMs / 2, c))
-        log("estabilização: correção no meio ${"%.3f".format(c[0])}, ${"%.3f".format(c[1])} · arquivo ${sf.length()} bytes")
-        assertTrue(kotlin.math.abs(c[0]) <= 0.051f && sf.length() > 100)
+        val stab = timed("estabilizar ${m.durationMs} ms") { com.soundless.app.media.Stabilizer.compute(ctx, m, sf) { } }
+        val corr = FloatArray(2)
+        assertTrue(stab.at(m.durationMs / 2, corr))
+        log("estabilização: correção no meio ${"%.3f".format(corr[0])}, ${"%.3f".format(corr[1])} · arquivo ${sf.length()} bytes")
+        assertTrue(kotlin.math.abs(corr[0]) <= 0.051f && sf.length() > 100)
         out.delete()
         Unit
     }
