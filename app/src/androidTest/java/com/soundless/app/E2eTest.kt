@@ -459,6 +459,53 @@ class E2eTest {
         Unit
     }
 
+    /** Gravador: a voz ouvida no fone e o arquivo gravado (aberto no editor) saem sem o chiado. */
+    @Test
+    fun e4_recorderCleans() = runBlocking {
+        val sr = 48_000
+        val rnd = java.util.Random(3)
+        fun noisy(n: Int) = FloatArray(n) { (rnd.nextGaussian() * 0.03).toFloat() + 0.15f * kotlin.math.sin(2 * Math.PI * 220 * it / sr).toFloat() * (if ((it / (sr / 2)) % 2 == 0) 1f else 0f) }
+        fun rms(a: FloatArray, from: Int, to: Int): Double { var s = 0.0; for (i in from until to) s += a[i] * a[i]; return kotlin.math.sqrt(s / (to - from)) }
+        // 1) caminho do fone (o mesmo do gravador)
+        val live = com.soundless.app.engine.LiveState(CleanSettings(), live = true)
+        val pipe = androidx.media3.common.audio.AudioProcessingPipeline(com.google.common.collect.ImmutableList.copyOf<androidx.media3.common.audio.AudioProcessor>(com.soundless.app.engine.CleanerProcessor.chain(live)))
+        pipe.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(sr, 1, androidx.media3.common.C.ENCODING_PCM_16BIT))
+        pipe.flush()
+        val input = noisy(sr * 3)
+        val out = ArrayList<Float>()
+        val bb = java.nio.ByteBuffer.allocateDirect(960 * 2).order(java.nio.ByteOrder.nativeOrder())
+        var i = 0
+        while (i < input.size) {
+            bb.clear(); for (j in 0 until 960) bb.putShort((input[i + j] * 32767).toInt().coerceIn(-32768, 32767).toShort()); bb.flip()
+            while (bb.hasRemaining()) {
+                pipe.queueInput(bb)
+                val o = pipe.output.order(java.nio.ByteOrder.nativeOrder())
+                while (o.remaining() >= 2) out.add(o.short / 32768f)
+            }
+            i += 960
+        }
+        val o = out.toFloatArray()
+        log("gravador (fone): entrou ${input.size} saiu ${o.size} amostras; erro do motor: ${live.engineError}")
+        // trechos só de ruído (segundos 1,5–2,0 e 2,5–3,0 da entrada; a saída tem atraso pequeno)
+        val inN = rms(input, (sr * 1.55).toInt(), (sr * 1.95).toInt())
+        val outN = if (o.size > sr * 2) rms(o, (sr * 1.6).toInt(), (sr * 1.95).toInt()) else 1.0
+        val dropLive = 20 * kotlin.math.log10(inN / outN.coerceAtLeast(1e-9))
+        log("gravador (fone): ruído caiu %.1f dB".format(dropLive))
+        // 2) arquivo gravado (24 bits, como o gravador salva), limpo pelo mesmo caminho do vídeo
+        val wav = File(ctx.cacheDir, "e2e_rec.wav")
+        com.soundless.app.media.WavWriter(wav, sr, 1, 24).use { it.write(input, input.size) }
+        val runner = ExportRunner(ctx, (ctx.applicationContext as SoundlessApp).container.fonts)
+        val r = runner.run(RenderRequest(media(wav), CleanSettings(), ExportOptions(format = ExportFormat.Wav), TrimRange(), null, null, false, false)) { }
+        val bytes = ctx.contentResolver.openInputStream(r.outputs.first().uri)!!.use { it.readBytes() }
+        val n = (bytes.size - 44) / 3
+        val clean = FloatArray(n) { k -> val at = 44 + k * 3; (((bytes[at].toInt() and 0xFF) or ((bytes[at + 1].toInt() and 0xFF) shl 8) or (bytes[at + 2].toInt() shl 16)) / 8_388_608f) }
+        val fileN = rms(clean, (sr * 1.6).toInt(), (sr * 1.95).toInt())
+        val dropFile = 20 * kotlin.math.log10(inN / fileN.coerceAtLeast(1e-9))
+        log("gravador (arquivo): ruído caiu %.1f dB".format(dropFile))
+        assertTrue("fone não limpa (%.1f dB)".format(dropLive), dropLive > 10)
+        assertTrue("arquivo gravado não limpa (%.1f dB)".format(dropFile), dropFile > 10)
+    }
+
     private fun wavRms(f: File): Double {
         val b = f.readBytes()
         var acc = 0.0
