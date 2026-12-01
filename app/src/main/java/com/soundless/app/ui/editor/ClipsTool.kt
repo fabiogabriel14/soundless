@@ -241,7 +241,7 @@ private fun Junction(t: Transition, open: Boolean, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                if (t == Transition.None) Ph.Plus else Ph.SparkleFill, "Transição: ${t.label}",
+                if (t == Transition.None) Ph.Sparkle else Ph.SparkleFill, "Transição: ${t.label}",
                 tint = if (open || t != Transition.None) Palette.Bg else Palette.TextDim, modifier = Modifier.size(12.dp),
             )
         }
