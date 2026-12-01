@@ -272,7 +272,9 @@ private fun AmbientBackdrop(media: MediaInfo) {
                 try {
                     r.setDataSource(ctx, media.uri)
                     val at = (media.durationMs.coerceAtMost(6000) / 3) * 1000
-                    r.getScaledFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 18, 32)
+                    // quadro grande → reduzido aqui (alguns decodificadores recusam miniaturas minúsculas)
+                    r.getScaledFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 160, 160)
+                        ?.let { f -> android.graphics.Bitmap.createScaledBitmap(f, 18, (18f * f.height / f.width).toInt().coerceAtLeast(8), true).also { if (it !== f) f.recycle() } }
                 } finally { r.release() }
             }.getOrNull()
         }
