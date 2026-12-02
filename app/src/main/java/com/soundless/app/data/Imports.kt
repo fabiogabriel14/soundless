@@ -52,7 +52,6 @@ object Imports {
     fun forget(context: Context, uri: Uri) {
         if (uri.scheme != "file") return
         val f = File(uri.path ?: return)
-        // cópia da galeria ou vídeo montado pelo app (vários clipes)
-        if (f.parentFile?.canonicalPath == dir(context).canonicalPath || MontageStore.isOwned(context, uri)) f.delete()
+        if (f.parentFile?.canonicalPath == dir(context).canonicalPath) f.delete()
     }
 }

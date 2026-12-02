@@ -22,8 +22,6 @@ object Housekeeping {
         cache.listFiles()?.filter { f ->
             f.isFile && f.lastModified() < old && (f.name.startsWith("export_") || f.name.endsWith(".tmp") || f.name.endsWith(".part"))
         }?.forEach { runCatching { it.delete() } }
-        // montagens interrompidas
-        MontageStore.dir(context).listFiles()?.filter { it.name.startsWith("tmp_") && it.lastModified() < old }?.forEach { runCatching { it.delete() } }
         // temporários da IA de áudio
         File(cache, "ai").walkTopDown().filter { it.isFile && (it.name.endsWith(".tmp") || it.name == "native.pcm") && it.lastModified() < old }
             .forEach { runCatching { it.delete() } }

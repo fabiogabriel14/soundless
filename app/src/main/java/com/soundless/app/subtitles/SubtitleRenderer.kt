@@ -438,9 +438,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
     private val hookBg = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** Título de gancho dos primeiros segundos, com entrada animada e saída em fade. */
-    fun drawHook(canvas: Canvas, width: Int, height: Int, hook: com.soundless.app.core.HookTitle, outputMs0: Long) {
-        // o título pode entrar depois do começo
-        val outputMs = outputMs0 - hook.startMs
+    fun drawHook(canvas: Canvas, width: Int, height: Int, hook: com.soundless.app.core.HookTitle, outputMs: Long) {
         if (outputMs < 0 || outputMs > hook.durationMs + 250) return
         val hs = com.soundless.app.core.HookStyles.byId(hook.styleId)
         val text = if (hs.uppercase) hook.text.uppercase() else hook.text

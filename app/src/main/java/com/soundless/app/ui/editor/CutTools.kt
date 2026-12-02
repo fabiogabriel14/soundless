@@ -1,23 +1,6 @@
 package com.soundless.app.ui.editor
 
 import androidx.annotation.OptIn
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import com.soundless.app.core.CutStyles
 import com.soundless.app.core.DisfluencyKind
@@ -71,19 +53,17 @@ import com.soundless.app.ui.theme.card
 import com.soundless.app.ui.theme.Type
 import java.util.Locale
 
-/** Painéis da aba Edição (abrem no lugar da linha do tempo, com "voltar"). */
-private enum class EditPanel(val title: String) {
-    Text("Cortar pelo texto"),
-    Auto("Pausas e vícios"),
-    Effects("Efeitos"),
-    Frame("Formato"),
-    Transition("Transições"),
+private enum class CutTool(val label: String, val icon: ImageVector, val videoOnly: Boolean = false) {
+    Text("Texto", Ph.TextAa),
+    Auto("Automático", Ph.MagicWand),
+    Effects("Efeitos", Ph.Sparkle, videoOnly = true),
+    Frame("Formato", Ph.FrameCorners, videoOnly = true),
 }
 
 /**
- * Aba Edição, no jeito do CapCut: a linha do tempo com o cursor parado no meio (vídeo,
- * áudio, legendas, título e música alinhados) e a barra de ações embaixo, que muda conforme
- * o que está selecionado: nada (ferramentas do vídeo todo), um clipe, uma legenda ou o título.
+ * Aba Cortes: tira pausas, vícios ("é…", "tipo", "né") e repetições, esconde cada corte
+ * com um efeito (zoom alternado, impacto, flash, tremida, chicote) e reenquadra o vídeo
+ * seguindo o rosto. Tudo aparece na prévia na hora.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -95,304 +75,55 @@ fun CutTools(
     modifier: Modifier = Modifier,
     words: List<com.soundless.app.core.SubWord>? = null,
     positionMs: Long = 0,
-    onAddClips: () -> Unit = {},
-    doc: com.soundless.app.core.SubtitleDoc? = null,
-    onOpenTab: (Int) -> Unit = {},
-    subs: com.soundless.app.ui.subtitles.SubtitlesViewModel? = null,
-    onPickMusic: () -> Unit = {},
 ) {
     val media = u.media ?: return
-    val mt = androidx.compose.runtime.remember(u.montage, u.trim, media) { vm.clips() } ?: return
-    val pieces = androidx.compose.runtime.remember(u.montage, u.trim, u.cuts.keep, media) {
-        val byId = mt.placed.associateBy { it.clip.id }
-        vm.pieces().mapNotNull { (id, r) -> byId[id]?.let { p -> Piece(id, p.clip.uri, p.atMs, p.clip.srcStart, p.endMs, r) } }
-    }
-    var selected by androidx.compose.runtime.remember { mutableStateOf<TimelineSel?>(null) }
-    // a seleção some se o que ela apontava deixou de existir
-    selected = when (val s = selected) {
-        is TimelineSel.Clip -> s.takeIf { pieces.any { p -> p.clipId == s.clipId && s.at in p.range } }
-            ?: pieces.firstOrNull { it.clipId == s.clipId }?.let { TimelineSel.Clip((it.range.first + it.range.last) / 2, it.clipId) }
-        is TimelineSel.Cue -> s.takeIf { doc != null && s.last in doc.words.indices }
-        TimelineSel.Hook -> s.takeIf { doc?.hook?.text?.isNotBlank() == true }
-        null -> null
-    }
-    var panel by rememberSaveable { mutableStateOf<EditPanel?>(null) }
-    /** Emenda escolhida para a transição (id do clipe que entra) ou null = todas/cortes. */
-    var junction by rememberSaveable { mutableStateOf<String?>(null) }
-    val busy = u.montageWork != null
-    val many = mt.visible.size > 1
-    val firstClip = mt.visible.firstOrNull()?.clip?.id
-    val junctionKinds = mt.visible.associate { it.clip.id to (it.clip.transitionIn ?: Transition.None) }
-
-    androidx.compose.animation.AnimatedContent(
-        targetState = panel,
-        transitionSpec = {
-            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.slideInVertically { it / 8 })
-                .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)))
-        },
-        modifier = modifier,
-        label = "panel",
-    ) { p ->
-        if (p == null) {
-            Column(Modifier.fillMaxSize()) {
-                u.montageWork?.let { w -> WorkBar(w) }
-                u.cuts.stabProgress?.let { pr -> WorkBar(MontageWork("Estabilizando o vídeo", pr)) }
-                Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)) {
-                    CapTimeline(
-                        pieces = pieces, positionMs = positionMs, peaks = u.peaks, fileDurationMs = media.durationMs,
-                        doc = doc, hook = doc?.hook, musicName = u.music.takeIf { it.enabled }?.name?.ifBlank { "Música" },
-                        junctionKinds = junctionKinds, selected = selected, reorderable = many && !busy,
-                        onSeek = vm::seekTo, onScrubStart = { vm.player.pause() },
-                        onSelect = { selected = it },
-                        onPieceAdjust = { a, b -> vm.adjustPiece(a, b) },
-                        onPreview = { ms -> vm.player.pause(); vm.seekTo(ms) },
-                        onCueRange = { a, b, s0, e0 -> subs?.setCueRange(a, b, s0, e0) },
-                        onHookTiming = { st, d -> subs?.setHookTiming(st, d) },
-                        onJunction = { id -> junction = id; panel = EditPanel.Transition },
-                        onAddClip = if (media.hasVideo && !busy) onAddClips else null,
-                        onMoveClip = { id, idx -> vm.moveClipTo(id, idx) },
-                        onSubtitlesEmpty = onNeedSubtitles,
-                        onMusic = { if (u.music.enabled) onOpenTab(3) else onPickMusic() },
-                    )
+    val e = u.edit
+    val tools = CutTool.entries.filter { media.hasVideo || !it.videoOnly }
+    var tool by rememberSaveable { mutableStateOf(CutTool.Text) }
+    if (tool !in tools) tool = CutTool.Text
+    Column(modifier) {
+        ToolBar(
+            tools.map {
+                ToolItem(
+                    it.label, it.icon,
+                    badge = when (it) {
+                        CutTool.Text -> e.textCuts.isNotEmpty()
+                        CutTool.Auto -> e.pauses || e.fillers || e.repeats || e.sounds || e.retakes
+                        CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom || e.followCam
+                        CutTool.Frame -> e.frame != Frame.Original
+                        else -> false
+                    },
+                )
+            },
+            tools.indexOf(tool), onSelect = { tool = tools[it] },
+        )
+        if (tool == CutTool.Text) {
+            TextCutTool(vm, u, words, positionMs, onSeek, onNeedSubtitles, Modifier.weight(1f))
+            return@Column
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Summary(u)
+            if (u.cuts.marks.isNotEmpty()) {
+                Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ph.Info, null, tint = Palette.TextFaint, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Toque num corte vermelho na linha do tempo para manter o trecho.", style = Type.Small, modifier = Modifier.weight(1f))
                 }
-                val e = u.edit
-                val inside = { r: LongRange -> positionMs > r.first + 150 && positionMs < r.last - 150 }
-                val actions = when (val sel = selected) {
-                    null -> listOfNotNull(
-                        Action(Ph.Scissors, "Dividir", enabled = media.hasVideo && !busy && mt.visible.any { inside(it.kept) }) { vm.splitHere() }.takeIf { media.hasVideo },
-                        Action(Ph.TextAa, "Texto", badge = e.textCuts.isNotEmpty()) { panel = EditPanel.Text },
-                        Action(Ph.MagicWand, "Pausas", badge = e.pauses || e.fillers || e.repeats || e.sounds || e.retakes) { panel = EditPanel.Auto },
-                        Action(Ph.Sparkle, "Transições", badge = e.transition != Transition.None || mt.visible.any { it.clip.transitionIn != null }) { junction = null; panel = EditPanel.Transition }.takeIf { media.hasVideo },
-                        Action(Ph.Subtitles, "Legendas", badge = doc?.words?.isNotEmpty() == true) { if (doc?.words.isNullOrEmpty()) onNeedSubtitles() else onOpenTab(2) },
-                        Action(Ph.TextT, "Título", badge = doc?.hook?.text?.isNotBlank() == true) {
-                            if (doc?.hook?.text.isNullOrBlank()) subs?.setHook { h -> (h ?: com.soundless.app.core.HookTitle("Seu título aqui")).copy(text = h?.text?.ifBlank { null } ?: "Seu título aqui", startMs = vm.outputTime(positionMs).coerceAtLeast(0)) }
-                            subs?.requestTool("Hook"); onOpenTab(2)
-                        },
-                        Action(Ph.MusicNotes, "Música", badge = u.music.enabled) { if (u.music.enabled) onOpenTab(3) else onPickMusic() },
-                        Action(Ph.CrosshairSimple, if (u.cuts.stabProgress != null) "Estabilizando" else "Estabilizar", badge = e.stabilize) { vm.setStabilize(!e.stabilize) }.takeIf { media.hasVideo },
-                        Action(Ph.UserFocus, "Efeitos", badge = e.slowZoom || e.emphasisZoom || e.followCam) { panel = EditPanel.Effects }.takeIf { media.hasVideo },
-                        Action(Ph.FrameCorners, "Formato", badge = e.frame != Frame.Original) { panel = EditPanel.Frame }.takeIf { media.hasVideo },
-                        Action(Ph.Plus, "Adicionar", enabled = !busy, onClick = onAddClips).takeIf { media.hasVideo },
-                    )
-                    is TimelineSel.Clip -> {
-                        val piece = pieces.firstOrNull { it.clipId == sel.clipId && sel.at in it.range }
-                        listOfNotNull(
-                            Action(Ph.CaretLeft, "Voltar") { selected = null },
-                            Action(Ph.Scissors, "Dividir", enabled = media.hasVideo && !busy && piece != null && inside(piece.range)) { vm.splitHere() }.takeIf { media.hasVideo },
-                            Action(Ph.Trash, "Excluir", enabled = !busy && pieces.size > 1 && piece != null, danger = true) { piece?.let { vm.deletePiece(it.range) }; selected = null },
-                            Action(Ph.Copy, "Duplicar", enabled = !busy) { vm.duplicateClip(sel.clipId) }.takeIf { media.hasVideo },
-                            Action(Ph.Sparkle, "Transição", badge = mt.visible.firstOrNull { it.clip.id == sel.clipId }?.clip?.transitionIn != null) {
-                                junction = sel.clipId.takeIf { it != firstClip && many }; panel = EditPanel.Transition
-                            }.takeIf { media.hasVideo },
-                        )
-                    }
-                    is TimelineSel.Cue -> listOf(
-                        Action(Ph.CaretLeft, "Voltar") { selected = null },
-                        Action(Ph.Scissors, "Dividir") { subs?.splitCueAt(positionMs) },
-                        Action(Ph.Trash, "Excluir", danger = true) { subs?.deleteWords(sel.first, sel.last); selected = null },
-                        Action(Ph.PencilSimple, "Editar texto") { subs?.select(sel.first); subs?.requestTool("Text"); onOpenTab(2) },
-                        Action(Ph.Palette, "Estilo") { subs?.select(sel.first); subs?.requestTool("Style"); onOpenTab(2) },
-                    )
-                    TimelineSel.Hook -> listOf(
-                        Action(Ph.CaretLeft, "Voltar") { selected = null },
-                        Action(Ph.PencilSimple, "Editar título") { subs?.requestTool("Hook"); onOpenTab(2) },
-                        Action(Ph.Trash, "Excluir", danger = true) { subs?.setHook { null }; selected = null },
-                    )
-                }
-                ActionBar(actions)
-            }
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                PanelHeader(p.title) { panel = null }
-                when (p) {
-                    EditPanel.Text -> TextCutTool(vm, u, words, positionMs, onSeek, onNeedSubtitles, Modifier.weight(1f))
-                    else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        when (p) {
-                            EditPanel.Auto -> {
-                                Summary(u)
-                                AutoTool(vm, u, media.hasVideo, onSeek, onNeedSubtitles)
-                            }
-                            EditPanel.Effects -> EffectsTool(vm, u)
-                            EditPanel.Frame -> FrameTool(vm, u)
-                            EditPanel.Transition -> TransitionCards(vm, u, mt, junction?.takeIf { it != firstClip && many }, many)
-                            else -> Unit
-                        }
-                        Spacer(Modifier.height(24.dp))
-                    }
+                val kept = u.cuts.marks.count { it.restored }
+                if (kept > 0 || u.edit.keep.isNotEmpty()) {
+                    Chip("Voltar a cortar tudo ($kept mantido${if (kept == 1) "" else "s"})", false, { vm.restoreAllCuts() }, icon = Ph.ArrowCounterClockwise)
+                    Spacer(Modifier.height(10.dp))
                 }
             }
-        }
-    }
-}
-
-private class Action(
-    val icon: ImageVector,
-    val label: String,
-    val enabled: Boolean = true,
-    val badge: Boolean = false,
-    val danger: Boolean = false,
-    val onClick: () -> Unit,
-)
-
-/** Barra de ações embaixo da linha do tempo: ícone + nome, rola na horizontal se não couber. */
-@Composable
-private fun ActionBar(actions: List<Action>) {
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val itemW = maxOf(62.dp, (maxWidth - 12.dp) / actions.size.coerceAtLeast(1)).coerceAtMost(96.dp)
-        androidx.compose.foundation.lazy.LazyRow(
-            Modifier.fillMaxWidth().drawBehind { drawLine(Palette.Line, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) },
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-        ) {
-            items(actions.size) { i ->
-                val a = actions[i]
-                val tint = when {
-                    !a.enabled -> Palette.TextFaint.copy(alpha = 0.5f)
-                    a.danger -> Palette.Danger
-                    else -> Palette.Text
-                }
-                Column(
-                    Modifier.width(itemW).clip(RoundedCornerShape(12.dp)).clickable(enabled = a.enabled, onClick = a.onClick).padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box {
-                        Icon(a.icon, null, tint = tint, modifier = Modifier.size(22.dp))
-                        if (a.badge) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(6.dp).clip(CircleShape).background(Palette.Signal))
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    Text(a.label, style = Type.Small.copy(fontSize = 11.sp, color = if (a.enabled) Palette.TextDim else Palette.TextFaint.copy(alpha = 0.5f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            when (tool) {
+                CutTool.Auto -> AutoTool(vm, u, media.hasVideo, onSeek, onNeedSubtitles)
+                CutTool.Text -> Unit
+                CutTool.Effects -> EffectsTool(vm, u)
+                CutTool.Frame -> FrameTool(vm, u)
             }
+            Spacer(Modifier.height(24.dp))
         }
     }
-}
-
-@Composable
-private fun PanelHeader(title: String, onBack: () -> Unit) {
-    androidx.activity.compose.BackHandler(onBack = onBack)
-    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        com.soundless.app.ui.components.IconBtn(Ph.CaretLeft, "Voltar para a linha do tempo", onBack, size = 40.dp)
-        Text(title, style = Type.Title, modifier = Modifier.weight(1f).padding(start = 2.dp))
-        Box(
-            Modifier.size(36.dp).clip(CircleShape).background(Palette.Signal).clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Ph.Check, "Concluir", tint = Palette.Bg, modifier = Modifier.size(18.dp)) }
-    }
-}
-
-@Composable
-private fun WorkBar(w: MontageWork) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(w.label, style = Type.Small.copy(color = Palette.Text), modifier = Modifier.weight(1f))
-            Text("${(w.progress * 100).toInt()}%", style = Type.Value.copy(color = Palette.Signal))
-        }
-        Spacer(Modifier.height(5.dp))
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Line)) {
-            Box(Modifier.fillMaxWidth(w.progress.coerceIn(0.02f, 1f)).fillMaxHeight().background(Palette.Signal))
-        }
-    }
-}
-
-/**
- * Transições em cards: cada card mostra o efeito acontecendo (dois quadros de exemplo, um
- * entrando depois do outro). Com uma emenda escolhida, vale só para ela; senão, para os
- * cortes de pausas e vícios. "Aplicar em todas" copia para todas as emendas.
- */
-@OptIn(UnstableApi::class)
-@kotlin.OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TransitionCards(vm: EditorViewModel, u: EditorUi, mt: com.soundless.app.core.Montage, junction: String?, many: Boolean) {
-    val current = if (junction != null) mt.clips.firstOrNull { it.id == junction }?.transitionIn ?: Transition.None else u.edit.transition
-    val idx = if (junction != null) mt.visible.indexOfFirst { it.clip.id == junction } else -1
-    Text(
-        when {
-            junction != null -> "Entre o clipe $idx e o ${idx + 1}."
-            many -> "Nos cortes de pausas e vícios. Toque no quadradinho entre dois clipes para escolher a de cada emenda."
-            else -> "Nos cortes de pausas e vícios."
-        },
-        style = Type.Small, modifier = Modifier.padding(bottom = 12.dp),
-    )
-    val list = Transition.entries
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 4) {
-        list.forEach { t ->
-            TransitionCard(t, current == t, Modifier.weight(1f)) {
-                vm.setJunctionTransition(junction, t, all = false)
-                if (t != Transition.None) vm.previewEffect()
-            }
-        }
-        repeat((4 - list.size % 4) % 4) { Spacer(Modifier.weight(1f)) }
-    }
-    if (many && junction != null) {
-        Spacer(Modifier.height(12.dp))
-        Chip("Aplicar em todas as emendas", false, { vm.setJunctionTransition(null, current, all = true) }, icon = Ph.Copy)
-    }
-    if (current != Transition.None) {
-        Spacer(Modifier.height(6.dp))
-        ParamFader("Intensidade", u.edit.intensity, 0f..1f, 0.5f, { "${(it * 100).toInt()}%" }, { v -> vm.updateEdit { it.copy(intensity = v) } }, step = 0.01f)
-    }
-}
-
-/** Card com a demonstração animada da transição. */
-@Composable
-private fun TransitionCard(t: Transition, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val anim = androidx.compose.animation.core.rememberInfiniteTransition(label = "demo")
-    val ph by anim.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.LinearEasing)), label = "ph")
-    Column(
-        modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        androidx.compose.foundation.Canvas(
-            Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(12.dp))
-                .border(if (selected) 2.dp else 1.dp, if (selected) Palette.Signal else Palette.LineStrong, RoundedCornerShape(12.dp)),
-        ) { drawTransitionDemo(t, ph) }
-        Spacer(Modifier.height(5.dp))
-        Text(t.label, style = Type.Small.copy(fontSize = 11.sp, color = if (selected) Palette.Signal else Palette.TextDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/**
- * Desenha um ciclo da demonstração: quadro A (frio) até a metade, quadro B (quente) depois,
- * com o mesmo efeito que a prévia aplica no vídeo (zoom, deslize, tremida, brilho, escuro).
- */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTransitionDemo(t: Transition, ph: Float) {
-    val ms = (ph * 1800f) - 900f // corte em 0
-    val inB = ms >= 0f
-    val tIn = ms.coerceAtLeast(0f)
-    val left = (-ms).coerceAtLeast(0f)
-    var z = 1f; var jx = 0f; var jy = 0f; var flash = 0f; var dark = 0f; var flare = 0f
-    fun inHalf(h: Float) = if (inB && tIn < h) 1f - tIn / h else 0f
-    fun outHalf(h: Float) = if (!inB && left < h) 1f - left / h else 0f
-    when (t) {
-        Transition.Fade -> dark = maxOf(inHalf(320f), outHalf(320f))
-        Transition.FadeIn -> dark = inHalf(460f)
-        Transition.FadeOut -> dark = outHalf(460f)
-        Transition.White -> flash = maxOf(inHalf(320f), outHalf(320f)) * 0.95f
-        Transition.Flare -> { val v = maxOf(inHalf(380f), outHalf(380f)); flare = v * v; z = 1f + 0.05f * v }
-        Transition.ZoomIn -> { val o = outHalf(320f); val e = (tIn / 260f).coerceIn(0f, 1f); z = 1f + 0.3f * o * o + if (inB) 0.3f * (1 - e) * (1 - e) else 0f }
-        Transition.Flash -> { val d = (1f - tIn / 170f).coerceIn(0f, 1f); if (inB) flash = d * d * 0.75f }
-        Transition.Impact -> { val e = (tIn / 280f).coerceIn(0f, 1f); if (inB) z = 1f + 0.25f * (1 - e) * (1 - e) }
-        Transition.Whip -> { val e = (tIn / 230f).coerceIn(0f, 1f); val r = (1 - e) * (1 - e) * (1 - e); if (inB) { z = 1f + 0.55f * r; jx = r * 0.9f; flash = r * 0.18f } }
-        Transition.Shake -> { val d = (1f - tIn / 280f).coerceIn(0f, 1f); if (inB && d > 0f) { val a = 0.06f * d; jx = a * kotlin.math.sin(tIn / 1000f * 6.283f * 23f); jy = a * kotlin.math.sin(tIn / 1000f * 6.283f * 17f + 1.3f) } }
-        Transition.PunchIn -> if (inB) z = 1.18f
-        Transition.Mix -> { val e = (tIn / 280f).coerceIn(0f, 1f); if (inB) { z = 1f + 0.2f * (1 - e) * (1 - e); flash = (1f - tIn / 150f).coerceIn(0f, 1f) * 0.5f } }
-        Transition.None -> Unit
-    }
-    val w = size.width; val h = size.height
-    val cx = w / 2 + jx * w / 2; val cy = h / 2 + jy * h / 2
-    // quadro de exemplo: céu, chão e uma "pessoa" (círculo + ombros)
-    val sky = if (inB) listOf(Color(0xFFF2B84B), Color(0xFFE5644E)) else listOf(Color(0xFF7D93A6), Color(0xFF2D3A48))
-    drawContext.transform.scale(z, z, Offset(cx, cy))
-    drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(sky, startY = 0f, endY = h), Offset(jx * w / 2 - w * 0.1f, jy * h / 2 - h * 0.1f), Size(w * 1.2f, h * 1.2f))
-    val body = if (inB) Color(0xFF3B2A20) else Color(0xFF1C2430)
-    drawCircle(body, w * 0.14f, Offset(cx, cy - h * 0.06f))
-    drawRoundRect(body, Offset(cx - w * 0.26f, cy + h * 0.1f), Size(w * 0.52f, h * 0.5f), CornerRadius(w * 0.2f))
-    drawContext.transform.scale(1f / z, 1f / z, Offset(cx, cy))
-    if (flare > 0f) {
-        drawRect(Color(0xFFFFB45A).copy(alpha = 0.55f * flare), size = size)
-        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White.copy(alpha = flare), Color.Transparent), center = Offset(w * 0.75f, h * 0.25f), radius = w * 0.7f), radius = w * 0.7f, center = Offset(w * 0.75f, h * 0.25f))
-    }
-    if (flash > 0f) drawRect(Color.White.copy(alpha = flash.coerceIn(0f, 1f)), size = size)
-    if (dark > 0f) drawRect(Color.Black.copy(alpha = dark.coerceIn(0f, 1f)), size = size)
 }
 
 @Composable
@@ -606,7 +337,7 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
             { v -> vm.updateEdit { it.copy(followSmooth = v) } }, step = 0.01f)
     }
     Spacer(Modifier.height(10.dp))
-    Overline(if (u.montage != null) "Efeito nos cortes e entre os clipes" else "Efeito no corte")
+    Overline("Efeito no corte")
     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Transition.entries.forEach { t ->
             Chip(t.label, e.transition == t, {

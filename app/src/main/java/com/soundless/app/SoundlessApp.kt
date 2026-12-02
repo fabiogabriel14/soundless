@@ -17,7 +17,6 @@ class AppContainer(context: Context) {
     val prefs = AppPrefs(context)
     val presets = PresetStore(context)
     val projects = ProjectStore(context)
-    val montages = com.soundless.app.data.MontageStore(context)
     val fonts = FontRegistry(context)
     val subtitles = SubtitleStore(context)
     val models = ModelManager(context)

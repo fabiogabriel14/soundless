@@ -119,8 +119,7 @@ class MainActivity : ComponentActivity() {
         fun open(uri: Uri) = vm.open(uri, onOpened = { route = Route.Editor }, onError = { toast = it })
 
         LaunchedEffect(shared) {
-            if (shared.size > 1) vm.openMontage(shared, onOpened = { route = Route.Editor }, onError = { toast = it })
-            else shared.firstOrNull()?.let { open(it) }
+            shared.firstOrNull()?.let { open(it) }
             if (shared.isNotEmpty()) incoming.value = emptyList()
         }
         LaunchedEffect(error) { error?.let { toast = it; vm.clearError() } }
@@ -144,8 +143,6 @@ class MainActivity : ComponentActivity() {
 
         // galeria do app: acesso aos vídeos do aparelho (total ou só os escolhidos, no Android 14+)
         var galleryKey by remember { mutableStateOf(0) }
-        /** A galeria foi aberta pelo editor para acrescentar clipes. */
-        var addingClips by remember { mutableStateOf(false) }
         fun videoAccess(): Int = when {
             Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED -> 2
             Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(this, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED -> 1
@@ -157,7 +154,6 @@ class MainActivity : ComponentActivity() {
             override fun createIntent(context: android.content.Context, input: Array<String>) =
                 super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
         }) { uri ->
-            if (addingClips) { addingClips = false; route = Route.Editor; uri?.let { persist(it); vm.addClips(listOf(it)) }; return@rememberLauncherForActivityResult }
             uri?.let { if (persist(it)) open(it) else vm.importAndOpen(it, onOpened = { route = Route.Editor }, onError = { e -> toast = e }) }
         }
         val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -209,7 +205,7 @@ class MainActivity : ComponentActivity() {
                         loading = ui.loading,
                         loadingLabel = ui.loadingLabel,
                         actions = HomeActions(
-                            pickVideo = { addingClips = false; openGallery() },
+                            pickVideo = { openGallery() },
                             pickAudio = { pickAudio.launch(arrayOf("audio/*")) },
                             record = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) route = Route.Recorder
@@ -230,7 +226,6 @@ class MainActivity : ComponentActivity() {
                             onOpenQueue = { route = Route.Queue },
                             subs = subs,
                             subHost = subHost,
-                            onAddClips = { addingClips = true; openGallery() },
                         )
                     }
                     Route.Queue -> QueueScreen(jobs, container.exportQueue) { route = if (ui.media != null) Route.Editor else Route.Home }
@@ -241,19 +236,9 @@ class MainActivity : ComponentActivity() {
                     )
                     Route.Settings -> SettingsScreen(container, onBack = { route = Route.Home })
                     Route.Gallery -> com.soundless.app.ui.home.GalleryScreen(
-                        onBack = { route = if (addingClips && ui.media != null) Route.Editor else Route.Home; addingClips = false },
+                        onBack = { route = Route.Home },
                         // vídeo da galeria: o acesso vem da permissão (não precisa copiar)
-                        onPick = { uris ->
-                            if (addingClips && ui.media != null) {
-                                addingClips = false
-                                route = Route.Editor
-                                vm.addClips(uris)
-                            } else {
-                                route = Route.Home
-                                vm.openMontage(uris, onOpened = { route = Route.Editor }, onError = { toast = it })
-                            }
-                        },
-                        adding = addingClips && ui.media != null,
+                        onPick = { uri -> route = Route.Home; open(uri) },
                         onOtherFiles = { pickLocalVideo.launch(arrayOf("video/*")) },
                         partial = videoAccess() == 1,
                         onAskMore = { videoPermission.launch(arrayOf(Manifest.permission.READ_MEDIA_VIDEO, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")) },

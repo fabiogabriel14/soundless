@@ -63,6 +63,7 @@ import kotlin.math.roundToInt
 private enum class AudioTool(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Clean("Limpeza", Ph.Sparkle),
     Voice("Mixer de voz", Ph.Equalizer),
+    Trim("Duração", Ph.Scissors),
 }
 
 /** Ambientes, na ordem do mais comum. Cada um aplica um modelo de limpeza pronto. */
@@ -81,10 +82,10 @@ private val Ambients = listOf(
 )
 
 /**
- * Aba Áudio em 2 ferramentas, cada uma com UM objetivo:
+ * Aba Áudio em 3 ferramentas, cada uma com UM objetivo:
  * - Limpeza: tirar o que atrapalha (escolha o ambiente e quanto tirar; IA para casos difíceis)
  * - Mixer de voz: deixar a voz bonita (estilo pronto + 6 controles)
- * (Início e fim do vídeo ficam em Edição › Clipes.)
+ * - Duração: início e fim
  * O que é técnico fica em "Mais opções".
  */
 @OptIn(UnstableApi::class)
@@ -98,7 +99,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
     val media = u.media ?: return
     Column(modifier) {
         ToolBar(
-            AudioTool.entries.map { ToolItem(it.label, it.icon) },
+            AudioTool.entries.map { ToolItem(it.label, it.icon, badge = it == AudioTool.Trim && !u.trim.isFull(media.durationMs)) },
             tool.ordinal, onSelect = { tool = AudioTool.entries[it] },
         )
         // fora da Limpeza ouve-se sempre o resultado
@@ -180,6 +181,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                     androidx.compose.runtime.LaunchedEffect(Unit) { if (u.monitor != com.soundless.app.core.Monitor.Processed) vm.setMonitor(com.soundless.app.core.Monitor.Processed) }
                     MixerPanel(vm, s, mixAdvanced) { mixAdvanced = it }
                 }
+                AudioTool.Trim -> TrimTool(vm, u)
             }
             Spacer(Modifier.height(24.dp))
         }

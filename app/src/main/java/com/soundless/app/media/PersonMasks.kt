@@ -352,7 +352,7 @@ object PersonMasks {
     }
 
     /** Converte o quadro YUV em RGB pequeno, já na orientação de exibição. */
-    internal fun yuvToSmall(img: android.media.Image, rotation: Int, iw: Int, ih: Int, out: IntArray) {
+    private fun yuvToSmall(img: android.media.Image, rotation: Int, iw: Int, ih: Int, out: IntArray) {
         val yP = img.planes[0]; val uP = img.planes[1]; val vP = img.planes[2]
         val yB = yP.buffer; val uB = uP.buffer; val vB = vP.buffer
         val fw = img.width; val fh = img.height

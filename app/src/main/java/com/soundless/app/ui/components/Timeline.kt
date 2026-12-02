@@ -84,10 +84,6 @@ fun Timeline(
     playing: Boolean = false,
     /** Mostra os botões de zoom (embaixo, fora das alças de corte). A pinça funciona sempre. */
     showZoomButtons: Boolean = false,
-    /** Trechos que não entram (clipes aparados/excluídos): véu como fora do corte. */
-    veils: List<LongRange> = emptyList(),
-    /** Emendas entre clipes. */
-    junctions: List<Long> = emptyList(),
 ) {
     val seek by rememberUpdatedState(onSeek)
     val trim by rememberUpdatedState(onTrim)
@@ -246,23 +242,6 @@ fun Timeline(
                     drawRect(Palette.Danger.copy(alpha = 0.16f), Offset(a, 0f), Size(bw, h))
                     drawLine(Palette.Danger.copy(alpha = 0.75f), Offset(a, h - 1.5.dp.toPx()), Offset(a + bw, h - 1.5.dp.toPx()), 3.dp.toPx())
                 }
-            }
-
-            veils.forEach { v ->
-                val a = x(v.first).coerceAtLeast(0f)
-                val b = x(v.last).coerceAtMost(w)
-                if (b > a) drawRect(Palette.Bg.copy(alpha = 0.62f), Offset(a, 0f), Size(b - a, h))
-            }
-            // emendas dos clipes: traço fino com um losango no topo
-            junctions.forEach { j ->
-                val jx = x(j)
-                if (jx < 0f || jx > w) return@forEach
-                drawLine(Palette.Text.copy(alpha = 0.55f), Offset(jx, 4.dp.toPx()), Offset(jx, h), 1.dp.toPx())
-                val d = 3.5.dp.toPx()
-                drawPath(
-                    androidx.compose.ui.graphics.Path().apply { moveTo(jx, 0f); lineTo(jx + d, d); lineTo(jx, 2 * d); lineTo(jx - d, d); close() },
-                    Palette.Text.copy(alpha = 0.8f),
-                )
             }
 
             // fora do corte: véu

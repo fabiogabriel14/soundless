@@ -20,7 +20,6 @@ import com.soundless.app.core.RenderRequest
 import com.soundless.app.core.SubWord
 import com.soundless.app.core.SubtitleDoc
 import com.soundless.app.core.TrimRange
-import com.soundless.app.core.remapped
 import com.soundless.app.export.ExportRunner
 import com.soundless.app.media.MediaProbe
 import com.soundless.app.subtitles.ModelManager
@@ -824,91 +823,6 @@ class E2eTest {
     }
 
     /**
-     * Montagem: junta dois clipes num arquivo, e ao trocar a ordem as legendas e os cortes
-     * à mão acompanham cada clipe (sem transcrever de novo). Aparar vira corte na hora.
-     */
-    @Test
-    fun h1_montage() = runBlocking {
-        val src = File(ctx.cacheDir, "e2e_video.mp4")
-        if (!src.exists()) { log("montagem: sem vídeo de teste"); return@runBlocking }
-        val m = media(src)
-        val u = Uri.fromFile(src).toString()
-        val a = com.soundless.app.core.MontageClip("A", u, "a.mp4", m.durationMs, 0, m.durationMs)
-        val b = com.soundless.app.core.MontageClip("B", u, "b.mp4", m.durationMs, 1000, 3000)
-        val m1 = com.soundless.app.core.Montage(listOf(a, b))
-        val out = File(ctx.cacheDir, "e2e_montagem.mp4").apply { delete() }
-        timed("juntar 2 clipes (${m1.durationMs} ms)") {
-            com.soundless.app.media.MontageRenderer.render(ctx, m1, out) { }
-        }
-        val got = media(out)
-        log("montagem: ${got.width}x${got.height} rot ${got.rotation} · ${got.durationMs} ms (esperado ${m1.durationMs}) · ${got.sampleRate} Hz ${got.channels} canais")
-        assertTrue(got.hasVideo)
-        assertTrue("duração ${got.durationMs} vs ${m1.durationMs}", kotlin.math.abs(got.durationMs - m1.durationMs) < 400)
-        assertEquals(m.displayWidth, got.displayWidth)
-
-        // legendas: uma palavra em cada clipe
-        val doc = SubtitleDoc(
-            listOf(SubWord("primeiro", 500, 800), SubWord("fim", m.durationMs - 600, m.durationMs - 300), SubWord("segundo", m.durationMs + 400, m.durationMs + 700)),
-            language = "pt",
-        )
-        val edit = com.soundless.app.core.VideoEdit(textCuts = listOf((m.durationMs + 1200)..(m.durationMs + 1500)))
-        // troca a ordem: B vem primeiro
-        val m2 = com.soundless.app.core.Montage(listOf(b, a))
-        val f = com.soundless.app.core.Montage.mapper(m1, m2)
-        val moved = doc.remapped(f, m2.junctions())
-        val bLen = b.length
-        log("palavras depois de trocar a ordem: " + moved.words.joinToString { "${it.text}@${it.startMs}" })
-        assertEquals(400L, moved.words.first { it.text == "segundo" }.startMs)
-        assertEquals(bLen + 500, moved.words.first { it.text == "primeiro" }.startMs)
-        assertTrue("bloco atravessa a emenda", moved.words.first { it.text == "segundo" }.breakAfter)
-        val e2 = edit.remapped(f)
-        assertEquals(listOf(1200L..1500L), e2.textCuts)
-        // clipe novo: só ele precisa de legenda
-        val c = com.soundless.app.core.MontageClip("C", u, "c.mp4", m.durationMs, 0, 1500)
-        val m3 = com.soundless.app.core.Montage(m2.clips + c)
-        assertEquals(listOf(m2.durationMs..(m2.durationMs + 1500)), com.soundless.app.core.Montage.newRanges(m2, m3))
-        // aparar e excluir: cortes, sem montar de novo
-        val trimmed = m1.update("B") { it.copy(inMs = 1500) }
-        assertEquals(listOf(m.durationMs..(m.durationMs + 500)), trimmed.clipCuts())
-        val removed = m1.update("B") { it.copy(removed = true) }
-        assertEquals(listOf(m.durationMs..(m.durationMs + 2000)), removed.clipCuts())
-        // dividir não muda o arquivo
-        val split = m1.splitAt(1500, "A2")!!
-        assertEquals(3, split.clips.size)
-        assertTrue(split.sameFileAs(m1))
-        assertEquals(m1.durationMs, split.durationMs)
-        // transição Escurecer: escuro na emenda, normal no meio do clipe
-        val ed = com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.Fade)
-        val j = m1.junctions().first()
-        val plan = com.soundless.app.core.MotionPlan(listOf(0L..j, j..m1.durationMs), ed, emptyList(), null, setOf(j))
-        val st = com.soundless.app.core.MotionState()
-        plan.at(j + 10, st); val atJ = st.dark
-        plan.at(j - 10, st); val beforeJ = st.dark
-        plan.at(j / 2, st); val mid = st.dark
-        log("escurecer: emenda ${"%.2f".format(atJ)} · antes ${"%.2f".format(beforeJ)} · meio ${"%.2f".format(mid)}")
-        assertTrue(atJ > 0.9f && beforeJ > 0.9f && mid == 0f)
-        // transição por emenda: Fade out só escurece antes, Fade in só depois; Flare acende
-        fun at(kind: com.soundless.app.core.Transition, ms: Long): com.soundless.app.core.MotionState {
-            val pl = com.soundless.app.core.MotionPlan(listOf(0L..j, j..m1.durationMs), com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.Flash), emptyList(), null, setOf(j), mapOf(j to kind))
-            return com.soundless.app.core.MotionState().also { pl.at(ms, it) }
-        }
-        val fo = at(com.soundless.app.core.Transition.FadeOut, j - 10).dark to at(com.soundless.app.core.Transition.FadeOut, j + 10).dark
-        val fi = at(com.soundless.app.core.Transition.FadeIn, j - 10).dark to at(com.soundless.app.core.Transition.FadeIn, j + 10).dark
-        val fl = at(com.soundless.app.core.Transition.Flare, j + 10).flare
-        log("fade out ${fo} · fade in ${fi} · flare ${"%.2f".format(fl)}")
-        assertTrue(fo.first > 0.9f && fo.second == 0f && fi.first == 0f && fi.second > 0.9f && fl > 0.8f)
-        // estabilização roda no aparelho e gera uma correção para o vídeo todo
-        val sf = File(ctx.cacheDir, "e2e.stab").apply { delete() }
-        val stab = timed("estabilizar ${m.durationMs} ms") { com.soundless.app.media.Stabilizer.compute(ctx, m, sf) { } }
-        val corr = FloatArray(2)
-        assertTrue(stab.at(m.durationMs / 2, corr))
-        log("estabilização: correção no meio ${"%.3f".format(corr[0])}, ${"%.3f".format(corr[1])} · arquivo ${sf.length()} bytes")
-        assertTrue(kotlin.math.abs(corr[0]) <= 0.051f && sf.length() > 100)
-        out.delete()
-        Unit
-    }
-
-    /**
      * Telas reais do app: abre o editor com um vídeo e legendas, passa por cada aba e
      * ferramenta e salva capturas (para revisar o visual). Falha só se o app travar.
      */
@@ -931,16 +845,7 @@ class E2eTest {
             ) { }
             ctx.contentResolver.openInputStream(r.outputs.first().uri)!!.use { i -> src.outputStream().use { i.copyTo(it) } }
         }
-        // projeto com dois clipes (montagem), para ver a ferramenta Clipes de verdade
-        val sm = media(src)
-        val mt = com.soundless.app.core.Montage(listOf(
-            com.soundless.app.core.MontageClip("A", Uri.fromFile(src).toString(), "abertura.mp4", sm.durationMs, 0, sm.durationMs),
-            com.soundless.app.core.MontageClip("B", Uri.fromFile(src).toString(), "fala.mp4", sm.durationMs, 500, 2500),
-        ))
-        val mfile = File(com.soundless.app.data.MontageStore.dir(ctx), "montagem_e2e.mp4")
-        if (!mfile.exists()) runBlocking { com.soundless.app.media.MontageRenderer.render(ctx, mt, mfile) { } }
-        val uri = Uri.fromFile(mfile)
-        app.container.montages.put(uri, mt)
+        val uri = Uri.fromFile(src)
         val doc = SubtitleDoc(words("Isso muda tudo no seu vídeo agora mesmo com legenda bonita", 200, 330), language = "pt")
         val dyn = com.soundless.app.core.DynamicLayout.generate(doc, com.soundless.app.core.DynamicThemes.all.first(), com.soundless.app.core.Energy.Mid)
         app.container.subtitles.save(uri, dyn)
@@ -978,36 +883,17 @@ class E2eTest {
             return o
         }
         fun tapTool(text: String): Boolean {
-            for (dir in listOf(1, -1)) repeat(6) {
+            for (dir in listOf(androidx.test.uiautomator.Direction.RIGHT, androidx.test.uiautomator.Direction.LEFT)) repeat(5) {
                 val hit = runCatching { dev.findObject(androidx.test.uiautomator.By.text(text))?.click() }.getOrNull()
                 if (hit != null) return true
-                // arrasta a barra de ferramentas na horizontal, na altura dela
-                val y = runCatching {
-                    (dev.findObject(androidx.test.uiautomator.By.text("Dinâmico")) ?: dev.findObject(androidx.test.uiautomator.By.text("Emojis"))
-                        ?: dev.findObject(androidx.test.uiautomator.By.text("Fonte")) ?: dev.findObject(androidx.test.uiautomator.By.text("Cor")))?.visibleBounds?.centerY()
-                }.getOrNull() ?: (dev.displayHeight * 0.72f).toInt()
-                val w = dev.displayWidth
-                if (dir == 1) dev.swipe(w * 8 / 10, y, w * 2 / 10, y, 25) else dev.swipe(w * 2 / 10, y, w * 8 / 10, y, 25)
-                Thread.sleep(500)
+                runCatching { toolRow()?.scroll(dir, 0.6f) }
+                Thread.sleep(400)
             }
             log("não achei ferramenta: $text"); return false
         }
         repeat(6) { dismiss(); if (dev.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Legendas")), 5000)) return@repeat }
-        shot("01_edicao")
-        // seleciona o clipe sob o cursor (linha do tempo entre as abas e a barra de ações)
-        runCatching {
-            val tabs = dev.findObject(androidx.test.uiautomator.By.text("Edição")).visibleBounds
-            val bar = dev.findObject(androidx.test.uiautomator.By.text("Dividir")).visibleBounds
-            dev.click(dev.displayWidth / 2 + 20, tabs.bottom + (bar.top - tabs.bottom) * 28 / 100)
-        }
-        shot("01b_clipe_selecionado")
-        // toca no vazio à esquerda do começo: tira a seleção
-        runCatching {
-            val tabs = dev.findObject(androidx.test.uiautomator.By.text("Edição")).visibleBounds
-            val bar = dev.findObject(androidx.test.uiautomator.By.text("Dividir")).visibleBounds
-            dev.click(dev.displayWidth / 10, tabs.bottom + (bar.top - tabs.bottom) * 28 / 100)
-        }
-        if (tap("Áudio")) shot("02_audio")
+        shot("01_audio")
+        if (tap("Cortes")) shot("02_cortes")
         if (tap("Música")) shot("03_musica")
         if (tap("Legendas")) {
             shot("04_legendas")
@@ -1028,7 +914,7 @@ class E2eTest {
         }
         dev.pressBack(); dev.pressBack()
         shot("19_inicio")
-        assertTrue(File(out, "ui_01_edicao.png").exists())
+        assertTrue(File(out, "ui_01_audio.png").exists())
     }
 
 }
