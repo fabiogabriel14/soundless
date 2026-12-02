@@ -930,12 +930,14 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             // sombra projetada na parede: cópia escura, desfocada e deslocada para baixo e para o lado
             if (wallLook) {
                 fill.shader = null; fill.clearShadowLayer()
-                fill.maskFilter = shadowBlur(it.size)
-                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.5f)
-                val sx = it.size * 0.13f; val sy = it.size * 0.19f
+                val sx = it.size * 0.12f; val sy = it.size * 0.17f
+                // sombra de contato (mais nítida e escura) + sombra longa e suave, como luz de cima
+                fill.maskFilter = shadowBlur(it.size * 0.45f)
+                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.7f)
                 canvas.drawText(str, start, end, tx + sx, ty + sy, fill)
-                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.28f)
-                canvas.drawText(str, start, end, tx + sx * 1.9f, ty + sy * 1.9f, fill)
+                fill.maskFilter = shadowBlur(it.size * 1.3f)
+                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.38f)
+                canvas.drawText(str, start, end, tx + sx * 1.8f, ty + sy * 1.8f, fill)
                 fill.maskFilter = null
             }
             if (depth > 0.5f) {

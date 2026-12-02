@@ -414,33 +414,50 @@ class E2eTest {
     }
 
     /** Parede 3D: mede o movimento do cenário e a legenda anda junto. Novas animações 3D. */
-    /** Parede 3D com sombra e os modelos de Retenção: quadros salvos para revisão visual. */
+    /** Parede 3D com sombra e os modelos de Retenção: uma folha de quadros para revisão visual. */
     @Test
     fun f10_wallShadowAndRetention() {
         val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
         val r = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
-        fun shot(doc: SubtitleDoc, t: Long, name: String, bg: Int = 0xFF7A6E62.toInt()): android.graphics.Bitmap {
+        val W = 270; val H = 480
+        val sheet = android.graphics.Bitmap.createBitmap(W * 4, H * 3, android.graphics.Bitmap.Config.ARGB_8888)
+        val sc = android.graphics.Canvas(sheet)
+        var cell = 0
+        fun shot(doc: SubtitleDoc, t: Long, bg: Int): android.graphics.Bitmap {
             val bm = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
             val c = android.graphics.Canvas(bm)
             c.drawColor(bg)
             r.draw(c, 540, 960, doc, doc.cues(), t)
-            File(outDir, "$name.png").outputStream().use { bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+            val k = cell++
+            sc.drawBitmap(bm, null, android.graphics.Rect((k % 4) * W, (k / 4) * H, (k % 4 + 1) * W, (k / 4 + 1) * H), null)
             return bm
         }
+        val wall = 0xFF7A6E62.toInt()
         val base = SubtitleDoc(words("agora sim", 0, 500)).let { d ->
             d.copy(style = d.style.copy(transIn = com.soundless.app.core.SubTransition.None, animation = com.soundless.app.core.SubAnimation.None, wall3d = true, wallAngle = -24f, sizePct = 9f))
         }
-        val withShadow = shot(base, 700, "f10_parede_sombra")
-        val without = shot(base.copy(style = base.style.copy(wallShadow = false)), 700, "f10_parede_sem_sombra")
-        fun dark(b: android.graphics.Bitmap): Int { var n = 0; for (y in 0 until 960 step 2) for (x in 0 until 540 step 2) { val p = b.getPixel(x, y); if ((p shr 16 and 255) < 70 && (p shr 8 and 255) < 64) n++ }; return n }
-        log("parede: pixels escuros com sombra ${dark(withShadow)} · sem ${dark(without)}")
-        assertTrue(dark(withShadow) > dark(without) + 200)
+        val withShadow = shot(base, 700, wall)
+        val without = shot(base.copy(style = base.style.copy(wallShadow = false)), 700, wall)
         // modelos de Retenção: um quadro de cada no meio da fala
         val phrase = SubtitleDoc(words("isso muda tudo no seu vídeo", 0, 320).mapIndexed { i, w -> if (i == 2) w.copy(style = com.soundless.app.core.WordStyle(accent = true)) else w })
         for (p in com.soundless.app.core.SubtitlePresets.all.filter { it.category == "Retenção" }) {
-            val d = phrase.copy(style = com.soundless.app.core.SubtitlePresets.applied(p))
-            shot(d, 860, "f10_retencao_" + p.name.lowercase().replace(" ", "_").replace("ã", "a").replace("ç", "c").replace("ó", "o"), 0xFF2A2D33.toInt())
+            shot(phrase.copy(style = com.soundless.app.core.SubtitlePresets.applied(p)), 860, 0xFF2A2D33.toInt())
         }
+        File(outDir, "parede_retencao.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        // sombra: quanto a imagem escureceu em relação à parede
+        fun shade(b: android.graphics.Bitmap): Long {
+            var sum = 0L
+            val bl = (0x7A * 299 + 0x6E * 587 + 0x62 * 114) / 1000
+            for (y in 0 until 960 step 2) for (x in 0 until 540 step 2) {
+                val p = b.getPixel(x, y)
+                val l = ((p shr 16 and 255) * 299 + (p shr 8 and 255) * 587 + (p and 255) * 114) / 1000
+                if (l < bl - 12) sum += bl - l
+            }
+            return sum
+        }
+        val a = shade(withShadow); val b = shade(without)
+        log("parede: escurecimento com sombra $a · sem $b")
+        assertTrue(a > b * 13 / 10 + 2000)
     }
 
     @Test
