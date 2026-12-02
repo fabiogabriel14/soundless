@@ -25,6 +25,8 @@ data class WordStyle(
     /** Deslocamento livre da palavra na tela (fração da largura/altura do vídeo). */
     val dx: Float? = null,
     val dy: Float? = null,
+    /** Palavra de destaque (a aparência vem do modelo/tema escolhido). */
+    val accent: Boolean? = null,
 ) {
     val isEmpty get() = this == WordStyle()
 }
@@ -263,7 +265,27 @@ data class SubtitleStyle(
     val wall3d: Boolean = false,
     /** Inclinação da parede (graus; negativo = parede à esquerda). */
     val wallAngle: Float = -24f,
+    /**
+     * Aparência das palavras de destaque. Quais palavras são destaque fica nas palavras
+     * (lista única); como elas aparecem vem daqui, do modelo ou tema escolhido. Assim, trocar
+     * de modelo troca o visual inteiro e a cor do destaque é uma só.
+     */
+    val accentFont: String? = null,
+    /** null = [emphasisColor]. */
+    val accentColor: Int? = null,
+    /** Segunda cor, alternando entre os destaques (temas com duas cores). */
+    val accentColor2: Int? = null,
+    val accentScale: Float = 1.25f,
+    val accentAnim: SubAnimation? = null,
+    /** true = maiúsculas, false = minúsculas, null = como o texto. */
+    val accentUpper: Boolean? = null,
+    val accentBehind: Boolean = false,
+    /** Sombra projetada na parede (Parede 3D). */
+    val wallShadow: Boolean = true,
+    /** Modelo escolhido (para marcar o card). */
+    val templateId: String? = null,
 ) {
+    val accentMain get() = accentColor ?: emphasisColor
     val textCase get() = when { lowercase -> TextCase.Lower; uppercase -> TextCase.Upper; else -> TextCase.Normal }
     fun withCase(c: TextCase) = copy(uppercase = c == TextCase.Upper, lowercase = c == TextCase.Lower)
     fun display(text: String) = when (textCase) { TextCase.Upper -> text.uppercase(); TextCase.Lower -> text.lowercase(); TextCase.Normal -> text }
@@ -1059,13 +1081,77 @@ object SubtitlePresets {
         }
     }
 
-    val all: List<SubPreset> = classic.filter { it.category == "Em alta" } + fresh + classic.filter { it.category != "Em alta" }
+    /**
+     * Retenção: movimento o tempo todo. Cada um com entrada, efeito de palavra e destaque
+     * diferentes (nada se repete entre eles).
+     */
+    private val retention = listOf(
+        SubPreset("Gancho", "Retenção", "Palavra a palavra batendo na tela; o destaque quica com brilho.",
+            SubtitleStyle(fontId = "montserrat_black", sizePct = 6.6f, strokePct = 14f, activeColor = yellow, animation = AN.Slam,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, depthPct = 5f, depthColor = black, transIn = TR.Pop, transOut = TR.ZoomIn, transMs = 200,
+                accentAnim = AN.Rebound, accentScale = 1.45f, accentColor = yellow)),
+        SubPreset("Hipnose", "Retenção", "A frase aparece apagada e acende no ritmo da voz; o destaque ganha eco.",
+            SubtitleStyle(fontId = "tiktok_sans", sizePct = 5.4f, uppercase = false, lowercase = true, strokePct = 0f, shadow = true, activeColor = white,
+                animation = AN.Ghost, maxWordsPerLine = 4, maxLines = 2, positionY = 0.6f, transIn = TR.Blur, transOut = TR.Blur, transMs = 360,
+                accentAnim = AN.Echo, accentScale = 1.5f, accentFont = "instrument_italic", accentColor = butter)),
+        SubPreset("Batida", "Retenção", "O bloco pulsa como batida de música; o destaque entra gigante.",
+            SubtitleStyle(fontId = "rubik_black", sizePct = 5.8f, strokePct = 12f, activeColor = orange, animation = AN.Pulse,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.62f, transIn = TR.ZoomOut, transOut = TR.Fade, transMs = 240,
+                accentAnim = AN.Zoom, accentScale = 1.6f, accentColor = orange)),
+        SubPreset("Marcador", "Retenção", "Faixa de marca-texto passando nas palavras ditas; o destaque é circulado à mão.",
+            SubtitleStyle(fontId = "inter", sizePct = 5f, uppercase = false, strokePct = 0f, shadow = false, color = ink, activeColor = yellow,
+                box = SubBox.Line, boxColor = 0xF2FFFFFF.toInt(), animation = AN.Highlighter, maxWordsPerLine = 4, maxLines = 2, positionY = 0.68f,
+                transIn = TR.Wipe, transOut = TR.Fade, accentAnim = AN.Circle, accentScale = 1.15f, accentColor = 0xFFE11D48.toInt())),
+        SubPreset("Portal 3D", "Retenção", "Palavras giram como portas em 3D; o destaque cai do alto girando.",
+            SubtitleStyle(fontId = "bebas", sizePct = 7.6f, strokePct = 6f, activeColor = cyan, animation = AN.Door, depthPct = 10f, depthColor = 0xFF0B3A40.toInt(),
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.6f, transIn = TR.FlipY, transOut = TR.FlipX, accentAnim = AN.Drop3D, accentScale = 1.35f, accentColor = cyan)),
+        SubPreset("Terminal", "Retenção", "Digitado letra a letra; o destaque chega embaralhado.",
+            SubtitleStyle(fontId = "inter", sizePct = 4.8f, uppercase = false, strokePct = 0f, shadow = false, box = SubBox.Pill, boxColor = 0xE60A0A0A.toInt(),
+                color = 0xFFB9F6CA.toInt(), activeColor = lime, animation = AN.Typewriter, maxWordsPerLine = 4, maxLines = 2, positionY = 0.7f,
+                transIn = TR.None, transOut = TR.Glitch, accentAnim = AN.Scramble, accentScale = 1.2f, accentColor = lime)),
+        SubPreset("Choque", "Retenção", "Letras de desenho tremendo de energia; o destaque bate com impacto.",
+            SubtitleStyle(fontId = "luckiest", sizePct = 6.4f, strokePct = 18f, activeColor = lime, animation = AN.Shake, depthPct = 8f, depthColor = black,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.Glitch, transOut = TR.ZoomIn, accentAnim = AN.Slam, accentScale = 1.4f, accentColor = lime)),
+        SubPreset("Cinema", "Retenção", "Serifa elegante surgindo do desfoque; o destaque acende como luz.",
+            SubtitleStyle(fontId = "playfair_italic", sizePct = 5.6f, uppercase = false, strokePct = 0f, shadow = true, color = butter, activeColor = white,
+                animation = AN.BlurIn, maxWordsPerLine = 4, maxLines = 2, positionY = 0.64f, transIn = TR.Blur, transOut = TR.Fade, transMs = 420,
+                accentAnim = AN.Glow, accentScale = 1.35f, accentColor = 0xFFF5B63B.toInt())),
+        SubPreset("Estouro", "Retenção", "Cada letra estoura em sequência; o destaque estica e volta.",
+            SubtitleStyle(fontId = "poppins_black", sizePct = 5.8f, strokePct = 12f, activeColor = pink, animation = AN.LetterPop,
+                maxWordsPerLine = 2, maxLines = 2, positionY = 0.62f, transIn = TR.Bounce, transOut = TR.Fade, accentAnim = AN.Elastic, accentScale = 1.45f, accentColor = pink)),
+        SubPreset("Riscado", "Retenção", "Fala direta, palavra por palavra; o destaque é riscado como correção.",
+            SubtitleStyle(fontId = "montserrat_bold", sizePct = 5.2f, strokePct = 9f, activeColor = white, animation = AN.Reveal,
+                maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, transIn = TR.Up, transOut = TR.Down, accentAnim = AN.Strike, accentScale = 1.2f, accentColor = white)),
+    )
+
+    /** Destaques variados para os modelos que não definem o seu (cada modelo puxa um diferente). */
+    private val heroes = listOf(AN.Rebound, AN.Slam, AN.Echo, AN.Circle, AN.Bounce, AN.Zoom, AN.FlipUp, AN.Elastic, AN.Door, AN.Drop3D, AN.Glow, AN.Jelly, AN.Stretch, AN.Scramble, AN.Swing, AN.Spin)
+
+    /**
+     * O estilo que um modelo aplica de verdade: o visual do texto e o das palavras de
+     * destaque (cor, tamanho e animação próprios). A miniatura usa o mesmo, então o que se vê
+     * no card é o que vai para o vídeo.
+     */
+    fun applied(p: SubPreset): SubtitleStyle {
+        val ps = p.style
+        val i = all.indexOf(p).coerceAtLeast(0)
+        val hero = ps.accentAnim ?: heroes.filter { it != ps.animation }[i % (heroes.size - 1)]
+        return ps.copy(
+            emphasis = false, templateId = p.name,
+            accentColor = ps.accentColor ?: if (ps.emphasis) ps.emphasisColor else ps.activeColor,
+            accentScale = if (ps.accentAnim != null) ps.accentScale else maxOf(1.3f, if (ps.emphasis) ps.emphasisScale else 1.3f),
+            accentAnim = hero,
+        )
+    }
+
+    val all: List<SubPreset> = retention + classic.filter { it.category == "Em alta" } + fresh + classic.filter { it.category != "Em alta" }
 
     val categories get() = all.map { it.category }.distinct()
 
     /** Frase de exemplo para as miniaturas dos estilos. */
     fun sample(style: SubtitleStyle): SubtitleDoc {
-        val words = listOf("Assim", "fica", "sua", "legenda").mapIndexed { i, w -> SubWord(w, i * 400L, i * 400L + 380) }
+        // a última palavra é destaque: o card mostra também o visual do destaque
+        val words = listOf("Assim", "fica", "sua", "legenda").mapIndexed { i, w -> SubWord(w, i * 400L, i * 400L + 380, style = if (i == 3) WordStyle(accent = true) else WordStyle()) }
         return SubtitleDoc(words, style.copy(positionX = 0.5f, positionY = 0.5f, maxLines = 1, maxWordsPerLine = maxOf(2, style.maxWordsPerLine)))
     }
 }

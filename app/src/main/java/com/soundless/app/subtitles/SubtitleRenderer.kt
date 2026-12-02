@@ -120,7 +120,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         canvas: Canvas,
         width: Int,
         height: Int,
-        doc: SubtitleDoc,
+        doc0: SubtitleDoc,
         cues: List<Cue>,
         timeMs: Long,
         selected: Int? = null,
@@ -132,6 +132,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         /** Movimento do cenário (frações do quadro) num instante do original; para a Parede 3D. */
         scene: ((Long, FloatArray) -> Boolean)? = null,
     ): List<WordBox> {
+        // palavras de destaque com o visual do modelo/tema escolhido
+        val doc = com.soundless.app.core.Accents.resolve(doc0)
         holdNow = hold
         sceneNow = scene
         val hookBehind = behind != null && doc.hook?.behind == true
@@ -908,7 +910,10 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         configure(stroke, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
         val ratio = it.size / base
         val sw = strokeW * ratio
-        val depth = it.size * st.depthPct / 100f
+        // Parede 3D com sombra: letras com volume (mesmo sem 3D escolhido) e cor do volume tirada do texto
+        val wallLook = st.wall3d && st.wallShadow
+        val depth = it.size * (if (wallLook && st.depthPct < 4f) 6f else st.depthPct) / 100f
+        val depthCol = if (wallLook && st.depthPct < 4f) shade(color, 0.42f) else st.depthColor
         val o2 = it.size * st.outline2Pct / 100f
         var blur = max(it.blur, fx.blur)
         val glitch = max(it.glitch, fx.glitch)
@@ -922,14 +927,27 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             val aa = (a * am).coerceIn(0f, 1f)
             if (aa <= 0.01f || end <= start) return
             val soft = 1f - 0.85f * blur
+            // sombra projetada na parede: cópia escura, desfocada e deslocada para baixo e para o lado
+            if (wallLook) {
+                fill.shader = null; fill.clearShadowLayer()
+                fill.maskFilter = shadowBlur(it.size)
+                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.5f)
+                val sx = it.size * 0.13f; val sy = it.size * 0.19f
+                canvas.drawText(str, start, end, tx + sx, ty + sy, fill)
+                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.28f)
+                canvas.drawText(str, start, end, tx + sx * 1.9f, ty + sy * 1.9f, fill)
+                fill.maskFilter = null
+            }
             if (depth > 0.5f) {
                 val steps = ceil(depth / max(1f, it.size * 0.014f)).toInt().coerceIn(1, 28)
                 fill.shader = null; fill.clearShadowLayer(); stroke.clearShadowLayer()
-                fill.color = withAlpha(st.depthColor, aa * soft)
+                fill.color = withAlpha(depthCol, aa * soft)
                 stroke.color = fill.color
                 stroke.strokeWidth = sw + 2 * o2
                 for (k in steps downTo 1) {
                     val off = depth * k / steps
+                    // volume com luz: as camadas do fundo mais escuras, as da frente mais claras
+                    if (wallLook) { fill.color = withAlpha(shade(depthCol, 0.75f + 0.25f * (1f - k.toFloat() / steps)), aa * soft); stroke.color = fill.color }
                     if (sw + o2 > 0f) canvas.drawText(str, start, end, tx + off, ty + off, stroke)
                     canvas.drawText(str, start, end, tx + off, ty + off, fill)
                 }
@@ -1115,6 +1133,18 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
     private fun hash(n: Long): Float = (((n * 2654435761L) ushr 8) and 0xFFFF) / 65535f
 
     /** Rotação 3D com perspectiva proporcional ao tamanho do objeto (vale em qualquer resolução). */
+    private val blurCache = HashMap<Int, android.graphics.BlurMaskFilter>()
+    private fun shadowBlur(size: Float): android.graphics.BlurMaskFilter {
+        val r = (size * 0.09f).toInt().coerceIn(1, 80)
+        return blurCache.getOrPut(r) { android.graphics.BlurMaskFilter(r.toFloat(), android.graphics.BlurMaskFilter.Blur.NORMAL) }
+    }
+
+    /** Escurece a cor ([k] = quanto da cor fica, 0..1). */
+    private fun shade(c: Int, k: Float): Int {
+        val r = ((c shr 16 and 255) * k).toInt(); val g = ((c shr 8 and 255) * k).toInt(); val b = ((c and 255) * k).toInt()
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
     private fun apply3d(canvas: Canvas, rx: Float, ry: Float, cx: Float, cy: Float, extent: Float) {
         camera.save()
         camera.setLocation(0f, 0f, -max(8f, extent / 72f * 3.2f))

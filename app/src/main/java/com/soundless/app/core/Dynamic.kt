@@ -288,14 +288,20 @@ object DynamicLayout {
         SubTransition.Stretch, SubTransition.FlipY, SubTransition.Right, SubTransition.Down,
     )
 
-    fun generate(doc: SubtitleDoc, theme: DynamicTheme, energy: Energy): SubtitleDoc {
+    /**
+     * [keepAccents]: usa as palavras de destaque que já existem (trocar de tema/modelo não
+     * muda QUAIS palavras são destaque, só como elas aparecem). Sem nenhuma, escolhe.
+     */
+    fun generate(doc: SubtitleDoc, theme: DynamicTheme, energy: Energy, keepAccents: Boolean = true): SubtitleDoc {
         if (doc.words.isEmpty()) return doc
+        val pre = doc.words.map { Accents.isAccent(it) }
+        val reuse = keepAccents && pre.any { it }
         val blockSize = when (energy) { Energy.Low -> 5; Energy.Mid -> 4; Energy.High -> 3 }
         val threshold = when (energy) { Energy.Low -> 0.42f; Energy.Mid -> 0.32f; Energy.High -> 0.24f }
 
         // 1) limpa o que o modo dinâmico controla (mantém o texto corrigido)
         val words = doc.words.map {
-            it.copy(style = WordStyle(), breakAfter = false, lineBreak = false, posX = null, posY = null, align = null, rotation = null)
+            it.copy(style = WordStyle(), breakAfter = false, lineBreak = false, posX = null, posY = null, align = null, rotation = null, cueIn = null, cueOut = null, cueAnim = null)
         }.toMutableList()
 
         // 2) blocos curtos: fecha em pontuação, pausa ou tamanho máximo
@@ -319,21 +325,17 @@ object DynamicLayout {
             for (i in block.dropLast(1)) words[i] = words[i].copy(breakAfter = false)
             words[block.last()] = words[block.last()].copy(breakAfter = true)
 
-            val scored = block.map { it to score(words[it]) }.filter { it.second.first > 0f }
-            val ranked = scored.sortedByDescending { it.second.second }
-            val picks = ranked.filter { it.second.second >= threshold }.take(if (energy == Energy.High && block.size >= 4) 2 else 1).map { it.first }
+            val picks = if (reuse) block.filter { pre[it] } else {
+                val scored = block.map { it to score(words[it]) }.filter { it.second.first > 0f }
+                val ranked = scored.sortedByDescending { it.second.second }
+                ranked.filter { it.second.second >= threshold }.take(if (energy == Energy.High && block.size >= 4) 2 else 1).map { it.first }
+            }
             if (picks.isEmpty()) return@forEachIndexed
 
             for (p in picks.sorted()) {
-                val color = theme.accentColors[accentCount % theme.accentColors.size]
                 accentCount++
-                val scale = theme.accentScale * when (energy) { Energy.Low -> 0.85f; Energy.Mid -> 1f; Energy.High -> 1.1f }
-                val w = words[p]
-                val text = when (theme.accentUpper) { true -> w.text.uppercase(); false -> w.text.lowercase(); null -> w.text }
-                words[p] = w.copy(
-                    text = text,
-                    style = WordStyle(fontId = theme.accentFont, scale = scale, color = color, anim = theme.accentAnim, behind = if (theme.accentBehind) true else null),
-                )
+                // só marca: a aparência (fonte, cor, tamanho, efeito) vem do tema, no estilo
+                words[p] = words[p].copy(style = WordStyle(accent = true))
                 // a palavra de ênfase fica sozinha na linha
                 val prev = p - 1
                 if (prev >= block.first()) words[prev] = words[prev].copy(lineBreak = true)
@@ -363,6 +365,9 @@ object DynamicLayout {
         val ti = (DynamicThemes.all - DynamicThemes.aestheticThemes.toSet() - DynamicThemes.threeDThemes.toSet() - DynamicThemes.markThemes.toSet()).indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
         val own = theme.transIn ?: THEME_IN[ti % THEME_IN.size]
         val style = theme.base.copy(
+            accentFont = theme.accentFont, accentColor = theme.accentColors.first(), accentColor2 = theme.accentColors.getOrNull(1),
+            accentScale = theme.accentScale * when (energy) { Energy.Low -> 0.85f; Energy.Mid -> 1f; Energy.High -> 1.1f },
+            accentAnim = theme.accentAnim, accentUpper = theme.accentUpper, accentBehind = theme.accentBehind, templateId = null,
             maxWordsPerLine = 6, maxLines = 3, emphasis = false,
             transIn = if (energy == Energy.Low) SubTransition.Blur else own,
             transOut = SubTransition.exitFor(own),
@@ -371,14 +376,14 @@ object DynamicLayout {
         return doc.copy(words = words, style = style)
     }
 
-    /** A palavra está como destaque (fonte própria e bem maior). */
-    fun isAccent(w: SubWord) = w.style.fontId != null && (w.style.scale ?: 1f) >= 1.3f
+    /** A palavra está como destaque. */
+    fun isAccent(w: SubWord) = Accents.isAccent(w)
 
     /**
-     * Liga/desliga o destaque de UMA palavra com o visual do tema: fonte, tamanho, cor e
-     * efeito do destaque, e a palavra vai para uma linha só dela (ou volta para a frase).
+     * Liga/desliga o destaque de UMA palavra. A aparência vem do modelo/tema; no modo
+     * dinâmico ([isolate]) a palavra vai para uma linha só dela (ou volta para a frase).
      */
-    fun toggleAccent(doc: SubtitleDoc, i: Int, theme: DynamicTheme, energy: Energy): SubtitleDoc {
+    fun toggleAccent(doc: SubtitleDoc, i: Int, isolate: Boolean): SubtitleDoc {
         if (i !in doc.words.indices) return doc
         val cue = doc.cues().firstOrNull { i in it.wordIdx } ?: return doc
         val first = cue.wordIdx.first()
@@ -386,29 +391,28 @@ object DynamicLayout {
         val words = doc.words.toMutableList()
         val w = words[i]
         if (isAccent(w)) {
-            val next = words.getOrNull(i + 1)
-            words[i] = w.copy(
-                style = WordStyle(),
-                text = doc.style.display(w.text).let { if (theme.accentUpper == true && !doc.style.uppercase) w.text.lowercase() else w.text },
-                lineBreak = i < last && next != null && isAccent(next),
-            )
-            if (i - 1 >= first && !isAccent(words[i - 1])) words[i - 1] = words[i - 1].copy(lineBreak = false)
+            // tira o destaque e o visual antigo de destaque gravado na palavra (documentos antigos)
+            words[i] = w.copy(style = w.style.copy(accent = false, fontId = null, scale = null, color = null, anim = null))
+            if (isolate) {
+                val next = words.getOrNull(i + 1)
+                words[i] = words[i].copy(lineBreak = i < last && next != null && isAccent(next))
+                if (i - 1 >= first && !isAccent(words[i - 1])) words[i - 1] = words[i - 1].copy(lineBreak = false)
+            }
         } else {
-            // mesmo visual dos destaques que já existem na legenda (a palavra de destaque mais
-            // próxima); sem nenhuma, o do tema. Efeitos de caixa ficam de fora.
-            val ref = doc.words.withIndex().filter { (j, x) -> j != i && isAccent(x) }.minByOrNull { (j, _) -> kotlin.math.abs(j - i) }?.value?.style
-            val color = ref?.color ?: theme.accentColors[doc.words.count { isAccent(it) } % theme.accentColors.size]
-            val scale = ref?.scale ?: (theme.accentScale * when (energy) { Energy.Low -> 0.85f; Energy.Mid -> 1f; Energy.High -> 1.1f })
-            val anim = (ref?.anim ?: theme.accentAnim)?.takeUnless { it == SubAnimation.BoxPop || it == SubAnimation.Highlighter }
-            val text = when (theme.accentUpper) { true -> w.text.uppercase(); false -> w.text.lowercase(); null -> w.text }
-            words[i] = w.copy(
-                text = text,
-                style = WordStyle(fontId = ref?.fontId ?: theme.accentFont, scale = scale, color = color, anim = anim, italic = ref?.italic, bold = ref?.bold),
-                lineBreak = i < last,
-            )
-            if (i - 1 >= first) words[i - 1] = words[i - 1].copy(lineBreak = true)
+            words[i] = w.copy(style = w.style.copy(accent = true))
+            if (isolate) {
+                words[i] = words[i].copy(lineBreak = i < last)
+                if (i - 1 >= first) words[i - 1] = words[i - 1].copy(lineBreak = true)
+            }
         }
         return doc.copy(words = words)
+    }
+
+    /** Escolhe as palavras de destaque (uma a cada bloco curto), sem mexer no visual. */
+    fun pickAccents(doc: SubtitleDoc, energy: Energy): SubtitleDoc {
+        val g = generate(doc, DynamicThemes.all.first(), energy, keepAccents = false)
+        val marks = g.words.map { it.style.accent == true }
+        return doc.copy(words = doc.words.mapIndexed { k, w -> w.copy(style = w.style.copy(accent = if (marks[k]) true else null)) })
     }
 
     /** (peso no texto, nota final) — a nota mistura ênfase da fala com o peso do texto. */
@@ -420,10 +424,13 @@ object DynamicLayout {
         return lex to total
     }
 
-    /** Desfaz o layout dinâmico (mantém o texto e o estilo geral). */
+    /** Desfaz o layout dinâmico (mantém o texto, o estilo geral e QUAIS palavras são destaque). */
     fun clear(doc: SubtitleDoc): SubtitleDoc = doc.copy(
         words = doc.words.map {
-            it.copy(style = WordStyle(), breakAfter = false, lineBreak = false, posX = null, posY = null, align = null, rotation = null)
+            it.copy(
+                style = WordStyle(accent = if (Accents.isAccent(it)) true else null),
+                breakAfter = false, lineBreak = false, posX = null, posY = null, align = null, rotation = null, cueIn = null, cueOut = null, cueAnim = null,
+            )
         },
     )
 
@@ -436,5 +443,50 @@ object DynamicLayout {
         return d.copy(
             words = d.words.mapIndexed { i, w -> if (i == 0) w.copy(posX = 0.5f, posY = 0.5f, rotation = null, align = 1) else w.copy(breakAfter = false) },
         )
+    }
+}
+
+
+/**
+ * Palavras de destaque: uma lista só (marcada nas palavras) e um visual só (o do modelo ou
+ * tema escolhido, no estilo). Uma palavra pode ter escolha própria (cor, fonte), que vale
+ * por cima do visual do destaque.
+ */
+object Accents {
+    /** Marcada como destaque (ou, em legendas antigas, com o visual de destaque gravado). */
+    fun isAccent(w: SubWord) = w.style.accent ?: (w.style.fontId != null && (w.style.scale ?: 1f) >= 1.3f)
+
+    private var lastIn: SubtitleDoc? = null
+    private var lastOut: SubtitleDoc? = null
+
+    /** A legenda pronta para desenhar: destaques com o visual do estilo onde a palavra não tem escolha própria. */
+    @Synchronized
+    fun resolve(doc: SubtitleDoc): SubtitleDoc {
+        if (doc === lastIn) return lastOut!!
+        val st = doc.style
+        val out = if (doc.words.none { it.style.accent == true }) doc else {
+            var k = 0
+            doc.copy(
+                // com destaques marcados, as palavras-chave automáticas antigas não entram (seria uma segunda cor)
+                style = st.copy(emphasis = false),
+                words = doc.words.map { w ->
+                    if (w.style.accent != true) w else {
+                        val c = if (st.accentColor2 != null && k % 2 == 1) st.accentColor2 else st.accentMain
+                        k++
+                        val ws = w.style
+                        val text = when (st.accentUpper) { true -> w.text.uppercase(); false -> w.text.lowercase(); null -> w.text }
+                        w.copy(
+                            text = text,
+                            style = ws.copy(
+                                fontId = ws.fontId ?: st.accentFont, scale = ws.scale ?: st.accentScale, color = ws.color ?: c,
+                                anim = ws.anim ?: st.accentAnim, behind = ws.behind ?: (if (st.accentBehind) true else null),
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+        lastIn = doc; lastOut = out
+        return out
     }
 }

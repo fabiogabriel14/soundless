@@ -125,6 +125,7 @@ class SubtitleStore(context: Context) {
             s.bold?.let { put("b", it) }; s.italic?.let { put("i", it) }; s.highlight?.let { put("hl", it) }
             s.anim?.let { put("an", it.name) }
             s.behind?.let { put("bh", it) }; s.dx?.let { put("dx", it.toDouble()) }; s.dy?.let { put("dy", it.toDouble()) }
+            s.accent?.let { put("ac", it) }
         }
 
         private fun wordStyleFrom(o: JSONObject) = WordStyle(
@@ -138,6 +139,7 @@ class SubtitleStore(context: Context) {
             behind = if (o.has("bh")) o.getBoolean("bh") else null,
             dx = if (o.has("dx")) o.getDouble("dx").toFloat() else null,
             dy = if (o.has("dy")) o.getDouble("dy").toFloat() else null,
+            accent = if (o.has("ac")) o.getBoolean("ac") else null,
         )
 
         fun styleJson(s: SubtitleStyle) = JSONObject().apply {
@@ -152,6 +154,9 @@ class SubtitleStore(context: Context) {
             s.gradientColor?.let { put("grad", it) }
             put("depth", s.depthPct.toDouble()); put("depthColor", s.depthColor); put("o2", s.outline2Pct.toDouble()); put("o2Color", s.outline2Color)
             put("sfx", s.sfx.name); put("sfxDb", s.sfxDb.toDouble()); put("sfxEvery", s.sfxEvery); put("behind", s.behind); put("wall", s.wall3d); put("wallA", s.wallAngle)
+            s.accentFont?.let { put("acF", it) }; s.accentColor?.let { put("acC", it) }; s.accentColor2?.let { put("acC2", it) }
+            put("acS", s.accentScale.toDouble()); s.accentAnim?.let { put("acA", it.name) }; s.accentUpper?.let { put("acU", it) }
+            put("acB", s.accentBehind); put("wsh", s.wallShadow); s.templateId?.let { put("tpl", it) }
         }
 
         fun styleFrom(o: JSONObject): SubtitleStyle {
@@ -197,6 +202,15 @@ class SubtitleStore(context: Context) {
                 behind = o.optBoolean("behind", false),
                 wall3d = o.optBoolean("wall", false),
                 wallAngle = o.optDouble("wallA", -24.0).toFloat(),
+                accentFont = o.optString("acF").ifBlank { null },
+                accentColor = if (o.has("acC")) o.getInt("acC") else null,
+                accentColor2 = if (o.has("acC2")) o.getInt("acC2") else null,
+                accentScale = o.optDouble("acS", 1.25).toFloat(),
+                accentAnim = if (o.has("acA")) runCatching { SubAnimation.valueOf(o.getString("acA")) }.getOrNull() else null,
+                accentUpper = if (o.has("acU")) o.getBoolean("acU") else null,
+                accentBehind = o.optBoolean("acB", false),
+                wallShadow = o.optBoolean("wsh", true),
+                templateId = o.optString("tpl").ifBlank { null },
             )
         }
 

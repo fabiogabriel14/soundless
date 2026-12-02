@@ -129,11 +129,47 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         if (on) c.personMasks.ensure()
     }
 
-    /** Muda a cor de TODAS as palavras de destaque do vídeo de uma vez. */
+    /**
+     * Cor de TODAS as palavras de destaque: uma cor só (tira também a cor que tinha ficado
+     * gravada em palavras de destaque, que era o que fazia aparecer duas cores).
+     */
     fun setAccentColor(color: Int) {
         val d = _ui.value.doc ?: return
-        val words = d.words.map { w -> if (com.soundless.app.core.DynamicLayout.isAccent(w)) w.copy(style = w.style.copy(color = color)) else w }
-        setDoc(d.copy(words = words), coalesce = false)
+        val words = d.words.map { w -> if (com.soundless.app.core.Accents.isAccent(w)) w.copy(style = w.style.copy(color = null, accent = true)) else w }
+        setDoc(d.copy(words = words, style = d.style.copy(accentColor = color, accentColor2 = null, emphasisColor = color)), coalesce = false)
+    }
+
+    fun setAccentScale(v: Float) {
+        val d = _ui.value.doc ?: return
+        val words = d.words.map { w -> if (com.soundless.app.core.Accents.isAccent(w)) w.copy(style = w.style.copy(scale = null, accent = true)) else w }
+        setDoc(d.copy(words = words, style = d.style.copy(accentScale = v)), coalesce = true)
+    }
+
+    /** Escolhe de novo, automaticamente, quais palavras são destaque (mantém o visual). */
+    fun repickAccents() {
+        val d = _ui.value.doc ?: return
+        val u = _ui.value
+        val cleared = d.copy(words = d.words.map { it.copy(style = it.style.copy(accent = null, fontId = null, scale = null, color = null, anim = null)) })
+        val next = if (u.dynamicApplied) com.soundless.app.core.DynamicLayout.generate(cleared, com.soundless.app.core.DynamicThemes.byId(u.dynamicTheme), u.energy, keepAccents = false).copy(style = d.style)
+        else com.soundless.app.core.DynamicLayout.pickAccents(cleared, u.energy)
+        setDoc(next, coalesce = false)
+    }
+
+    /**
+     * Escolhe um modelo: troca o visual INTEIRO (sai o layout do modo dinâmico, entram a
+     * fonte, as cores e as animações do modelo). As palavras de destaque continuam as mesmas,
+     * agora com o visual de destaque do modelo.
+     */
+    fun applyTemplate(p: com.soundless.app.core.SubPreset) {
+        val d = _ui.value.doc ?: return
+        var base = com.soundless.app.core.DynamicLayout.clear(d)
+        if (base.words.isNotEmpty() && base.words.none { com.soundless.app.core.Accents.isAccent(it) }) {
+            base = com.soundless.app.core.DynamicLayout.pickAccents(base, _ui.value.energy)
+        }
+        val style = com.soundless.app.core.SubtitlePresets.applied(p)
+        setDoc(base.copy(style = style), coalesce = false)
+        if (style.wall3d || style.behind) c.personMasks.ensure()
+        _ui.update { it.copy(dynamicApplied = false, selected = null) }
     }
 
     /** Parede 3D: legenda presa ao cenário (mede o movimento da câmera na 1ª vez). */
@@ -492,13 +528,12 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         setDoc(d.copy(hook = transform(d.hook)), coalesce = true)
     }
 
-    /** Liga/desliga o destaque da palavra [i] no visual do tema dinâmico atual. */
+    /** Liga/desliga o destaque da palavra [i] (com o visual de destaque do modelo/tema atual). */
     fun toggleAccent(i: Int) {
         val d = _ui.value.doc ?: return
         val u = _ui.value
-        val next = com.soundless.app.core.DynamicLayout.toggleAccent(d, i, com.soundless.app.core.DynamicThemes.byId(u.dynamicTheme), u.energy)
+        val next = com.soundless.app.core.DynamicLayout.toggleAccent(d, i, isolate = u.dynamicApplied)
         setDoc(next)
-        if (!u.dynamicApplied) _ui.update { it.copy(dynamicApplied = true) }
     }
 
     fun toggleLineBreak(i: Int) = word(i, coalesce = false) { it.copy(lineBreak = !it.lineBreak) }

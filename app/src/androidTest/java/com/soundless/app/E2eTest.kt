@@ -414,6 +414,35 @@ class E2eTest {
     }
 
     /** Parede 3D: mede o movimento do cenário e a legenda anda junto. Novas animações 3D. */
+    /** Parede 3D com sombra e os modelos de Retenção: quadros salvos para revisão visual. */
+    @Test
+    fun f10_wallShadowAndRetention() {
+        val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+        val r = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        fun shot(doc: SubtitleDoc, t: Long, name: String, bg: Int = 0xFF7A6E62.toInt()): android.graphics.Bitmap {
+            val bm = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bm)
+            c.drawColor(bg)
+            r.draw(c, 540, 960, doc, doc.cues(), t)
+            File(outDir, "$name.png").outputStream().use { bm.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+            return bm
+        }
+        val base = SubtitleDoc(words("agora sim", 0, 500)).let { d ->
+            d.copy(style = d.style.copy(transIn = com.soundless.app.core.SubTransition.None, animation = com.soundless.app.core.SubAnimation.None, wall3d = true, wallAngle = -24f, sizePct = 9f))
+        }
+        val withShadow = shot(base, 700, "f10_parede_sombra")
+        val without = shot(base.copy(style = base.style.copy(wallShadow = false)), 700, "f10_parede_sem_sombra")
+        fun dark(b: android.graphics.Bitmap): Int { var n = 0; for (y in 0 until 960 step 2) for (x in 0 until 540 step 2) { val p = b.getPixel(x, y); if ((p shr 16 and 255) < 70 && (p shr 8 and 255) < 64) n++ }; return n }
+        log("parede: pixels escuros com sombra ${dark(withShadow)} · sem ${dark(without)}")
+        assertTrue(dark(withShadow) > dark(without) + 200)
+        // modelos de Retenção: um quadro de cada no meio da fala
+        val phrase = SubtitleDoc(words("isso muda tudo no seu vídeo", 0, 320).mapIndexed { i, w -> if (i == 2) w.copy(style = com.soundless.app.core.WordStyle(accent = true)) else w })
+        for (p in com.soundless.app.core.SubtitlePresets.all.filter { it.category == "Retenção" }) {
+            val d = phrase.copy(style = com.soundless.app.core.SubtitlePresets.applied(p))
+            shot(d, 860, "f10_retencao_" + p.name.lowercase().replace(" ", "_").replace("ã", "a").replace("ç", "c").replace("ó", "o"), 0xFF2A2D33.toInt())
+        }
+    }
+
     @Test
     fun f9_wall3d() = runBlocking {
         // movimento: textura que anda 6 px para a direita e 4 para baixo entre dois quadros
@@ -756,14 +785,26 @@ class E2eTest {
             assertEquals(0, rises)
         }
 
-        // estrela: a palavra nova copia o visual do destaque que já existe
-        val acc = com.soundless.app.core.WordStyle(fontId = "anton", scale = 2.1f, color = 0xFFFFD84D.toInt(), anim = com.soundless.app.core.SubAnimation.Rise)
-        val withAcc = six.copy(words = six.words.mapIndexed { i, w -> if (i == 0) w.copy(style = acc) else w })
+        // destaques: UMA lista e UM visual. Dinâmico → modelo → dinâmico mantém as mesmas palavras;
+        // com o modelo, todos os destaques ficam com a cor do modelo (nunca duas cores)
         val theme = com.soundless.app.core.DynamicThemes.all.first { it.id == "hype" }
-        val starred = com.soundless.app.core.DynamicLayout.toggleAccent(withAcc, 4, theme, com.soundless.app.core.Energy.Mid)
-        val st4 = starred.words[4].style
-        log("estrela: cor ${Integer.toHexString(st4.color ?: 0)} fonte ${st4.fontId}")
-        assertEquals(acc.color, st4.color); assertEquals("anton", st4.fontId)
+        val dyn = com.soundless.app.core.DynamicLayout.generate(six, theme, com.soundless.app.core.Energy.High)
+        val accIdx = dyn.words.indices.filter { com.soundless.app.core.Accents.isAccent(dyn.words[it]) }
+        val tpl = com.soundless.app.core.SubtitlePresets.all.first { it.category == "Retenção" }
+        val asTpl = com.soundless.app.core.DynamicLayout.clear(dyn).copy(style = com.soundless.app.core.SubtitlePresets.applied(tpl))
+        val res = com.soundless.app.core.Accents.resolve(asTpl)
+        val colors = accIdx.map { res.words[it].style.color }.toSet()
+        log("destaques $accIdx · cores no modelo $colors · cor do modelo ${Integer.toHexString(asTpl.style.accentMain)}")
+        assertTrue(accIdx.isNotEmpty())
+        assertEquals(setOf<Int?>(asTpl.style.accentMain), colors)
+        assertTrue(res.words.indices.filter { it !in accIdx }.all { res.words[it].style.color == null })
+        assertEquals(accIdx, asTpl.words.indices.filter { com.soundless.app.core.Accents.isAccent(asTpl.words[it]) })
+        val back = com.soundless.app.core.DynamicLayout.generate(asTpl, theme, com.soundless.app.core.Energy.High)
+        assertEquals(accIdx, back.words.indices.filter { com.soundless.app.core.Accents.isAccent(back.words[it]) })
+        // estrela numa palavra nova: mesmo visual de destaque do modelo
+        val extra = (six.words.indices - accIdx.toSet()).first()
+        val starred = com.soundless.app.core.Accents.resolve(com.soundless.app.core.DynamicLayout.toggleAccent(asTpl, extra, isolate = false))
+        assertEquals(asTpl.style.accentMain, starred.words[extra].style.color)
     }
 
     /** Recorte da pessoa: a máscara é gerada para o vídeo todo e lida por instante. */

@@ -387,8 +387,8 @@ private fun TemplatesTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
 @UnstableApi
 @Composable
 private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundless.app.core.SubPreset, modifier: Modifier) {
-    val style = p.style
-    val on = doc.style == style
+    val style = remember(p) { SubtitlePresets.applied(p) }
+    val on = doc.style.templateId == p.name || doc.style == style
     val sample = remember(style) { SubtitlePresets.sample(style) }
     // o modelo escolhido fica animando (entrada, palavras e saída)
     val tt = if (on) {
@@ -399,7 +399,7 @@ private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundl
         modifier
             .card(RoundedCornerShape(12.dp))
             .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
-            .clickable { vm.style { style } },
+            .clickable { vm.applyTemplate(p) },
     ) {
         Box(Modifier.fillMaxWidth().height(70.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -571,23 +571,21 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
         LabeledRow(if (st.alternateColors) "Segunda cor (alternada)" else "Palavra sendo falada") {
             ColorRow(st.activeColor, { c -> c?.let { col -> vm.style { it.copy(activeColor = col) } } })
         }
-        // palavras de efeito (destaques da Legenda Dinâmica ou da estrela): todas de uma vez
-        val accents = remember(doc.words) { doc.words.filter { com.soundless.app.core.DynamicLayout.isAccent(it) } }
-        if (accents.isNotEmpty()) {
-            val cur = accents.groupingBy { it.style.color }.eachCount().maxByOrNull { it.value }?.key ?: st.activeColor
-            LabeledRow("Palavras de destaque (${accents.size})") {
-                ColorRow(cur, { c -> c?.let { col -> vm.setAccentColor(col) } })
-            }
-        }
         Toggle("Cores alternadas", st.alternateColors, { on -> vm.style { it.copy(alternateColors = on) } })
         Divider()
-        Toggle("Destacar palavras-chave", st.emphasis, { on -> vm.style { it.copy(emphasis = on) } },
-            hint = "Números, nomes e palavras de peso em destaque.")
-        if (st.emphasis) {
-            LabeledRow("Cor das palavras-chave") { ColorRow(st.emphasisColor, { c -> c?.let { col -> vm.style { it.copy(emphasisColor = col) } } }) }
-            ParamFader("Tamanho das palavras-chave", st.emphasisScale, 1f..1.8f, 1.25f, { String.format(Locale.US, "%.0f%%", it * 100) },
-                { v -> vm.style { it.copy(emphasisScale = v) } }, step = 0.05f)
+        // palavras de destaque: UMA lista e UM visual, valem para modelos e para o modo dinâmico
+        val accents = remember(doc.words) { doc.words.count { com.soundless.app.core.Accents.isAccent(it) } }
+        Overline(if (accents > 0) "Palavras de destaque ($accents)" else "Palavras de destaque")
+        Text(
+            "Toque duas vezes numa palavra na prévia para destacar ou tirar o destaque. A cor e o tamanho valem para todas.",
+            style = Type.Small, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+        if (accents > 0) {
+            LabeledRow("Cor do destaque") { ColorRow(st.accentMain, { c -> c?.let { col -> vm.setAccentColor(col) } }) }
+            ParamFader("Tamanho do destaque", st.accentScale, 1f..2.6f, 1.25f, { String.format(Locale.US, "%.0f%%", it * 100) },
+                { v -> vm.setAccentScale(v) }, step = 0.05f)
         }
+        Chip(if (accents > 0) "Escolher de novo automaticamente" else "Escolher automaticamente", false, { vm.repickAccents() }, icon = Ph.ArrowsClockwise)
     } else {
         val ws = doc.words[selected].style
         LabeledRow("Cor desta palavra") { ColorRow(ws.color, { c -> vm.wordStyle(selected) { it.copy(color = c) } }, allowNone = true) }
@@ -610,7 +608,11 @@ private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
     } else {
         BehindToggle(vm, "Legenda atrás da pessoa", st.behind) { vm.setSubsBehind(it) }
         BehindToggle(vm, "Parede 3D", st.wall3d, hint = "A legenda fica colada no cenário: anda junto quando a câmera mexe, em perspectiva.", working = "Medindo o movimento da câmera") { vm.setWall3d(it) }
-        if (st.wall3d) ParamFader("Inclinação da parede", st.wallAngle, -45f..45f, -24f, { "${it.toInt()}°" }, { v -> vm.setWallAngle(v) }, bipolar = true, step = 1f)
+        if (st.wall3d) {
+            ParamFader("Inclinação da parede", st.wallAngle, -45f..45f, -24f, { "${it.toInt()}°" }, { v -> vm.setWallAngle(v) }, bipolar = true, step = 1f)
+            Toggle("Letras 3D com sombra na parede", st.wallShadow, { on -> vm.style { it.copy(wallShadow = on) } },
+                hint = "Letras com volume e uma sombra projetada no cenário, como se estivessem presas nele.")
+        }
     }
     
     ParamFader("Contorno", st.strokePct, 0f..30f, 14f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(strokePct = v) } }, step = 1f)
