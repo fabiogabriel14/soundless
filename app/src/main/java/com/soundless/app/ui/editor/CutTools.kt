@@ -2,6 +2,7 @@ package com.soundless.app.ui.editor
 
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +59,7 @@ private enum class CutTool(val label: String, val icon: ImageVector, val videoOn
     Text("Texto", Ph.TextAa),
     Auto("Automático", Ph.MagicWand),
     Effects("Efeitos", Ph.Sparkle, videoOnly = true),
+    Background("Fundo", Ph.UserFocus, videoOnly = true),
     Frame("Formato", Ph.FrameCorners, videoOnly = true),
 }
 
@@ -91,6 +94,7 @@ fun CutTools(
                         CutTool.Auto -> e.pauses || e.fillers || e.repeats || e.sounds || e.retakes
                         CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom || e.followCam
                         CutTool.Frame -> e.frame != Frame.Original
+                        CutTool.Background -> e.blur.on
                         else -> false
                     },
                 )
@@ -120,6 +124,7 @@ fun CutTools(
                 CutTool.Text -> Unit
                 CutTool.Effects -> EffectsTool(vm, u)
                 CutTool.Frame -> FrameTool(vm, u)
+                CutTool.Background -> BackgroundTool(vm, u)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -396,4 +401,40 @@ private fun FrameTool(vm: EditorViewModel, u: EditorUi) {
     }
     Toggle("Seguir o rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
         hint = "Mantém a pessoa no quadro.")
+}
+
+
+// ---------------------------------------------------------------- fundo desfocado
+
+/**
+ * Efeito retrato: a IA recorta você em cada quadro e o fundo ganha o desfoque de uma lente
+ * clara (com as luzes virando bolinhas). Muda na prévia na hora.
+ */
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BackgroundTool(vm: EditorViewModel, u: EditorUi) {
+    val b = u.edit.blur
+    val mask by vm.maskState.collectAsState()
+    LaunchedEffect(mask is com.soundless.app.media.MaskState.Ready) { if (b.on) vm.refreshPausedFrame() }
+    Toggle("Fundo desfocado", b.on, { on -> vm.updateBlur { it.copy(on = on) } },
+        hint = "Efeito retrato: você nítido e o fundo suave, como numa câmera com lente clara.")
+    when (val m = mask) {
+        is com.soundless.app.media.MaskState.Running -> if (b.on) Status(Ph.UserFocus, "A IA está recortando você no vídeo… ${(m.progress * 100).toInt()}%")
+        is com.soundless.app.media.MaskState.Failed -> if (b.on) Status(Ph.WarningCircleFill, m.message)
+        else -> Unit
+    }
+    if (!b.on) return
+    Overline("Lente", Modifier.padding(top = 12.dp))
+    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(Triple("Suave", 0.3f, 0.35f), Triple("Retrato", 0.55f, 0.5f), Triple("Cinema", 0.85f, 0.75f)).forEach { (name, a, h) ->
+            val on = kotlin.math.abs(b.amount - a) < 0.01f && kotlin.math.abs(b.highlights - h) < 0.01f
+            Chip(name, on, { vm.updateBlur { it.copy(amount = a, highlights = h) } })
+        }
+    }
+    val pct = { v: Float -> "${(v * 100).toInt()}%" }
+    ParamFader("Desfoque", b.amount, 0f..1f, 0.55f, pct, { v -> vm.updateBlur { it.copy(amount = v) } }, step = 0.01f,
+        hint = "Quanto o fundo some. No máximo, parece uma lente f/1.4 bem perto de você.")
+    ParamFader("Bolinhas de luz", b.highlights, 0f..1f, 0.5f, pct, { v -> vm.updateBlur { it.copy(highlights = v) } }, step = 0.01f,
+        hint = "Luzes e reflexos do fundo viram círculos de luz (bokeh).")
 }

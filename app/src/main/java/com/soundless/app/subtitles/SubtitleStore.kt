@@ -70,7 +70,8 @@ class SubtitleStore(context: Context) {
                 put("srcLang", d.sourceLanguage ?: "auto")
             }
             d.hook?.let { h ->
-                put("hook", JSONObject().put("t", h.text).put("st", h.styleId).put("d", h.durationMs).put("y", h.positionY.toDouble()).put("b", h.behind))
+                put("hook", JSONObject().put("t", h.text).put("st", h.styleId).put("d", h.durationMs).put("y", h.positionY.toDouble()).put("b", h.behind)
+                    .put("s", h.startMs).put("ia", h.inAnim.name).put("oa", h.outAnim.name).put("img", h.image ?: "").put("is", h.imageScale.toDouble()))
             }
         }
 
@@ -107,7 +108,11 @@ class SubtitleStore(context: Context) {
                 r.getLong(0)..r.getLong(1)
             }
             val hook = o.optJSONObject("hook")?.let { h ->
-                HookTitle(h.optString("t"), h.optString("st", "faixa"), h.optLong("d", 3000), h.optDouble("y", 0.2).toFloat(), h.optBoolean("b", false))
+                HookTitle(h.optString("t"), h.optString("st", "faixa"), h.optLong("d", 3000), h.optDouble("y", 0.2).toFloat(), h.optBoolean("b", false),
+                    startMs = h.optLong("s", 0),
+                    inAnim = runCatching { com.soundless.app.core.HookIn.valueOf(h.optString("ia", "Style")) }.getOrDefault(com.soundless.app.core.HookIn.Style),
+                    outAnim = runCatching { com.soundless.app.core.HookOut.valueOf(h.optString("oa", "Fade")) }.getOrDefault(com.soundless.app.core.HookOut.Fade),
+                    image = h.optString("img").ifBlank { null }, imageScale = h.optDouble("is", 0.4).toFloat())
             }
             val src = o.optJSONArray("src")
             val sourceWords = if (src == null) emptyList() else (0 until src.length()).map { i ->

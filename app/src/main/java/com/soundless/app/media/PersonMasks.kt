@@ -37,7 +37,7 @@ import java.security.MessageDigest
 /**
  * Máscara da pessoa em cada instante do vídeo, para o efeito "texto atrás de você".
  * Calculada no aparelho (ML Kit, segmentação de pessoa) uma vez por vídeo e guardada em
- * arquivo: ~8 máscaras por segundo em baixa resolução; entre duas máscaras, mistura.
+ * arquivo: ~10 máscaras por segundo em baixa resolução; entre duas máscaras, mistura.
  */
 class PersonMaskFile(private val file: File) {
     val width: Int
@@ -218,11 +218,11 @@ internal class SceneMotion(private val w: Int, private val h: Int) {
 class BehindMask(val bitmap: Bitmap, val matrix: Matrix)
 
 object PersonMasks {
-    private const val LONG_SIDE = 192
-    private const val STEP_MS = 125 // 8 por segundo
+    private const val LONG_SIDE = 256
+    private const val STEP_MS = 100 // 10 por segundo
 
     fun fileFor(context: Context, media: MediaInfo): File {
-        val key = MessageDigest.getInstance("SHA-1").digest("v2|${media.uri}|${media.sizeBytes}|${media.durationMs}".toByteArray())
+        val key = MessageDigest.getInstance("SHA-1").digest("v3|${media.uri}|${media.sizeBytes}|${media.durationMs}".toByteArray())
             .joinToString("") { "%02x".format(it) }.take(24)
         return File(File(context.filesDir, "masks").apply { mkdirs() }, "$key.pmsk")
     }

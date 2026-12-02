@@ -141,16 +141,16 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         if (hookBehind || subsBehind) {
             // camada própria: desenha o que vai atrás e apaga onde a pessoa está
             val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
-            if (hookBehind) doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
+            if (hookBehind) doc.hook?.let { h -> if (h.visible) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
             val back = if (subsBehind) drawCue(canvas, width, height, doc, cues, timeMs, selected, layer = LAYER_BEHIND) else emptyList()
             canvas.drawBitmap(behind!!.bitmap, behind.matrix, maskPaint)
             canvas.restoreToCount(layer)
-            if (!hookBehind) doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
+            if (!hookBehind) doc.hook?.let { h -> if (h.visible) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
             // por cima: as palavras que ficam na frente (e a tradução)
             val front = drawCue(canvas, width, height, doc, cues, timeMs, selected, layer = if (subsBehind) LAYER_FRONT else LAYER_ALL)
             return if (subsBehind) (front + back).distinctBy { it.index } else front
         }
-        doc.hook?.let { h -> if (h.text.isNotBlank()) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
+        doc.hook?.let { h -> if (h.visible) drawHook(canvas, width, height, h, outputMs ?: timeMs) }
         return drawCue(canvas, width, height, doc, cues, timeMs, selected)
     }
 
@@ -440,8 +440,94 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
     private val hookBg = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** Título de gancho dos primeiros segundos, com entrada animada e saída em fade. */
+    /**
+     * Título (gancho): aparece em [HookTitle.startMs], fica [HookTitle.durationMs] e sai com a
+     * animação escolhida. Pode ter uma imagem (logo em PNG) — sozinha ou com o texto embaixo.
+     */
     fun drawHook(canvas: Canvas, width: Int, height: Int, hook: com.soundless.app.core.HookTitle, outputMs: Long) {
-        if (outputMs < 0 || outputMs > hook.durationMs + 250) return
+        val t = (outputMs - hook.startMs).toFloat()
+        val dur = hook.durationMs.toFloat().coerceAtLeast(400f)
+        if (t < 0f || t > dur) return
+        val inLen = min(420f, dur * 0.35f)
+        val outLen = if (hook.outAnim == com.soundless.app.core.HookOut.Cut) 0f else min(380f, dur * 0.3f)
+        val e = (t / inLen).coerceIn(0f, 1f)
+        val o = if (outLen <= 0f) 0f else ((t - (dur - outLen)) / outLen).coerceIn(0f, 1f)
+        val oe = o * o * o
+        var alpha = 1f; var sc = 1f; var dx = 0f; var dy = 0f; var rot = 0f
+        when (hook.inAnim) {
+            com.soundless.app.core.HookIn.Style -> Unit
+            com.soundless.app.core.HookIn.Fade -> alpha *= cubicOut(e)
+            com.soundless.app.core.HookIn.Pop -> { sc *= 0.5f + 0.5f * backOut(e); alpha *= min(1f, e * 3f) }
+            com.soundless.app.core.HookIn.ZoomIn -> { sc *= 1f + 0.9f * (1f - cubicOut(e)); alpha *= cubicOut(e) }
+            com.soundless.app.core.HookIn.SlideLeft -> { dx -= (1f - cubicOut(e)) * width * 0.7f; alpha *= min(1f, e * 2.5f) }
+            com.soundless.app.core.HookIn.SlideRight -> { dx += (1f - cubicOut(e)) * width * 0.7f; alpha *= min(1f, e * 2.5f) }
+            com.soundless.app.core.HookIn.Rise -> { dy += (1f - cubicOut(e)) * height * 0.08f; alpha *= cubicOut(e) }
+            com.soundless.app.core.HookIn.Drop -> { val k = (t / (inLen * 1.4f)).coerceIn(0f, 1f); dy -= (1f - bounceOut(k)) * height * 0.15f; alpha *= min(1f, k * 4f) }
+            com.soundless.app.core.HookIn.Spin -> { rot -= (1f - cubicOut(e)) * 200f; sc *= 0.3f + 0.7f * cubicOut(e); alpha *= min(1f, e * 2f) }
+        }
+        when (hook.outAnim) {
+            com.soundless.app.core.HookOut.Fade -> alpha *= 1f - o
+            com.soundless.app.core.HookOut.Shrink -> { sc *= 1f - 0.8f * oe; alpha *= 1f - o * o }
+            com.soundless.app.core.HookOut.Grow -> { sc *= 1f + 0.6f * oe; alpha *= 1f - o }
+            com.soundless.app.core.HookOut.SlideLeft -> { dx -= oe * width * 0.8f; alpha *= 1f - o * o }
+            com.soundless.app.core.HookOut.SlideRight -> { dx += oe * width * 0.8f; alpha *= 1f - o * o }
+            com.soundless.app.core.HookOut.Up -> { dy -= oe * height * 0.1f; alpha *= 1f - o }
+            com.soundless.app.core.HookOut.Down -> { dy += oe * height * 0.1f; alpha *= 1f - o }
+            com.soundless.app.core.HookOut.Cut -> Unit
+        }
+        if (alpha <= 0.01f) return
+        // com outra entrada escolhida, a animação própria do estilo já começa pronta
+        val tStyle = if (hook.inAnim == com.soundless.app.core.HookIn.Style) t else 100_000f
+        val cx = width / 2f
+        val cy0 = hook.positionY * height
+        val save = canvas.save()
+        canvas.translate(dx, dy)
+        if (rot != 0f) canvas.rotate(rot, cx, cy0)
+        if (sc != 1f) canvas.scale(sc, sc, cx, cy0)
+        val img = hook.image?.let { logo(it) }
+        if (img == null) {
+            drawHookText(canvas, width, height, hook, tStyle, alpha, null)
+        } else {
+            val iw = width * hook.imageScale.coerceIn(0.08f, 1f)
+            val ih = iw * img.height / img.width.coerceAtLeast(1)
+            val icy = cy0.coerceIn(ih / 2f + height * 0.02f, height - ih / 2f - height * 0.02f)
+            val r = RectF(cx - iw / 2f, icy - ih / 2f, cx + iw / 2f, icy + ih / 2f)
+            val ks = canvas.save()
+            if (hook.inAnim == com.soundless.app.core.HookIn.Style) {
+                val k = (t / 300f).coerceIn(0f, 1f)
+                val s2 = 0.6f + 0.4f * backOut(k)
+                canvas.scale(s2, s2, cx, icy)
+                logoPaint.alpha = (255 * alpha * min(1f, k * 3f)).toInt()
+            } else logoPaint.alpha = (255 * alpha).toInt()
+            canvas.drawBitmap(img, null, r, logoPaint)
+            canvas.restoreToCount(ks)
+            if (hook.text.isNotBlank()) drawHookText(canvas, width, height, hook, tStyle, alpha, r.bottom + height * 0.015f)
+        }
+        canvas.restoreToCount(save)
+    }
+
+    private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var logoPath: String? = null
+    private var logoBmp: android.graphics.Bitmap? = null
+
+    /** Logo do título (decodificada uma vez, no máximo 1024 px). */
+    @Synchronized
+    private fun logo(path: String): android.graphics.Bitmap? {
+        if (path == logoPath) return logoBmp
+        logoPath = path
+        logoBmp = runCatching {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(path, o)
+            var sample = 1
+            while (max(o.outWidth, o.outHeight) / sample > 1024) sample *= 2
+            android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        }.getOrNull()
+        return logoBmp
+    }
+
+    /** Texto do título; [top] = topo do bloco (quando há logo em cima), senão centrado na altura escolhida. */
+    private fun drawHookText(canvas: Canvas, width: Int, height: Int, hook: com.soundless.app.core.HookTitle, t: Float, alphaMul: Float, top: Float?) {
+        if (hook.text.isBlank()) return
         val hs = com.soundless.app.core.HookStyles.byId(hook.styleId)
         val text = if (hs.uppercase) hook.text.uppercase() else hook.text
         val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -469,10 +555,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val totalH = lineH * lines.size
         val fit = min(1f, (width * 0.92f) / blockW)
 
-        val t = outputMs.toFloat()
         val e = (t / 260f).coerceIn(0f, 1f)
-        val out = ((t - hook.durationMs) / 250f).coerceIn(0f, 1f)
-        var alpha = 1f - out
+        var alpha = alphaMul
         var scale = 1f
         var dx = 0f
         var dy = 0f
@@ -504,11 +588,11 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         }
         if (alpha <= 0.01f) return
         if (hs.arc != 0f || hs.rainbow || hs.anim == com.soundless.app.core.HookAnim.Letters || hs.anim == com.soundless.app.core.HookAnim.Spin) {
-            drawHookChars(canvas, width, height, hook, hs, text, lines.map { it.joinToString(" ") }, size, t, alpha)
+            drawHookChars(canvas, width, height, hook, hs, text, lines.map { it.joinToString(" ") }, size, t, alpha, top)
             return
         }
         val cx = width / 2f + dx
-        val cy = (hook.positionY * height).coerceIn(totalH * fit / 2 + height * 0.03f, height - totalH * fit / 2 - height * 0.03f) + dy
+        val cy = (if (top != null) top + totalH * fit / 2f else (hook.positionY * height).coerceIn(totalH * fit / 2 + height * 0.03f, height - totalH * fit / 2 - height * 0.03f)) + dy
         val save = canvas.save()
         canvas.rotate(hs.rotation, cx, cy)
         canvas.scale(fit * scale, fit * scale, cx, cy)
@@ -588,7 +672,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
      */
     private fun drawHookChars(
         canvas: Canvas, width: Int, height: Int, hook: com.soundless.app.core.HookTitle, hs: com.soundless.app.core.HookStyle,
-        text: String, lines: List<String>, size: Float, t: Float, alpha0: Float,
+        text: String, lines: List<String>, size: Float, t: Float, alpha0: Float, top: Float?,
     ) {
         val fm = hookFill.fontMetrics
         val lineH = (-fm.ascent + fm.descent) * 1.02f
@@ -602,7 +686,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val totalH = if (arc) lineH + sag else lineH * rows.size
         val fit = min(1f, width * 0.92f / blockW.coerceAtLeast(1f))
         val cx = width / 2f
-        val cy = (hook.positionY * height).coerceIn(totalH * fit / 2 + height * 0.03f, height - totalH * fit / 2 - height * 0.03f)
+        val cy = if (top != null) top + totalH * fit / 2f else (hook.positionY * height).coerceIn(totalH * fit / 2 + height * 0.03f, height - totalH * fit / 2 - height * 0.03f)
         val e = cubicOut((t / 520f).coerceIn(0f, 1f))
         val alpha = alpha0 * if (hs.anim == com.soundless.app.core.HookAnim.Spin) e else 1f
         val save = canvas.save()

@@ -61,9 +61,11 @@ data class VideoEdit(
     val followZoom: Float = 1.35f,
     /** 0 = acompanha colado · 1 = firme como tripé. */
     val followSmooth: Float = 0.5f,
+    /** Fundo desfocado (efeito retrato com recorte da IA). */
+    val blur: PortraitBlur = PortraitBlur(),
 ) {
     val cutsAnything get() = pauses || fillers || repeats || sounds || retakes || textCuts.isNotEmpty()
-    val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original || followCam
+    val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original || followCam || blur.on
     fun silenceCut() = SilenceCut(pauses, minPauseMs, breathMs, thresholdDb)
 }
 
@@ -533,5 +535,25 @@ object CutPlanner {
             acc += s.last - s.first
         }
         return null
+    }
+}
+
+/**
+ * Efeito retrato: você nítido e o fundo desfocado como numa lente clara (f/1.8).
+ * [amount] 0..1 = quanto desfoca; [highlights] 0..1 = quanto as luzes do fundo viram
+ * bolinhas de luz (bokeh).
+ */
+data class PortraitBlur(
+    val on: Boolean = false,
+    val amount: Float = 0.55f,
+    val highlights: Float = 0.5f,
+) {
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().put("on", on).put("a", amount.toDouble()).put("h", highlights.toDouble())
+
+    companion object {
+        fun fromJson(o: org.json.JSONObject?): PortraitBlur {
+            if (o == null) return PortraitBlur()
+            return PortraitBlur(o.optBoolean("on", false), o.optDouble("a", 0.55).toFloat(), o.optDouble("h", 0.5).toFloat())
+        }
     }
 }

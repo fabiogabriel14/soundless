@@ -77,7 +77,31 @@ data class HookTitle(
     val positionY: Float = 0.2f,
     /** Passa por trás da pessoa (recorte da pessoa por cima do título). */
     val behind: Boolean = false,
-)
+    /** Quando aparece (ms do vídeo final). */
+    val startMs: Long = 0,
+    /** Animação de entrada; [HookIn.Style] = a do próprio estilo. */
+    val inAnim: HookIn = HookIn.Style,
+    val outAnim: HookOut = HookOut.Fade,
+    /** Imagem (PNG de logo) guardada no app; com texto, fica acima dele. */
+    val image: String? = null,
+    /** Largura da imagem em fração da largura do vídeo. */
+    val imageScale: Float = 0.4f,
+) {
+    val visible get() = text.isNotBlank() || image != null
+    val endMs get() = startMs + durationMs
+}
+
+/** Entrada do título. */
+enum class HookIn(val label: String) {
+    Style("Do estilo"), Fade("Surgir"), Pop("Pop"), ZoomIn("Zoom"), SlideLeft("Da esquerda"), SlideRight("Da direita"),
+    Rise("Subir"), Drop("Cair"), Spin("Girar"),
+}
+
+/** Saída do título. */
+enum class HookOut(val label: String) {
+    Fade("Sumir"), Shrink("Encolher"), Grow("Crescer e sumir"), SlideLeft("Para a esquerda"), SlideRight("Para a direita"),
+    Up("Subir"), Down("Descer"), Cut("Corte seco"),
+}
 
 enum class SubAnimation(val label: String, val detail: String, val group: String) {
     None("Nenhuma", "Bloco inteiro aparece de uma vez", "Básico"),

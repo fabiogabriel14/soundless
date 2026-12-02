@@ -413,6 +413,130 @@ class E2eTest {
         Unit
     }
 
+    /**
+     * Título com tempo, entrada/saída e logo: some antes de começar, aparece no meio, sai no fim;
+     * o logo (PNG) é desenhado com o texto embaixo. Folha de quadros para revisão.
+     */
+    @Test
+    fun f9w_hookTimingAndLogo() {
+        val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+        val r = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        // logo de teste: círculo laranja com miolo transparente
+        val logoFile = File(ctx.cacheDir, "e2e_logo.png")
+        android.graphics.Bitmap.createBitmap(400, 200, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            val c = android.graphics.Canvas(this)
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF7A1A.toInt() }
+            c.drawRoundRect(0f, 0f, 400f, 200f, 60f, 60f, p)
+            p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+            c.drawCircle(200f, 100f, 60f, p)
+            logoFile.outputStream().use { compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val W = 540; val H = 960
+        fun shot(h: com.soundless.app.core.HookTitle, t: Long): android.graphics.Bitmap {
+            val bm = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bm)
+            c.drawColor(0xFF2A3440.toInt())
+            val doc = SubtitleDoc(emptyList(), hook = h)
+            r.draw(c, W, H, doc, doc.cues(), t, outputMs = t)
+            return bm
+        }
+        fun ink(bm: android.graphics.Bitmap): Int {
+            var n = 0
+            for (y in 0 until H step 4) for (x in 0 until W step 4) if (bm.getPixel(x, y) != 0xFF2A3440.toInt()) n++
+            return n
+        }
+        val h = com.soundless.app.core.HookTitle("Meu canal", startMs = 1000, durationMs = 2000,
+            inAnim = com.soundless.app.core.HookIn.Pop, outAnim = com.soundless.app.core.HookOut.Shrink, image = logoFile.path, imageScale = 0.5f, positionY = 0.4f)
+        val before = ink(shot(h, 500)); val mid = ink(shot(h, 2000)); val after = ink(shot(h, 3100))
+        log("título: antes $before · meio $mid · depois $after")
+        assertEquals(0, before)
+        assertEquals(0, after)
+        assertTrue("título com logo não apareceu", mid > 800)
+        // folha: entrada, meio, saída (cada animação de entrada e saída)
+        val ins = com.soundless.app.core.HookIn.entries
+        val outs = com.soundless.app.core.HookOut.entries
+        val cw = W / 3; val ch = H / 3
+        val sheet = android.graphics.Bitmap.createBitmap(cw * ins.size, ch * 2, android.graphics.Bitmap.Config.ARGB_8888)
+        val sc = android.graphics.Canvas(sheet)
+        val ls = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        ins.forEachIndexed { i, a -> sc.drawBitmap(shot(h.copy(inAnim = a), 1000 + 150), null, android.graphics.RectF(i * cw.toFloat(), 0f, (i + 1f) * cw, ch.toFloat()), ls) }
+        outs.forEachIndexed { i, a -> sc.drawBitmap(shot(h.copy(outAnim = a), 2850), null, android.graphics.RectF(i * cw.toFloat(), ch.toFloat(), (i + 1f) * cw, 2f * ch), ls) }
+        File(outDir, "titulo_animacoes.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        File(outDir, "titulo_logo.png").outputStream().use { shot(h, 2000).compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        // salvar e ler de volta mantém tudo
+        val store = com.soundless.app.subtitles.SubtitleStore(ctx)
+        val probe = Uri.parse("content://e2e/hook")
+        store.save(probe, SubtitleDoc(words("oi", 0, 300), hook = h))
+        val back = store.load(probe)?.hook
+        log("título salvo: $back")
+        assertEquals(h, back)
+    }
+
+    /**
+     * Fundo desfocado na exportação: com um recorte conhecido (círculo no meio), dentro fica
+     * nítido e fora desfoca. Folha original | retrato para revisão.
+     */
+    @Test
+    fun f9x_portraitBlur() = runBlocking {
+        val src = File(ctx.cacheDir, "e2e_video.mp4")
+        if (!src.exists()) return@runBlocking
+        val m = media(src)
+        val fonts = (ctx.applicationContext as SoundlessApp).container.fonts
+        // máscara conhecida: círculo no centro (a "pessoa")
+        val mf = com.soundless.app.media.PersonMasks.fileFor(ctx, m)
+        val mw = 128; val mh = (128 * m.displayHeight / m.displayWidth.coerceAtLeast(1)).coerceAtLeast(16)
+        val step = 100; val count = (m.durationMs / step).toInt() + 1
+        val frame = ByteArray(mw * mh)
+        for (y in 0 until mh) for (x in 0 until mw) {
+            val dx = (x + 0.5f) / mw - 0.5f; val dy = ((y + 0.5f) / mh - 0.5f) * mh / mw
+            if (dx * dx + dy * dy < 0.22f * 0.22f) frame[y * mw + x] = 255.toByte()
+        }
+        java.io.DataOutputStream(mf.outputStream().buffered()).use { o ->
+            o.writeInt(com.soundless.app.media.PersonMaskFile.MAGIC); o.writeInt(mw); o.writeInt(mh); o.writeInt(step); o.writeInt(count)
+            repeat(count) { o.write(frame) }
+        }
+        try {
+            val edit = com.soundless.app.core.VideoEdit(blur = com.soundless.app.core.PortraitBlur(on = true, amount = 0.8f, highlights = 0.6f))
+            val plan = com.soundless.app.core.MotionPlan(listOf(0L..m.durationMs), edit, emptyList(), null)
+            val out = kotlinx.coroutines.withTimeout(240_000) {
+                timed("exportar com fundo desfocado") {
+                    ExportRunner(ctx, fonts).run(RenderRequest(m, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, null, false, false, edit = edit, motion = plan)) { }
+                }
+            }
+            val dst = File(ctx.cacheDir, "e2e_retrato.mp4")
+            ctx.contentResolver.openInputStream(out.outputs.first().uri)!!.use { i -> dst.outputStream().use { i.copyTo(it) } }
+            fun grab(f: File): android.graphics.Bitmap {
+                val rr = android.media.MediaMetadataRetriever()
+                try { rr.setDataSource(f.path); return rr.getFrameAtTime(1_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST)!! } finally { rr.release() }
+            }
+            val a = grab(src); val b = grab(dst)
+            // energia das bordas (diferença entre vizinhos) dentro e fora do círculo
+            fun energy(bm: android.graphics.Bitmap, inside: Boolean): Float {
+                var e = 0L; var n = 0
+                val w = bm.width; val hh = bm.height
+                for (y in 2 until hh - 2 step 2) for (x in 2 until w - 2 step 2) {
+                    val dx = (x + 0.5f) / w - 0.5f; val dy = ((y + 0.5f) / hh - 0.5f) * hh / w
+                    val d = kotlin.math.sqrt(dx * dx + dy * dy)
+                    if (inside && d > 0.18f || !inside && d < 0.27f) continue
+                    val p = bm.getPixel(x, y); val q = bm.getPixel(x + 1, y); val s2 = bm.getPixel(x, y + 1)
+                    fun l(c: Int) = ((c shr 16 and 255) * 3 + (c shr 8 and 255) * 6 + (c and 255)) / 10
+                    e += kotlin.math.abs(l(p) - l(q)) + kotlin.math.abs(l(p) - l(s2)); n++
+                }
+                return e.toFloat() / n.coerceAtLeast(1)
+            }
+            val inA = energy(a, true); val inB = energy(b, true); val outA = energy(a, false); val outB = energy(b, false)
+            log("retrato: dentro ${"%.2f".format(inA)} → ${"%.2f".format(inB)} · fora ${"%.2f".format(outA)} → ${"%.2f".format(outB)}")
+            val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+            val sheet = android.graphics.Bitmap.createBitmap(a.width * 2, a.height, android.graphics.Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(sheet).apply { drawBitmap(a, 0f, 0f, null); drawBitmap(b, a.width.toFloat(), 0f, null) }
+            File(outDir, "retrato.png").outputStream().use { android.graphics.Bitmap.createScaledBitmap(sheet, sheet.width / 2, sheet.height / 2, true).compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+            if (outA > 0.5f) assertTrue("o fundo não desfocou", outB < outA * 0.75f)
+            if (inA > 0.5f) assertTrue("a pessoa perdeu nitidez", inB > inA * 0.6f)
+        } finally {
+            mf.delete()
+        }
+    }
+
     /** Parede 3D: mede o movimento do cenário e a legenda anda junto. Novas animações 3D. */
     /** Parede 3D com sombra e os modelos de Retenção: uma folha de quadros para revisão visual. */
     @Test

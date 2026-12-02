@@ -128,7 +128,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                     }
                 } else {
                     // texto atrás da pessoa: precisa da máscara da pessoa (calculada uma vez por vídeo)
-                    val wantsMask = burn && video && req.subtitles?.let { it.anyBehind || it.hook?.behind == true || it.style.wall3d } == true
+                    val wantsMask = video && (req.edit.blur.on || burn && req.subtitles?.let { it.anyBehind || it.hook?.behind == true || it.style.wall3d } == true)
                     val mask = if (wantsMask) {
                         val f = com.soundless.app.media.PersonMasks.fileFor(context, req.media)
                         if (!f.exists()) runCatching { com.soundless.app.media.PersonMasks.compute(context, req.media, f) { onPhase(Phase("Recortando a pessoa", it)) } }
@@ -270,6 +270,11 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             }
             val video = mutableListOf<Effect>()
             val orientation = com.soundless.app.media.FrameOrientation()
+            // fundo desfocado primeiro (o enquadramento corta depois)
+            if (!removeVideo && edit.blur.on && mask != null) {
+                val blurClock = com.soundless.app.media.ClipClock(seg.first)
+                video += com.soundless.app.media.BokehEffect({ edit.blur }, blurClock, { ms -> mask.at(ms) }, m.displayWidth, m.displayHeight, m.rotation)
+            }
             if (moves) {
                 val clock = com.soundless.app.media.ClipClock(seg.first)
                 video += com.soundless.app.media.MotionEffect(req.motion, clock, m.displayWidth, m.displayHeight, m.rotation, edit.frame.aspect, orientation)

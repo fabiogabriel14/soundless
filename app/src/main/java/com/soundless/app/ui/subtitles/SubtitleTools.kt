@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -722,10 +723,14 @@ private fun TimingTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?,
 // ---------------------------------------------------------------- título de gancho
 
 @UnstableApi
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
     val hook = doc.hook
-    Hint("Texto grande nos primeiros segundos.")
+    Hint("Texto ou logo em destaque: você escolhe quando entra, quanto tempo fica e como entra e sai.")
+    val pickLogo = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.setHookImage(uri)
+    }
     var text by remember(hook == null) { mutableStateOf(hook?.text ?: "") }
     val focus = LocalFocusManager.current
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -752,12 +757,52 @@ private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
         }, icon = Ph.MagicWand)
         if (hook != null) Chip("Remover", false, { text = ""; vm.setHook { null } }, icon = Ph.Trash)
     }
+    // logo (PNG com fundo transparente fica perfeito)
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val logoBmp = remember(hook?.image) { hook?.image?.let { p -> runCatching { android.graphics.BitmapFactory.decodeFile(p, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull() } }
+        Box(
+            Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))
+                .border(1.dp, Palette.Line, RoundedCornerShape(10.dp)).clickable { pickLogo.launch("image/*") },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (logoBmp != null) androidx.compose.foundation.Image(logoBmp, "Logo", Modifier.fillMaxSize().padding(6.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+            else androidx.compose.material3.Icon(Ph.Plus, null, tint = Palette.TextDim, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(if (hook?.image != null) "Logo no título" else "Adicionar logo", style = Type.Label.copy(color = Palette.Text))
+            Text(if (hook?.image != null) "Com texto, ele fica embaixo do logo." else "Use um PNG com fundo transparente.", style = Type.Small.copy(color = Palette.TextDim))
+        }
+        if (hook?.image != null) Chip("Tirar", false, { vm.setHookImage(null) }, icon = Ph.Trash)
+        else Chip("Escolher", false, { pickLogo.launch("image/*") }, icon = Ph.Plus)
+    }
     val h = hook ?: com.soundless.app.core.HookTitle(text.ifBlank { "Seu título aqui" })
-    ParamFader("Na tela por", h.durationMs / 1000f, 1f..8f, 3f, { String.format(Locale.US, "%.1f s", it) },
+    if (h.image != null) ParamFader("Tamanho do logo", h.imageScale, 0.1f..0.9f, 0.4f, { "${(it * 100).toInt()}%" },
+        { v -> vm.setHook { x -> (x ?: h).copy(imageScale = v) } }, step = 0.01f)
+
+    Overline("Tempo", Modifier.padding(top = 12.dp))
+    val lastMs = (doc.words.lastOrNull()?.endMs ?: 0L).coerceAtLeast(10_000L).coerceAtMost(180_000L)
+    ParamFader("Aparece em", h.startMs / 1000f, 0f..(lastMs / 1000f), 0f, { String.format(Locale.US, "%.1f s", it) },
+        { v -> vm.setHook { x -> (x ?: h).copy(startMs = (v * 1000).toLong()) } }, step = 0.1f)
+    ParamFader("Fica na tela", h.durationMs / 1000f, 1f..15f, 3f, { String.format(Locale.US, "%.1f s", it) },
         { v -> vm.setHook { x -> (x ?: h).copy(durationMs = (v * 1000).toLong()) } }, step = 0.5f)
+    Text(
+        String.format(Locale.US, "Entra em %.1f s e sai em %.1f s.", h.startMs / 1000f, h.endMs / 1000f),
+        style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.padding(top = 2.dp),
+    )
+
+    Overline("Entrada", Modifier.padding(top = 12.dp))
+    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.soundless.app.core.HookIn.entries.forEach { a -> Chip(a.label, h.inAnim == a, { vm.setHook { x -> (x ?: h).copy(inAnim = a) } }) }
+    }
+    Overline("Saída", Modifier.padding(top = 12.dp))
+    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.soundless.app.core.HookOut.entries.forEach { a -> Chip(a.label, h.outAnim == a, { vm.setHook { x -> (x ?: h).copy(outAnim = a) } }) }
+    }
+
+    Overline("Lugar", Modifier.padding(top = 12.dp))
     ParamFader("Altura", 1f - h.positionY, 0.05f..0.95f, 0.8f, { "${(it * 100).toInt()}%" },
         { v -> vm.setHook { x -> (x ?: h).copy(positionY = 1f - v) } }, step = 0.01f)
-    if (hook != null && hook.text.isNotBlank()) BehindToggle(vm, "Título atrás da pessoa", hook.behind) { vm.setHookBehind(it) }
+    if (hook != null && hook.visible) BehindToggle(vm, "Título atrás da pessoa", hook.behind) { vm.setHookBehind(it) }
     Overline("${com.soundless.app.core.HookStyles.all.size} estilos", Modifier.padding(top = 8.dp, bottom = 4.dp))
     com.soundless.app.core.HookStyles.all.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

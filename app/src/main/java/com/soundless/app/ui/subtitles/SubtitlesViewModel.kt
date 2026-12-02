@@ -528,6 +528,25 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         setDoc(d.copy(hook = transform(d.hook)), coalesce = true)
     }
 
+    /** Logo do título: copia a imagem escolhida para dentro do app (o arquivo original pode sumir). */
+    fun setHookImage(uri: android.net.Uri?) {
+        if (uri == null) { setHook { h -> h?.copy(image = null) }; return }
+        viewModelScope.launch {
+            val path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(getApplication<Application>().filesDir, "hook_logos").apply { mkdirs() }
+                    val f = java.io.File(dir, "logo_${System.currentTimeMillis()}.png")
+                    getApplication<Application>().contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+                    // confirma que é uma imagem válida
+                    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(f.path, o)
+                    if (o.outWidth <= 0) { f.delete(); null } else f.path
+                }.getOrNull()
+            } ?: return@launch
+            setHook { h -> (h ?: com.soundless.app.core.HookTitle("")).copy(image = path) }
+        }
+    }
+
     /** Liga/desliga o destaque da palavra [i] (com o visual de destaque do modelo/tema atual). */
     fun toggleAccent(i: Int) {
         val d = _ui.value.doc ?: return
