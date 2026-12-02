@@ -1,7 +1,6 @@
 package com.soundless.app.ui.editor
 
 import androidx.annotation.OptIn
-import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,7 +57,6 @@ private enum class CutTool(val label: String, val icon: ImageVector, val videoOn
     Text("Texto", Ph.TextAa),
     Auto("Automático", Ph.MagicWand),
     Effects("Efeitos", Ph.Sparkle, videoOnly = true),
-    Light("Luz", Ph.Lightning, videoOnly = true),
     Frame("Formato", Ph.FrameCorners, videoOnly = true),
 }
 
@@ -93,7 +91,6 @@ fun CutTools(
                         CutTool.Auto -> e.pauses || e.fillers || e.repeats || e.sounds || e.retakes
                         CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom || e.followCam
                         CutTool.Frame -> e.frame != Frame.Original
-                        CutTool.Light -> e.light.on
                         else -> false
                     },
                 )
@@ -123,7 +120,6 @@ fun CutTools(
                 CutTool.Text -> Unit
                 CutTool.Effects -> EffectsTool(vm, u)
                 CutTool.Frame -> FrameTool(vm, u)
-                CutTool.Light -> LightTool(vm, u)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -400,87 +396,4 @@ private fun FrameTool(vm: EditorViewModel, u: EditorUi) {
     }
     Toggle("Seguir o rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
         hint = "Mantém a pessoa no quadro.")
-}
-
-
-// ---------------------------------------------------------------- luz de estúdio
-
-/**
- * Luz de estúdio: a IA acha você no vídeo e as luzes agem como luz de verdade (iluminam o
- * lado virado para elas, contornam a borda, pintam a parede e projetam a sua sombra nela).
- * Tudo muda na prévia na hora.
- */
-@OptIn(UnstableApi::class)
-@kotlin.OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LightTool(vm: EditorViewModel, u: EditorUi) {
-    val l = u.edit.light
-    val mask by vm.maskState.collectAsState()
-    Toggle("Luz de estúdio", l.on, { on -> vm.updateLight { it.copy(on = on) } },
-        hint = "A IA encontra você no vídeo; as luzes iluminam, contornam e fazem sombra na parede.")
-    when (val m = mask) {
-        is com.soundless.app.media.MaskState.Running -> if (l.on) Status(Ph.UserFocus, "A IA está encontrando você no vídeo… ${(m.progress * 100).toInt()}%")
-        is com.soundless.app.media.MaskState.Failed -> if (l.on) Status(Ph.WarningCircleFill, m.message)
-        else -> Unit
-    }
-    if (!l.on) return
-    Overline("Estilo de luz", Modifier.padding(top = 12.dp))
-    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        com.soundless.app.core.LightPresets.all.forEach { p ->
-            Chip(p.name, l.presetId == p.id, { vm.updateLight { p.light } })
-        }
-    }
-    com.soundless.app.core.LightPresets.byId(l.presetId)?.let { Text(it.note, style = Type.Small, modifier = Modifier.padding(top = 6.dp)) }
-
-    fun dir(a: Float): String {
-        val x = ((a % 360f) + 360f) % 360f
-        return when {
-            x < 22.5f || x >= 337.5f -> "direita"; x < 67.5f -> "cima, direita"; x < 112.5f -> "de cima"; x < 157.5f -> "cima, esquerda"
-            x < 202.5f -> "esquerda"; x < 247.5f -> "baixo, esquerda"; x < 292.5f -> "de baixo"; else -> "baixo, direita"
-        }
-    }
-    val pct = { v: Float -> "${(v * 100).toInt()}%" }
-
-    Overline("Principal", Modifier.padding(top = 16.dp))
-    ParamFader("Direção", l.keyAngle, 0f..360f, 135f, { dir(it) }, { v -> vm.updateLight { it.copy(keyAngle = v, presetId = "") } }, step = 1f)
-    ParamFader("De lado ↔ de frente", l.keyFront, 0f..1f, 0.45f, pct, { v -> vm.updateLight { it.copy(keyFront = v, presetId = "") } }, step = 0.01f)
-    ParamFader("Força", l.keyPower, 0f..1.5f, 0.75f, pct, { v -> vm.updateLight { it.copy(keyPower = v, presetId = "") } }, step = 0.01f)
-    ParamFader("Dura ↔ suave", l.keySoft, 0f..1f, 0.5f, pct, { v -> vm.updateLight { it.copy(keySoft = v, presetId = "") } }, step = 0.01f,
-        hint = "Dura: sombra recortada. Suave: luz que envolve, como uma softbox.")
-    LabeledLight("Cor") { com.soundless.app.ui.subtitles.ColorRow(l.keyColor, { c -> c?.let { col -> vm.updateLight { it.copy(keyColor = col, presetId = "") } } }) }
-
-    Overline("Sombra na parede", Modifier.padding(top = 16.dp))
-    ParamFader("Força da sombra", l.shadow, 0f..1f, 0.55f, pct, { v -> vm.updateLight { it.copy(shadow = v, presetId = "") } }, step = 0.01f)
-    ParamFader("Distância até a parede", l.wallDistance, 0f..1f, 0.35f, pct, { v -> vm.updateLight { it.copy(wallDistance = v, presetId = "") } }, step = 0.01f,
-        hint = "Quanto mais longe da parede, mais a sombra se afasta de você.")
-
-    Overline("Recorte (luz de trás)", Modifier.padding(top = 16.dp))
-    ParamFader("Lado", l.rimAngle, 0f..360f, 30f, { dir(it) }, { v -> vm.updateLight { it.copy(rimAngle = v, presetId = "") } }, step = 1f)
-    ParamFader("Força", l.rimPower, 0f..1.5f, 0.6f, pct, { v -> vm.updateLight { it.copy(rimPower = v, presetId = "") } }, step = 0.01f)
-    LabeledLight("Cor") { com.soundless.app.ui.subtitles.ColorRow(l.rimColor, { c -> c?.let { col -> vm.updateLight { it.copy(rimColor = col, presetId = "") } } }) }
-
-    Overline("Preenchimento", Modifier.padding(top = 16.dp))
-    ParamFader("Força", l.fillPower, 0f..1f, 0.25f, pct, { v -> vm.updateLight { it.copy(fillPower = v, presetId = "") } }, step = 0.01f,
-        hint = "Clareia o lado do rosto que fica na sombra.")
-    LabeledLight("Cor") { com.soundless.app.ui.subtitles.ColorRow(l.fillColor, { c -> c?.let { col -> vm.updateLight { it.copy(fillColor = col, presetId = "") } } }) }
-
-    Overline("Luz na parede", Modifier.padding(top = 16.dp))
-    ParamFader("Força", l.backPower, 0f..1.5f, 0.45f, pct, { v -> vm.updateLight { it.copy(backPower = v, presetId = "") } }, step = 0.01f)
-    ParamFader("Posição ←→", l.backX, 0f..1f, 0.7f, pct, { v -> vm.updateLight { it.copy(backX = v, presetId = "") } }, step = 0.01f)
-    ParamFader("Posição ↑↓", l.backY, 0f..1f, 0.3f, pct, { v -> vm.updateLight { it.copy(backY = v, presetId = "") } }, step = 0.01f)
-    ParamFader("Tamanho", l.backSize, 0.1f..1f, 0.45f, pct, { v -> vm.updateLight { it.copy(backSize = v, presetId = "") } }, step = 0.01f)
-    LabeledLight("Cor") { com.soundless.app.ui.subtitles.ColorRow(l.backColor, { c -> c?.let { col -> vm.updateLight { it.copy(backColor = col, presetId = "") } } }) }
-
-    Overline("Ambiente", Modifier.padding(top = 16.dp))
-    ParamFader("Escurecer a cena", l.ambient, 0f..0.9f, 0.3f, pct, { v -> vm.updateLight { it.copy(ambient = v, presetId = "") } }, step = 0.01f,
-        hint = "Como apagar a luz da sala: as luzes do estúdio passam a mandar.")
-}
-
-@Composable
-private fun LabeledLight(label: String, content: @Composable () -> Unit) {
-    Column(Modifier.padding(top = 8.dp)) {
-        Text(label, style = Type.Small.copy(color = Palette.TextDim))
-        Spacer(Modifier.height(6.dp))
-        content()
-    }
 }

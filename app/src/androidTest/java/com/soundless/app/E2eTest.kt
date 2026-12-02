@@ -460,49 +460,6 @@ class E2eTest {
         assertTrue(a > b + 20_000)
     }
 
-    /**
-     * Luz de estúdio na exportação: o efeito roda na placa de vídeo (o sombreador compila e
-     * desenha). Com a cena escurecida e a luz quente na parede, o quadro muda de verdade.
-     */
-    @Test
-    fun f9y_studioLight() = runBlocking {
-        val src = File(ctx.cacheDir, "e2e_video.mp4")
-        if (!src.exists()) return@runBlocking
-        val m = media(src)
-        val fonts = (ctx.applicationContext as SoundlessApp).container.fonts
-        val light = com.soundless.app.core.StudioLight(on = true, ambient = 0.6f, backPower = 1.2f, backColor = 0xFFFF8A3D.toInt(), backX = 0.5f, backY = 0.5f, backSize = 0.6f)
-        val edit = com.soundless.app.core.VideoEdit(light = light)
-        val plan = com.soundless.app.core.MotionPlan(listOf(0L..m.durationMs), edit, emptyList(), null)
-        log("luz: exportando ${m.durationMs} ms")
-        val out = kotlinx.coroutines.withTimeout(240_000) {
-            timed("exportar com luz") {
-                ExportRunner(ctx, fonts).run(RenderRequest(m, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, null, false, false, edit = edit, motion = plan)) { p -> log("luz: ${p.label} ${(p.progress * 100).toInt()}%") }
-            }
-        }
-        val dst = File(ctx.cacheDir, "e2e_luz.mp4")
-        ctx.contentResolver.openInputStream(out.outputs.first().uri)!!.use { i -> dst.outputStream().use { i.copyTo(it) } }
-        fun frame(f: File): android.graphics.Bitmap {
-            val r = android.media.MediaMetadataRetriever()
-            try { r.setDataSource(f.path); return r.getFrameAtTime(1_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST)!! } finally { r.release() }
-        }
-        val a = frame(src); val b = frame(dst)
-        fun stats(bm: android.graphics.Bitmap): Pair<Float, Float> {
-            var l = 0L; var warm = 0L; var n = 0
-            for (y in 0 until bm.height step 6) for (x in 0 until bm.width step 6) {
-                val p = bm.getPixel(x, y); val r = p shr 16 and 255; val g = p shr 8 and 255; val bl = p and 255
-                l += (r * 299 + g * 587 + bl * 114) / 1000; warm += r - bl; n++
-            }
-            return l.toFloat() / n to warm.toFloat() / n
-        }
-        val sa = stats(a); val sb = stats(b)
-        log("luz: original luz ${"%.1f".format(sa.first)} quente ${"%.1f".format(sa.second)} · com luz ${"%.1f".format(sb.first)} quente ${"%.1f".format(sb.second)}")
-        val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
-        val sheet = android.graphics.Bitmap.createBitmap(a.width * 2, a.height, android.graphics.Bitmap.Config.ARGB_8888)
-        android.graphics.Canvas(sheet).apply { drawBitmap(a, 0f, 0f, null); drawBitmap(b, a.width.toFloat(), 0f, null) }
-        File(outDir, "luz.png").outputStream().use { android.graphics.Bitmap.createScaledBitmap(sheet, sheet.width / 3, sheet.height / 3, true).compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
-        assertTrue("a luz não mudou o quadro", kotlin.math.abs(sb.first - sa.first) > 3f || sb.second - sa.second > 3f)
-    }
-
     @Test
     fun f9_wall3d() = runBlocking {
         // movimento: textura que anda 6 px para a direita e 4 para baixo entre dois quadros
