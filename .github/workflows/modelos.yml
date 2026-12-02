@@ -16,6 +16,8 @@ jobs:
           for f in onnx/model.onnx onnx/model_quantized.onnx onnx/model_fp16.onnx config.json preprocessor_config.json README.md; do
             curl -sfL "$B/$f" -o "$(echo $f | tr / _)" || echo "faltou $f"
           done
+          R=https://github.com/danielgatis/rembg/releases/download/v0.0.0
+          for f in u2netp.onnx silueta.onnx isnet-general-use.onnx u2net_human_seg.onnx; do curl -sfL "$R/$f" -o "$f" || echo "faltou $f"; done
           ls -la
       - name: Publicar no ramo model-cache
         run: |
