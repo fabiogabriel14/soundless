@@ -100,8 +100,6 @@ fun SubtitleTimeline(
                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { msPerPx = fitAll(); viewStart = 0; userPanAt = System.currentTimeMillis() }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
             )
-            IconBtn(Ph.MagnifyingGlassMinus, "Afastar", { zoomAround(1f / 1.6f, widthPx / 2) }, size = 34.dp)
-            IconBtn(Ph.MagnifyingGlassPlus, "Aproximar", { zoomAround(1.6f, if (msPerPx > 0f) ((positionMs - viewStart) / msPerPx).coerceIn(0f, widthPx) else 0f) }, size = 34.dp)
         }
         Canvas(
             Modifier

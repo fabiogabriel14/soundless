@@ -269,40 +269,20 @@ fun Timeline(
             }
         }
 
-        // botões de zoom sobre a onda (também dá para usar dois dedos)
-        if (showZoomButtons && peaks != null && maxZoom > 1.01f) {
+        // com zoom (pinça de dois dedos), um atalho para voltar a ver o vídeo inteiro
+        if (showZoomButtons && peaks != null && zoom > 1.01f) {
             Row(
                 Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 30.dp)
                     .clip(RoundedCornerShape(10.dp)).background(Palette.PanelSolid.copy(alpha = 0.88f)).padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (zoom > 1.01f) Text("${zoom.toInt()}×", style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.padding(horizontal = 6.dp))
-                if (zoom > 1.01f) {
-                    Text(
-                        "Ver tudo", style = Type.Small.copy(color = Palette.Signal),
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { setZoom(1f, 0, 0f) }.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-                ZoomBtn(Ph.MagnifyingGlassMinus, "Diminuir zoom", zoom > 1.01f) {
-                    val at = positionMs.coerceIn(viewStart, viewStart + visible())
-                    setZoom(zoom / 2f, at, ((at - viewStart).toFloat() / visible()).coerceIn(0f, 1f))
-                }
-                ZoomBtn(Ph.MagnifyingGlassPlus, "Aumentar zoom", zoom < maxZoom - 0.01f) {
-                    val at = positionMs.coerceIn(viewStart, viewStart + visible())
-                    setZoom(zoom * 2f, at, ((at - viewStart).toFloat() / visible()).coerceIn(0f, 1f))
-                }
+                Text("${zoom.toInt()}×", style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.padding(horizontal = 6.dp))
+                Text(
+                    "Ver tudo", style = Type.Small.copy(color = Palette.Signal),
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { setZoom(1f, 0, 0f) }.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
             }
         }
     }
 }
 
-@Composable
-private fun ZoomBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.padding(start = 2.dp).size(26.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Raised)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, desc, tint = if (enabled) Palette.Text else Palette.TextFaint, modifier = Modifier.size(16.dp))
-    }
-}

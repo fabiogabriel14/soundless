@@ -14,6 +14,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -172,7 +175,7 @@ fun EditorScreen(
         // ---------- área fixa ----------
         Column(Modifier.padding(horizontal = 12.dp)) {
             if (media.hasVideo) {
-                VideoStage(vm, media, u.monitor, modeColor, maxStage, u.edit.frame.aspect, overlay)
+                VideoStage(vm, media, u.monitor, modeColor, maxStage, (screenH * 0.55f).dp, u.edit.frame.aspect, overlay)
             } else if (su.lyric.enabled && doc != null && !doc.isEmpty) {
                 // vídeo com letra: o fundo escolhido, no formato do vídeo, com a letra por cima
                 val lv = su.lyric
@@ -426,7 +429,7 @@ fun ModeBadge(monitor: Monitor, color: Color) {
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, modeColor: Color, maxHeight: Dp, frameAspect: Float?, overlay: @Composable () -> Unit) {
+private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, modeColor: Color, maxHeight: Dp, largestHeight: Dp, frameAspect: Float?, overlay: @Composable () -> Unit) {
     val initial = if (media.displayWidth > 0 && media.displayHeight > 0) media.displayWidth.toFloat() / media.displayHeight else 16f / 9f
     var aspect by remember(media.uri) { mutableFloatStateOf(initial) }
     val player by vm.playerFlow.collectAsState()
@@ -451,12 +454,19 @@ private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, 
             Modifier.size(w, h).clip(RoundedCornerShape(20.dp)).background(Color.Black)
                 .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0DFFFFFF))), RoundedCornerShape(20.dp)),
         ) {
+            // A superfície do vídeo tem tamanho FIXO (o da prévia no maior tamanho) e só é
+            // encolhida na tela. Redimensionar a superfície a cada passo da alça fazia o player
+            // redesenhar quadros (o vídeo "andava" para frente e para trás e o efeito travava).
+            val fw = min(maxWidth, maxOf(largestHeight, maxHeight) * a)
+            val fh = fw / a
+            val k = (w / fw).coerceAtMost(1f)
             // um TextureView por player: quando o player é trocado, a prévia religa sozinha
             androidx.compose.runtime.key(player) {
                 AndroidView(
                     factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
                     onRelease = { runCatching { player.clearVideoTextureView(it) } },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.align(Alignment.Center).wrapContentSize(unbounded = true).requiredSize(fw, fh)
+                        .graphicsLayer { scaleX = k; scaleY = k },
                 )
             }
             overlay()
