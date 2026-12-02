@@ -64,8 +64,11 @@ class BokehEffect(
         private var inH = 1
         private var qw = 1
         private var qh = 1
-        private val tex = IntArray(2)
-        private val fbo = IntArray(2)
+        /** 0 e 1: fundo (ida e volta) · 2: quadro reduzido, guia de cor para o recorte. */
+        private val tex = IntArray(3)
+        private val fbo = IntArray(3)
+        private val down = prog(DOWN)
+        private val dispToFrame = FloatArray(9)
 
         private fun prog(frag: String) = GlProgram(VERTEX, frag).apply {
             setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
@@ -82,6 +85,13 @@ class BokehEffect(
                 else -> floatArrayOf(0f, -1f, 0f, 1f, 0f, 0f, 0f, 1f, 1f)
             }
             m.copyInto(frameToDisp)
+            // inversa (as matrizes são rotações de 90°: a inversa é a transposta da parte 2x2)
+            val inv = when {
+                !unrot -> floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
+                rotation == 90 -> floatArrayOf(0f, -1f, 0f, 1f, 0f, 0f, 0f, 1f, 1f)
+                else -> floatArrayOf(0f, 1f, 0f, -1f, 0f, 0f, 1f, 0f, 1f)
+            }
+            inv.copyInto(dispToFrame)
             inW = inputWidth; inH = inputHeight
             val nqw = max(1, (inputWidth + 3) / 4)
             val nqh = max(1, (inputHeight + 3) / 4)
@@ -90,12 +100,12 @@ class BokehEffect(
         }
 
         private fun makeTargets() {
-            if (tex[0] != 0) { GLES20.glDeleteTextures(2, tex, 0); GLES20.glDeleteFramebuffers(2, fbo, 0) }
-            GLES20.glGenTextures(2, tex, 0)
-            GLES20.glGenFramebuffers(2, fbo, 0)
+            if (tex[0] != 0) { GLES20.glDeleteTextures(3, tex, 0); GLES20.glDeleteFramebuffers(3, fbo, 0) }
+            GLES20.glGenTextures(3, tex, 0)
+            GLES20.glGenFramebuffers(3, fbo, 0)
             val prev = IntArray(1)
             GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, prev, 0)
-            for (i in 0..1) {
+            for (i in 0..2) {
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[i])
                 GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, qw, qh, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
                 texParams()
@@ -121,6 +131,9 @@ class BokehEffect(
                 comp.setSamplerTexIdUniform("uTex", inputTexId, 0)
                 comp.setSamplerTexIdUniform("uMask", inputTexId, 1)
                 comp.setSamplerTexIdUniform("uBlur", inputTexId, 2)
+                comp.setSamplerTexIdUniform("uSmall", inputTexId, 3)
+                comp.setFloatsUniform("uDispToFrame", dispToFrame)
+                comp.setFloatsUniform("uMaskSize", floatArrayOf(1f, 1f))
                 comp.setFloatUniform("uOn", 0f)
                 setCommon(comp)
                 comp.setFloatUniform("uGrain", 0f)
@@ -143,6 +156,14 @@ class BokehEffect(
             val vp = IntArray(4)
             GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, vp, 0)
             GLES20.glViewport(0, 0, qw, qh)
+
+            // 0) quadro reduzido (sem tirar nada): a cor de referência para encaixar o recorte nas bordas
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo[2])
+            down.use()
+            down.setSamplerTexIdUniform("uTex", inputTexId, 0)
+            down.setFloatsUniform("uSrcTexel", floatArrayOf(1f / inW, 1f / inH))
+            down.bindAttributesAndUniforms()
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
             // 1) reduz, tira a pessoa e marca as luzes fortes
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo[0])
@@ -180,6 +201,9 @@ class BokehEffect(
             comp.setSamplerTexIdUniform("uTex", inputTexId, 0)
             comp.setSamplerTexIdUniform("uMask", maskTex, 1)
             comp.setSamplerTexIdUniform("uBlur", tex[0], 2)
+            comp.setSamplerTexIdUniform("uSmall", tex[2], 3)
+            comp.setFloatsUniform("uDispToFrame", dispToFrame)
+            comp.setFloatsUniform("uMaskSize", floatArrayOf(maskW.toFloat(), maskH.toFloat()))
             comp.setFloatUniform("uOn", 1f)
             setCommon(comp)
             comp.setFloatUniform("uGrain", 0.018f * (0.4f + amount))
@@ -197,7 +221,6 @@ class BokehEffect(
 
         private fun setCommon(pr: GlProgram) {
             pr.setFloatsUniform("uFrameToDisp", frameToDisp)
-            pr.setFloatsUniform("uMaskStepF", maskStepF())
         }
 
         /** Sobe a máscara do instante: R = recorte, G = levemente suavizada (direção da borda), B = alargada. */
@@ -265,9 +288,9 @@ class BokehEffect(
 
         override fun release() {
             super.release()
-            runCatching { prep.delete(); disc.delete(); comp.delete() }
+            runCatching { prep.delete(); disc.delete(); comp.delete(); down.delete() }
             if (maskTex != 0) runCatching { GLES20.glDeleteTextures(1, intArrayOf(maskTex), 0) }
-            if (tex[0] != 0) runCatching { GLES20.glDeleteTextures(2, tex, 0); GLES20.glDeleteFramebuffers(2, fbo, 0) }
+            if (tex[0] != 0) runCatching { GLES20.glDeleteTextures(3, tex, 0); GLES20.glDeleteFramebuffers(3, fbo, 0) }
             rgba?.recycle()
         }
     }
@@ -294,7 +317,6 @@ varying vec2 vTexSamplingCoord;
         private const val MASK = """
 uniform sampler2D uMask;
 uniform mat3 uFrameToDisp;
-uniform vec2 uMaskStepF;
 vec3 mk(vec2 uv) { vec2 d = (uFrameToDisp * vec3(uv, 1.0)).xy; return texture2D(uMask, vec2(d.x, 1.0 - d.y)).rgb; }
 """
 
@@ -346,9 +368,31 @@ void main() {
 }
 """
 
+        /** Quadro reduzido a 1/4 (média 4x4), sem mexer em nada. */
+        private const val DOWN = HEAD + """
+uniform sampler2D uTex;
+uniform vec2 uSrcTexel;
+void main() {
+  vec2 uv = vTexSamplingCoord;
+  vec2 o = uSrcTexel;
+  vec3 c = texture2D(uTex, uv + vec2(-o.x, -o.y)).rgb + texture2D(uTex, uv + vec2(o.x, -o.y)).rgb
+         + texture2D(uTex, uv + vec2(-o.x, o.y)).rgb + texture2D(uTex, uv + vec2(o.x, o.y)).rgb;
+  gl_FragColor = vec4(c * 0.25, 1.0);
+}
+"""
+
+        /**
+         * Composição. Na faixa da borda, o recorte é encaixado no quadro de verdade
+         * (sobreamostragem bilateral conjunta): cada pixel olha os 6x6 pontos da máscara em
+         * volta e dá mais peso aos de cor parecida com a dele. Assim a borda segue o contorno
+         * real do ombro e do cabelo, e não o desenho borrado da máscara pequena.
+         */
         private const val COMPOSITE = HEAD + MASK + """
 uniform sampler2D uTex;
 uniform sampler2D uBlur;
+uniform sampler2D uSmall;
+uniform mat3 uDispToFrame;
+uniform vec2 uMaskSize;
 uniform float uOn;
 uniform float uGrain;
 uniform vec2 uSeed;
@@ -356,33 +400,35 @@ void main() {
   vec2 uv = vTexSamplingCoord;
   vec4 src = texture2D(uTex, uv);
   if (uOn < 0.5) { gl_FragColor = src; return; }
-  vec3 m = mk(uv);
-  float a = smoothstep(0.3, 0.7, m.r);
-  vec3 fgCol = src.rgb;
-  // borda refinada pela cor: a máscara é pequena, o quadro não
-  vec2 e = uMaskStepF * 1.5;
-  float gx = mk(uv + vec2(e.x, 0.0)).g - mk(uv - vec2(e.x, 0.0)).g;
-  float gy = mk(uv + vec2(0.0, e.y)).g - mk(uv - vec2(0.0, e.y)).g;
-  vec2 gr = vec2(gx, gy);
-  float gl = length(gr);
-  float band = 1.0 - abs(m.g * 2.0 - 1.0);
-  if (gl > 0.002 && band > 0.03) {
-    vec2 st = (gr / gl) * uMaskStepF * 2.5;
-    vec3 fg = 0.5 * (texture2D(uTex, uv + st).rgb + texture2D(uTex, uv + st * 1.7).rgb);
-    vec3 bg = 0.5 * (texture2D(uTex, uv - st).rgb + texture2D(uTex, uv - st * 1.7).rgb);
-    vec3 d = fg - bg;
-    float dd = dot(d, d);
-    float ac = clamp(dot(src.rgb - bg, d) / max(dd, 0.0001), 0.0, 1.0);
-    float conf = smoothstep(0.012, 0.07, dd) * smoothstep(0.0, 0.45, band);
-    a = mix(a, ac, conf * 0.9);
-    // tira a cor do fundo antigo (nítido) que ficou misturada na borda
-    vec3 f = clamp((src.rgb - (1.0 - ac) * bg) / max(ac, 0.2), 0.0, 1.0);
-    fgCol = mix(src.rgb, f, conf * 0.7);
+  vec2 d = (uFrameToDisp * vec3(uv, 1.0)).xy;
+  vec2 t = vec2(d.x, 1.0 - d.y);
+  vec3 m = texture2D(uMask, t).rgb;
+  float a = m.r;
+  if (m.g > 0.004 && m.g < 0.996) {
+    vec2 T = t * uMaskSize - 0.5;
+    vec2 base = floor(T);
+    float acc = 0.0;
+    float ws = 0.0;
+    for (int j = -2; j <= 3; j++) {
+      for (int i = -2; i <= 3; i++) {
+        vec2 q = base + vec2(float(i), float(j));
+        vec2 qt = (q + 0.5) / uMaskSize;
+        vec2 dq = T - q;
+        float mq = texture2D(uMask, qt).r;
+        vec2 f = (uDispToFrame * vec3(qt.x, 1.0 - qt.y, 1.0)).xy;
+        vec3 cq = texture2D(uSmall, f).rgb;
+        vec3 dc = cq - src.rgb;
+        float w = exp(-dot(dq, dq) * 0.255 - dot(dc, dc) * 139.0) + 0.00001;
+        acc += mq * w;
+        ws += w;
+      }
+    }
+    a = acc / ws;
   }
   vec3 bk = texture2D(uBlur, uv).rgb;
   float n = fract(sin(dot(uv * 1000.0 + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   bk += n * uGrain;
-  gl_FragColor = vec4(mix(bk, fgCol, a), src.a);
+  gl_FragColor = vec4(mix(bk, src.rgb, clamp(a, 0.0, 1.0)), src.a);
 }
 """
     }
