@@ -912,8 +912,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val sw = strokeW * ratio
         // Parede 3D com sombra: letras com volume (mesmo sem 3D escolhido) e cor do volume tirada do texto
         val wallLook = st.wall3d && st.wallShadow
-        val depth = it.size * (if (wallLook && st.depthPct < 4f) 6f else st.depthPct) / 100f
-        val depthCol = if (wallLook && st.depthPct < 4f) shade(color, 0.42f) else st.depthColor
+        val depth = it.size * (if (wallLook && st.depthPct < 6f) 10f else st.depthPct) / 100f
+        val depthCol = if (wallLook && st.depthPct < 6f) shade(color, 0.55f) else st.depthColor
         val o2 = it.size * st.outline2Pct / 100f
         var blur = max(it.blur, fx.blur)
         val glitch = max(it.glitch, fx.glitch)
@@ -930,14 +930,17 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             // sombra projetada na parede: cópia escura, desfocada e deslocada para baixo e para o lado
             if (wallLook) {
                 fill.shader = null; fill.clearShadowLayer()
-                val sx = it.size * 0.12f; val sy = it.size * 0.17f
-                // sombra de contato (mais nítida e escura) + sombra longa e suave, como luz de cima
-                fill.maskFilter = shadowBlur(it.size * 0.45f)
-                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.7f)
+                // sombra projetada: a letra está afastada da parede, a luz vem de cima e da esquerda
+                val sx = it.size * 0.2f; val sy = it.size * 0.28f
+                stroke.clearShadowLayer()
+                stroke.strokeWidth = sw + it.size * 0.04f
+                fill.maskFilter = shadowBlur(it.size * 0.5f); stroke.maskFilter = fill.maskFilter
+                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.78f); stroke.color = fill.color
+                canvas.drawText(str, start, end, tx + sx, ty + sy, stroke)
                 canvas.drawText(str, start, end, tx + sx, ty + sy, fill)
-                fill.maskFilter = shadowBlur(it.size * 1.3f)
-                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.38f)
-                canvas.drawText(str, start, end, tx + sx * 1.8f, ty + sy * 1.8f, fill)
+                fill.maskFilter = shadowBlur(it.size * 1.6f); stroke.maskFilter = null
+                fill.color = withAlpha(0xFF000000.toInt(), aa * soft * 0.42f)
+                canvas.drawText(str, start, end, tx + sx * 1.7f, ty + sy * 1.7f, fill)
                 fill.maskFilter = null
             }
             if (depth > 0.5f) {
