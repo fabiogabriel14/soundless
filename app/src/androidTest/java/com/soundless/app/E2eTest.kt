@@ -788,7 +788,8 @@ class E2eTest {
         // destaques: UMA lista e UM visual. Dinâmico → modelo → dinâmico mantém as mesmas palavras;
         // com o modelo, todos os destaques ficam com a cor do modelo (nunca duas cores)
         val theme = com.soundless.app.core.DynamicThemes.all.first { it.id == "hype" }
-        val dyn = com.soundless.app.core.DynamicLayout.generate(six, theme, com.soundless.app.core.Energy.High)
+        val marked = SubtitleDoc(words("isso muda tudo no seu vídeo agora", 0, 300).mapIndexed { i, w -> if (i == 2 || i == 5) w.copy(style = com.soundless.app.core.WordStyle(accent = true)) else w })
+        val dyn = com.soundless.app.core.DynamicLayout.generate(marked, theme, com.soundless.app.core.Energy.High)
         val accIdx = dyn.words.indices.filter { com.soundless.app.core.Accents.isAccent(dyn.words[it]) }
         val tpl = com.soundless.app.core.SubtitlePresets.all.first { it.category == "Retenção" }
         val asTpl = com.soundless.app.core.DynamicLayout.clear(dyn).copy(style = com.soundless.app.core.SubtitlePresets.applied(tpl))
@@ -802,7 +803,7 @@ class E2eTest {
         val back = com.soundless.app.core.DynamicLayout.generate(asTpl, theme, com.soundless.app.core.Energy.High)
         assertEquals(accIdx, back.words.indices.filter { com.soundless.app.core.Accents.isAccent(back.words[it]) })
         // estrela numa palavra nova: mesmo visual de destaque do modelo
-        val extra = (six.words.indices - accIdx.toSet()).first()
+        val extra = (marked.words.indices - accIdx.toSet()).first()
         val starred = com.soundless.app.core.Accents.resolve(com.soundless.app.core.DynamicLayout.toggleAccent(asTpl, extra, isolate = false))
         assertEquals(asTpl.style.accentMain, starred.words[extra].style.color)
     }
