@@ -416,7 +416,7 @@ class E2eTest {
     /** Parede 3D: mede o movimento do cenário e a legenda anda junto. Novas animações 3D. */
     /** Parede 3D com sombra e os modelos de Retenção: uma folha de quadros para revisão visual. */
     @Test
-    fun f10_wallShadowAndRetention() {
+    fun f9z_wallShadowAndRetention() {
         val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
         val r = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
         val W = 270; val H = 480
@@ -457,7 +457,7 @@ class E2eTest {
         }
         val a = shade(withShadow); val b = shade(without)
         log("parede: escurecimento com sombra $a · sem $b")
-        assertTrue(a > b * 13 / 10 + 2000)
+        assertTrue(a > b + 20_000)
     }
 
     @Test
