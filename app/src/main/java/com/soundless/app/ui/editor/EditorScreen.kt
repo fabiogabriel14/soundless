@@ -450,6 +450,10 @@ private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, 
         // maior retângulo com a proporção do vídeo que cabe no espaço
         val w = min(maxWidth, maxHeight * a)
         val h = w / a
+        // tamanho fixo da superfície do vídeo (ver abaixo)
+        val fw = min(maxWidth, maxOf(largestHeight, maxHeight) * a)
+        val fh = fw / a
+        val k = (w / fw).coerceAtMost(1f)
         Box(
             Modifier.size(w, h).clip(RoundedCornerShape(20.dp)).background(Color.Black)
                 .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0DFFFFFF))), RoundedCornerShape(20.dp)),
@@ -457,9 +461,6 @@ private fun VideoStage(vm: EditorViewModel, media: MediaInfo, monitor: Monitor, 
             // A superfície do vídeo tem tamanho FIXO (o da prévia no maior tamanho) e só é
             // encolhida na tela. Redimensionar a superfície a cada passo da alça fazia o player
             // redesenhar quadros (o vídeo "andava" para frente e para trás e o efeito travava).
-            val fw = min(maxWidth, maxOf(largestHeight, maxHeight) * a)
-            val fh = fw / a
-            val k = (w / fw).coerceAtMost(1f)
             // um TextureView por player: quando o player é trocado, a prévia religa sozinha
             androidx.compose.runtime.key(player) {
                 AndroidView(
