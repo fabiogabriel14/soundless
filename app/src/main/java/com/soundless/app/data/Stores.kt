@@ -83,7 +83,7 @@ object EditCodec {
         put("restored", JSONArray().apply { e.restored.forEach { put(JSONArray().put(it.first).put(it.last)) } })
         put("transition", e.transition.name); put("intensity", e.intensity.toDouble())
         put("slowZoom", e.slowZoom); put("emphZoom", e.emphasisZoom); put("face", e.followFace); put("frame", e.frame.name)
-        put("fcam", e.followCam); put("fzoom", e.followZoom.toDouble()); put("fsmooth", e.followSmooth.toDouble())
+        put("fcam", e.followCam); put("fzoom", e.followZoom.toDouble()); put("fsmooth", e.followSmooth.toDouble()); put("light", e.light.toJson())
     }
 
     fun editFromJson(o: JSONObject?): com.soundless.app.core.VideoEdit {
@@ -110,6 +110,7 @@ object EditCodec {
             followCam = o.optBoolean("fcam", false),
             followZoom = o.optDouble("fzoom", d.followZoom.toDouble()).toFloat(),
             followSmooth = o.optDouble("fsmooth", d.followSmooth.toDouble()).toFloat(),
+            light = com.soundless.app.core.StudioLight.fromJson(o.optJSONObject("light")),
         )
     }
 

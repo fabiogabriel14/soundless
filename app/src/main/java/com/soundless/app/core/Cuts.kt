@@ -61,9 +61,11 @@ data class VideoEdit(
     val followZoom: Float = 1.35f,
     /** 0 = acompanha colado · 1 = firme como tripé. */
     val followSmooth: Float = 0.5f,
+    /** Luz de estúdio (IA). */
+    val light: StudioLight = StudioLight(),
 ) {
     val cutsAnything get() = pauses || fillers || repeats || sounds || retakes || textCuts.isNotEmpty()
-    val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original || followCam
+    val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original || followCam || light.on
     fun silenceCut() = SilenceCut(pauses, minPauseMs, breathMs, thresholdDb)
 }
 

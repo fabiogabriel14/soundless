@@ -814,6 +814,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val plan = if (media.hasVideo && edit.movesVideo) {
             com.soundless.app.core.MotionPlan(camSegs, edit, com.soundless.app.core.MotionPlan.impactsFrom(d), faceTrack)
         } else null
+        previewLight = edit.light.takeIf { it.on }
+        if (edit.light.on && media.hasVideo) c.personMasks.ensure()
         applyPreviewEffects(media, edit, plan)
         maybeTrackFace(media, edit)
 
@@ -905,14 +907,51 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var previewMotion: com.soundless.app.media.MotionEffect? = null
     private var previewFlash: com.soundless.app.media.FlashEffect? = null
 
+    /** Luz de estúdio da prévia (lida a cada quadro pelo efeito). */
+    @Volatile private var previewLight: com.soundless.app.core.StudioLight? = null
+    private var lightMask: com.soundless.app.media.PersonMaskFile? = null
+    private var lightMaskFor: Uri? = null
+    private var lightMaskTriedAt = 0L
+
+    /** Máscara da pessoa para a luz (instância própria: a prévia da legenda usa a outra). */
+    private fun lightMaskAt(ms: Long): android.graphics.Bitmap? {
+        val m = _ui.value.media ?: return null
+        synchronized(this) {
+            if (lightMaskFor != m.uri) { runCatching { lightMask?.close() }; lightMask = null; lightMaskFor = m.uri }
+            if (lightMask == null) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lightMaskTriedAt < 800) return null
+                lightMaskTriedAt = now
+                val f = com.soundless.app.media.PersonMasks.fileFor(getApplication(), m)
+                if (f.exists()) lightMask = runCatching { com.soundless.app.media.PersonMaskFile(f) }.getOrNull()
+            }
+            return lightMask?.at(ms)
+        }
+    }
+
+    /** Recorte da pessoa (para a luz): estado do cálculo. */
+    val maskState get() = c.personMasks.state
+
+    fun updateLight(transform: (com.soundless.app.core.StudioLight) -> com.soundless.app.core.StudioLight) {
+        val next = transform(_ui.value.edit.light)
+        previewLight = next.takeIf { it.on }
+        if (next.on) c.personMasks.ensure()
+        updateEdit { it.copy(light = next) }
+    }
+
     private fun newPreviewEffects(media: MediaInfo, frame: com.soundless.app.core.Frame, plan: com.soundless.app.core.MotionPlan?): List<androidx.media3.common.Effect> {
+        val light = com.soundless.app.media.LightEffect(
+            { previewLight }, com.soundless.app.media.ClipClock(null, livePosition), { ms -> lightMaskAt(ms) },
+            media.displayWidth, media.displayHeight, media.rotation,
+        )
         val m = com.soundless.app.media.MotionEffect(
             plan, com.soundless.app.media.ClipClock(null, livePosition), media.displayWidth, media.displayHeight, media.rotation, frame.aspect,
         )
         val f = com.soundless.app.media.FlashEffect(plan, com.soundless.app.media.ClipClock(null, livePosition))
         previewMotion = m
         previewFlash = f
-        return listOf(m, f)
+        // a luz vem antes do enquadramento: ilumina o quadro inteiro, depois a câmera corta
+        return listOf(light, m, f)
     }
 
     private fun applyPreviewEffects(media: MediaInfo, edit: com.soundless.app.core.VideoEdit, plan: com.soundless.app.core.MotionPlan?) {
