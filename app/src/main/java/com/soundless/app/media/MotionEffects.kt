@@ -35,6 +35,10 @@ class ClipClock(
     private var firstPtsUs = Long.MIN_VALUE
     private var offsetMs = Long.MIN_VALUE
     private var outliers = 0
+    /** Últimas diferenças aceitas: o deslocamento é o menor valor da janela (não só "o menor de sempre"). */
+    private val window = LongArray(24)
+    private var wn = 0
+    private var wi = 0
 
     fun sourceMs(ptsUs: Long): Long {
         if (clipStartMs != null) {
@@ -44,20 +48,34 @@ class ClipClock(
         val pts = ptsUs / 1000
         val live = livePositionMs ?: return if (ptsUs >= OFFSET_US / 2) (ptsUs - OFFSET_US) / 1000 else pts
         val cand = pts - live()
+        // deslocamento padrão do player: exato (nada de estimativa que escorrega ao buscar para trás e para frente)
+        if (kotlin.math.abs(cand - OFFSET_US / 1000) < 1_500) return pts - OFFSET_US / 1000
         if (offsetMs == Long.MIN_VALUE) {
             offsetMs = cand
+            push(cand)
         } else {
             val d = cand - offsetMs
             if (kotlin.math.abs(d) <= 180) {
                 outliers = 0
-                if (d < 0) offsetMs = cand
+                push(cand)
+                var m = Long.MAX_VALUE
+                for (k in 0 until wn) m = minOf(m, window[k])
+                offsetMs = m
             } else if (++outliers >= 12) {
                 // mudou de verdade (novo arquivo / recarregou): recalibra
                 offsetMs = cand
                 outliers = 0
+                wn = 0; wi = 0
+                push(cand)
             }
         }
         return pts - offsetMs
+    }
+
+    private fun push(v: Long) {
+        window[wi] = v
+        wi = (wi + 1) % window.size
+        if (wn < window.size) wn++
     }
 
     private companion object {
