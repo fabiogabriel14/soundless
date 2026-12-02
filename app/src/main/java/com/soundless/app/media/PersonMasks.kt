@@ -85,11 +85,15 @@ class PersonMaskFile(private val file: File) {
         if (key == lastMs) return bm
         lastMs = key
         val pos = ms.toFloat() / stepMs
+        if (stepMs <= 50) {
+            // uma máscara por quadro: usa a do quadro (misturar dois instantes cria fantasmas)
+            read(Math.round(pos).coerceIn(0, count - 1), a)
+        }
         val i0 = pos.toInt().coerceIn(0, count - 1)
         val i1 = (i0 + 1).coerceAtMost(count - 1)
         val f = (pos - i0).coerceIn(0f, 1f)
-        read(i0, a)
-        if (i1 != i0 && f > 0.02f) {
+        if (stepMs > 50) read(i0, a)
+        if (stepMs > 50 && i1 != i0 && f > 0.02f) {
             read(i1, b)
             val k = (f * 256).toInt()
             for (j in 0 until frameBytes) a[j] = (((a[j].toInt() and 0xFF) * (256 - k) + (b[j].toInt() and 0xFF) * k) shr 8).toByte()
@@ -262,8 +266,9 @@ internal class SceneMotion(private val w: Int, private val h: Int) {
 
     companion object {
         /** Média móvel centrada (≈ 0,4 s) na trajetória (x, y intercalados). */
-        fun smooth(t: FloatArray, n: Int): FloatArray {
-            val out = FloatArray(n * 2); val r = 2
+        fun smooth(t: FloatArray, n: Int, stepMs: Int = 125): FloatArray {
+            // janela de ~±250 ms, qualquer que seja o passo
+            val out = FloatArray(n * 2); val r = (250 / stepMs.coerceAtLeast(1)).coerceAtLeast(1)
             for (i in 0 until n) for (c in 0..1) {
                 var s = 0f; var k = 0
                 for (j in (i - r).coerceAtLeast(0)..(i + r).coerceAtMost(n - 1)) { s += t[j * 2 + c]; k++ }
@@ -282,7 +287,7 @@ object PersonMasks {
     private const val STEP_MS = 100 // 10 por segundo
 
     fun fileFor(context: Context, media: MediaInfo): File {
-        val key = MessageDigest.getInstance("SHA-1").digest("v4|${media.uri}|${media.sizeBytes}|${media.durationMs}".toByteArray())
+        val key = MessageDigest.getInstance("SHA-1").digest("v5|${media.uri}|${media.sizeBytes}|${media.durationMs}".toByteArray())
             .joinToString("") { "%02x".format(it) }.take(24)
         return File(File(context.filesDir, "masks").apply { mkdirs() }, "$key.pmsk")
     }
@@ -334,7 +339,19 @@ object PersonMasks {
             iw = if (dw >= dh) 256 else (256 * dw / dh)
             ih = if (dw >= dh) (256 * dh / dw) else 256
         }
-        val total = (media.durationMs / STEP_MS).toInt() + 1
+        // com o recorte fino, uma máscara por quadro (30 por segundo): nada de misturar instantes
+        // diferentes (o recorte ficava atrasado em movimento rápido e misturava cenas nos cortes)
+        val step = if (matting != null) 33 else STEP_MS
+        // segundo modelo: "objeto principal" (U²-Net pequeno), pega o que a pessoa veste ou segura
+        // (fantasia, caixa, chapéu, instrumento) e que o modelo de pessoa deixa de fora
+        val subject = if (matting == null) null else runCatching {
+            SubjectMatting.ensure(context)
+            SubjectMatting.open(context)
+        }.onFailure { com.soundless.app.data.ErrorLog.record("Modelo de objeto", it) }.getOrNull()
+        val subjMask = ByteArray(mw * mh)
+        var hasSubj = false
+        var frameNo = 0
+        val total = (media.durationMs / step).toInt() + 1
         val part = File(out.parentFile, out.name + ".part")
         val segmenter = Segmentation.getClient(
             SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.STREAM_MODE).enableRawSizeMask().build(),
@@ -359,7 +376,7 @@ object PersonMasks {
             codec = c
             c.configure(fmt, null, null, 0)
             c.start()
-            MaskWriter(part, mw, mh, STEP_MS, total).use { o ->
+            MaskWriter(part, mw, mh, step, total).use { o ->
                 val prev = ByteArray(mw * mh)
                 var hasPrev = false
                 val info = MediaCodec.BufferInfo()
@@ -387,6 +404,12 @@ object PersonMasks {
                                 img.close()
                                 if (matting != null) {
                                     val ok = runCatching { matting.run(pixels, iw, ih, maskBytes) }.isSuccess
+                                    if (ok && subject != null) {
+                                        // o objeto muda de forma devagar: a cada 3 quadros basta
+                                        if (frameNo % 3 == 0) hasSubj = runCatching { subject.run(pixels, iw, ih, subjMask) }.isSuccess
+                                        if (hasSubj) SubjectMatting.unionAttached(maskBytes, subjMask, mw, mh)
+                                    }
+                                    frameNo++
                                     if (ok) {
                                         // tira o tremido entre quadros sem atrasar o movimento: só mistura onde mudou pouco
                                         if (hasPrev) for (j in maskBytes.indices) {
@@ -411,7 +434,7 @@ object PersonMasks {
                                 o.write(lastMask ?: ByteArray(mw * mh))
                                 scene[written * 2] = tx; scene[written * 2 + 1] = ty
                                 written++
-                                nextMs += STEP_MS
+                                nextMs += step
                             }
                             onProgress(base + (1f - base) * written.toFloat() / total)
                         }
@@ -423,13 +446,14 @@ object PersonMasks {
                 while (written < total) { o.write(lastMask ?: ByteArray(mw * mh)); scene[written * 2] = tx; scene[written * 2 + 1] = ty; written++ }
             }
             // trajetória suavizada (tira o tremido da estimativa, mantém o movimento real)
-            val sm = SceneMotion.smooth(scene, total)
+            val sm = SceneMotion.smooth(scene, total, step)
             java.io.DataOutputStream(File(out.parentFile, out.nameWithoutExtension + ".cmot").outputStream().buffered()).use { o ->
                 o.writeInt(PersonMaskFile.MOT_MAGIC); o.writeInt(total); for (v in sm) o.writeFloat(v)
             }
             part.renameTo(out)
         } finally {
             matting?.close()
+            subject?.close()
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
             runCatching { ex.release() }
