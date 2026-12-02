@@ -17,7 +17,8 @@ jobs:
             curl -sfL "$B/$f" -o "$(echo $f | tr / _)" || echo "faltou $f"
           done
           R=https://github.com/danielgatis/rembg/releases/download/v0.0.0
-          for f in u2netp.onnx silueta.onnx isnet-general-use.onnx u2net_human_seg.onnx; do curl -sfL "$R/$f" -o "$f" || echo "faltou $f"; done
+          for f in u2netp.onnx silueta.onnx; do curl -sfL "$R/$f" -o "$f" || echo "faltou $f"; done
+          curl -sfL https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite -o selfie_multiclass.tflite || echo faltou mp
           ls -la
       - name: Publicar no ramo model-cache
         run: |
