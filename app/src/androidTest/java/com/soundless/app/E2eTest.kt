@@ -473,8 +473,11 @@ class E2eTest {
         val light = com.soundless.app.core.StudioLight(on = true, ambient = 0.6f, backPower = 1.2f, backColor = 0xFFFF8A3D.toInt(), backX = 0.5f, backY = 0.5f, backSize = 0.6f)
         val edit = com.soundless.app.core.VideoEdit(light = light)
         val plan = com.soundless.app.core.MotionPlan(listOf(0L..m.durationMs), edit, emptyList(), null)
-        val out = timed("exportar com luz") {
-            ExportRunner(ctx, fonts).run(RenderRequest(m, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, null, false, false, edit = edit, motion = plan)) { }
+        log("luz: exportando ${m.durationMs} ms")
+        val out = kotlinx.coroutines.withTimeout(240_000) {
+            timed("exportar com luz") {
+                ExportRunner(ctx, fonts).run(RenderRequest(m, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, null, false, false, edit = edit, motion = plan)) { p -> log("luz: ${p.label} ${(p.progress * 100).toInt()}%") }
+            }
         }
         val dst = File(ctx.cacheDir, "e2e_luz.mp4")
         ctx.contentResolver.openInputStream(out.outputs.first().uri)!!.use { i -> dst.outputStream().use { i.copyTo(it) } }
