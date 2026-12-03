@@ -18,12 +18,19 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      # O repositório mudou (LimpaSom → soundless) e a contagem de builds recomeçou do 1:
+      # soma 200 para o número da versão continuar subindo (o Android não instala versão menor por cima)
+      - name: Número da versão
+        run: |
+          N=$(( ${{ github.run_number }} + 200 ))
+          echo "BUILD_NO=$N" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$N" >> "$GITHUB_ENV"
+          echo "versão 2.0.$N"
 
       - name: Conferir ligações JNI (Kotlin ↔ nativo)
         run: python3 scripts/check_jni.py
@@ -75,7 +82,7 @@ jobs:
           mkdir -p out && cp build.log out/ 2>/dev/null || echo "sem log" > out/build.log
           grep -nE "^e: |error:|FAILED|What went wrong" build.log | head -200 > out/errors.txt || true
           cd out && git init -q -b ci-log && git add . \
-            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "log build ${{ github.run_number }}" \
+            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "log build ${{ env.BUILD_NO }}" \
             && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-log
 
       - name: Renomear artefatos
@@ -92,8 +99,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: Soundless 2.0.${{ github.run_number }}
+          tag_name: v2.0.${{ env.BUILD_NO }}
+          name: Soundless 2.0.${{ env.BUILD_NO }}
           files: |
             Soundless.apk
             Soundless.aab
@@ -104,7 +111,7 @@ jobs:
           mkdir apkout && cp Soundless.apk apkout/ && cd apkout
           git init -q -b apk
           git add Soundless.apk
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "APK build ${{ github.run_number }}"
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "APK build ${{ env.BUILD_NO }}"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" apk
 
       # Armazenamento: guarda só as 15 versões mais novas (o APK fica no release) e apaga
