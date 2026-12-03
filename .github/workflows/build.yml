@@ -172,9 +172,9 @@ jobs:
           script: |
             adb logcat -G 16M || true
             adb logcat -c || true
-            (adb logcat -v time -s E2E:I TestRunner:I AndroidRuntime:E libc:F DEBUG:F ErrorLog:E onnxruntime:E | cut -c1-220 &) || true
-            (while true; do sleep 60; echo "== $(date +%T) host: $(free -m | awk 'NR==2{print $3"/"$2" MB"}') disco: $(df -h . | awk 'NR==2{print $4}')"; done &) || true
+            (timeout 1800 adb logcat -v time -s E2E:I TestRunner:I AndroidRuntime:E libc:F DEBUG:F ErrorLog:E onnxruntime:E | cut -c1-220 &) || true
             ./gradlew connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace > e2e.log 2>&1 || echo "TESTES FALHARAM" >> e2e.log
+            pkill -f "adb logcat -v time" || true
             adb logcat -d -v time > logcat.txt || true
             adb exec-out run-as com.soundless.app.debug tar c -C files e2e_frames > frames.tar 2>/dev/null || true
 
