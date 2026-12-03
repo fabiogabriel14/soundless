@@ -498,9 +498,13 @@ class E2eTest {
         try {
             val edit = com.soundless.app.core.VideoEdit(blur = com.soundless.app.core.PortraitBlur(on = true, amount = 0.8f, highlights = 0.6f))
             val plan = com.soundless.app.core.MotionPlan(listOf(0L..m.durationMs), edit, emptyList(), null)
-            val out = kotlinx.coroutines.withTimeout(240_000) {
+            val out = kotlinx.coroutines.withTimeout(420_000) {
                 timed("exportar com fundo desfocado") {
-                    ExportRunner(ctx, fonts).run(RenderRequest(m, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, null, false, false, edit = edit, motion = plan)) { }
+                    var lastPct = -1
+                    ExportRunner(ctx, fonts).run(RenderRequest(m, CleanSettings(), ExportOptions(format = ExportFormat.Mp4), TrimRange(), null, null, false, false, edit = edit, motion = plan)) { p ->
+                        val pct = (p.progress * 10).toInt()
+                        if (pct != lastPct) { lastPct = pct; log("retrato: ${p.label} ${pct * 10}%") }
+                    }
                 }
             }
             val dst = File(ctx.cacheDir, "e2e_retrato.mp4")

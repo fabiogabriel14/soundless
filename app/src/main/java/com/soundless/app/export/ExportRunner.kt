@@ -377,7 +377,10 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                         })
                         .build()
                     transformer = t
-                    cont.invokeOnCancellation { t.cancel(); out.delete() }
+                    // cancelar precisa ser na thread do Transformer (senão derruba o app)
+                    cont.invokeOnCancellation {
+                        android.os.Handler(t.applicationLooper).post { runCatching { t.cancel() }; out.delete() }
+                    }
                     t.start(composition, out.absolutePath)
                 }
             } finally {
