@@ -145,10 +145,9 @@ class SubjectMatting private constructor(private val session: OrtSession, privat
 
         fun open(context: Context): SubjectMatting {
             val env = OrtEnvironment.getEnvironment()
+            // sem XNNPACK: com este modelo a criação da sessão derrubava o app (exceção nativa)
             val opts = OrtSession.SessionOptions().apply {
-                val n = (com.soundless.app.subtitles.Cpu.fastCores() - 1).coerceIn(1, 4)
-                val xnn = runCatching { addXnnpack(mapOf("intra_op_num_threads" to n.toString())) }.isSuccess
-                setIntraOpNumThreads(if (xnn) 1 else n)
+                setIntraOpNumThreads((com.soundless.app.subtitles.Cpu.fastCores() - 1).coerceIn(1, 4))
                 setInterOpNumThreads(1)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             }
