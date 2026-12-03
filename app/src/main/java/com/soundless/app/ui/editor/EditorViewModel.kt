@@ -814,8 +814,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val plan = if (media.hasVideo && edit.movesVideo) {
             com.soundless.app.core.MotionPlan(camSegs, edit, com.soundless.app.core.MotionPlan.impactsFrom(d), faceTrack)
         } else null
-        previewBlur = edit.blur.takeIf { it.on }
-        if (edit.blur.on && media.hasVideo) c.personMasks.ensure()
         applyPreviewEffects(media, edit, plan)
         maybeTrackFace(media, edit)
 
@@ -907,63 +905,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var previewMotion: com.soundless.app.media.MotionEffect? = null
     private var previewFlash: com.soundless.app.media.FlashEffect? = null
 
-    /** Fundo desfocado da prévia (lido a cada quadro pelo efeito). */
-    @Volatile private var previewBlur: com.soundless.app.core.PortraitBlur? = null
-    private var blurMask: com.soundless.app.media.PersonMaskFile? = null
-    private var blurMaskFor: Uri? = null
-    private var blurMaskTriedAt = 0L
-
-    /** Máscara da pessoa para o desfoque (instância própria: a prévia da legenda usa a outra). */
-    private fun blurMaskAt(ms: Long): android.graphics.Bitmap? {
-        val m = _ui.value.media ?: return null
-        synchronized(this) {
-            if (blurMaskFor != m.uri) { runCatching { blurMask?.close() }; blurMask = null; blurMaskFor = m.uri }
-            if (blurMask == null) {
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (now - blurMaskTriedAt < 800) return null
-                blurMaskTriedAt = now
-                val f = com.soundless.app.media.PersonMasks.fileFor(getApplication(), m)
-                if (f.exists()) blurMask = runCatching { com.soundless.app.media.PersonMaskFile(f) }.getOrNull()
-            }
-            return blurMask?.at(ms)
-        }
-    }
-
-    /** Recorte da pessoa: estado do cálculo. */
-    val maskState get() = c.personMasks.state
-
-    fun updateBlur(transform: (com.soundless.app.core.PortraitBlur) -> com.soundless.app.core.PortraitBlur) {
-        val next = transform(_ui.value.edit.blur)
-        previewBlur = next.takeIf { it.on }
-        if (next.on) c.personMasks.ensure()
-        updateEdit { it.copy(blur = next) }
-        refreshPausedFrame()
-    }
-
-    private var refreshJob: kotlinx.coroutines.Job? = null
-
-    /** Pausado, o player não redesenha sozinho: pede o mesmo quadro de novo para o efeito novo aparecer. */
-    fun refreshPausedFrame() {
-        refreshJob?.cancel()
-        refreshJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(90)
-            if (!player.isPlaying) runCatching { player.seekTo(player.currentPosition) }
-        }
-    }
-
     private fun newPreviewEffects(media: MediaInfo, frame: com.soundless.app.core.Frame, plan: com.soundless.app.core.MotionPlan?): List<androidx.media3.common.Effect> {
-        val bokeh = com.soundless.app.media.BokehEffect(
-            { previewBlur }, com.soundless.app.media.ClipClock(null, livePosition), { ms -> blurMaskAt(ms) },
-            media.displayWidth, media.displayHeight, media.rotation,
-        )
         val m = com.soundless.app.media.MotionEffect(
             plan, com.soundless.app.media.ClipClock(null, livePosition), media.displayWidth, media.displayHeight, media.rotation, frame.aspect,
         )
         val f = com.soundless.app.media.FlashEffect(plan, com.soundless.app.media.ClipClock(null, livePosition))
         previewMotion = m
         previewFlash = f
-        // o desfoque vem antes do enquadramento: trabalha no quadro inteiro, depois a câmera corta
-        return listOf(bokeh, m, f)
+        return listOf(m, f)
     }
 
     private fun applyPreviewEffects(media: MediaInfo, edit: com.soundless.app.core.VideoEdit, plan: com.soundless.app.core.MotionPlan?) {

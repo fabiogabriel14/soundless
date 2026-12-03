@@ -37,7 +37,7 @@ import java.security.MessageDigest
 /**
  * Máscara da pessoa em cada instante do vídeo, para o efeito "texto atrás de você".
  * Calculada no aparelho (ML Kit, segmentação de pessoa) uma vez por vídeo e guardada em
- * arquivo: ~10 máscaras por segundo em baixa resolução; entre duas máscaras, mistura.
+ * arquivo: ~8 máscaras por segundo em baixa resolução; entre duas máscaras, mistura.
  */
 class PersonMaskFile(private val file: File) {
     val width: Int
@@ -52,22 +52,11 @@ class PersonMaskFile(private val file: File) {
     private var buf: ByteBuffer? = null
     private var lastMs = Long.MIN_VALUE
 
-    /** Formato comprimido: posição de cada quadro (count + 1 entradas) a partir de [dataStart]. */
-    private val offsets: LongArray?
-    private val dataStart: Long
-    private val inflater = java.util.zip.Inflater()
-    private var zbuf = ByteArray(0)
-
     init {
-        var offs: LongArray? = null
         DataInputStream(file.inputStream().buffered()).use { d ->
-            val magic = d.readInt()
-            require(magic == MAGIC || magic == MAGIC_Z)
+            require(d.readInt() == MAGIC)
             width = d.readInt(); height = d.readInt(); stepMs = d.readInt(); count = d.readInt()
-            if (magic == MAGIC_Z) offs = LongArray(count + 1) { d.readLong() }
         }
-        offsets = offs
-        dataStart = if (offs != null) HEADER + (count + 1) * 8L else HEADER
         frameBytes = width * height
         a = ByteArray(frameBytes)
         b = ByteArray(frameBytes)
@@ -85,15 +74,11 @@ class PersonMaskFile(private val file: File) {
         if (key == lastMs) return bm
         lastMs = key
         val pos = ms.toFloat() / stepMs
-        if (stepMs <= 50) {
-            // uma máscara por quadro: usa a do quadro (misturar dois instantes cria fantasmas)
-            read(Math.round(pos).coerceIn(0, count - 1), a)
-        }
         val i0 = pos.toInt().coerceIn(0, count - 1)
         val i1 = (i0 + 1).coerceAtMost(count - 1)
         val f = (pos - i0).coerceIn(0f, 1f)
-        if (stepMs > 50) read(i0, a)
-        if (stepMs > 50 && i1 != i0 && f > 0.02f) {
+        read(i0, a)
+        if (i1 != i0 && f > 0.02f) {
             read(i1, b)
             val k = (f * 256).toInt()
             for (j in 0 until frameBytes) a[j] = (((a[j].toInt() and 0xFF) * (256 - k) + (b[j].toInt() and 0xFF) * k) shr 8).toByte()
@@ -111,20 +96,8 @@ class PersonMaskFile(private val file: File) {
     }
 
     private fun read(i: Int, into: ByteArray) {
-        val o = offsets
-        if (o == null) {
-            raf.seek(HEADER + i.toLong() * frameBytes)
-            raf.readFully(into)
-            return
-        }
-        val len = (o[i + 1] - o[i]).toInt()
-        if (zbuf.size < len) zbuf = ByteArray(len)
-        raf.seek(dataStart + o[i])
-        raf.readFully(zbuf, 0, len)
-        inflater.reset()
-        inflater.setInput(zbuf, 0, len)
-        var n = 0
-        while (n < into.size && !inflater.finished()) { val k = inflater.inflate(into, n, into.size - n); if (k == 0 && inflater.needsInput()) break; n += k }
+        raf.seek(HEADER + i.toLong() * frameBytes)
+        raf.readFully(into)
     }
 
     fun close() = runCatching { raf.close() }
@@ -155,43 +128,6 @@ class PersonMaskFile(private val file: File) {
         const val MAGIC = 0x504D534B // "PMSK"
         const val MOT_MAGIC = 0x434D4F54 // "CMOT"
         const val HEADER = 20L
-        const val MAGIC_Z = 0x504D535A // "PMSZ": quadros comprimidos
-    }
-}
-
-/** Grava as máscaras comprimidas (máscaras de recorte encolhem ~10x). */
-private class MaskWriter(private val dest: File, private val w: Int, private val h: Int, private val step: Int, private val count: Int) : AutoCloseable {
-    private val blobs = File(dest.parentFile, dest.name + ".z")
-    private val out = blobs.outputStream().buffered(1 shl 16)
-    private val offs = LongArray(count + 1)
-    private var n = 0
-    private var pos = 0L
-    private val def = java.util.zip.Deflater(3)
-    private val buf = ByteArray(w * h + 1024)
-
-    fun write(frame: ByteArray) {
-        if (n >= count) return
-        def.reset(); def.setInput(frame); def.finish()
-        var len = 0
-        while (!def.finished()) {
-            val k = def.deflate(buf, 0, buf.size)
-            out.write(buf, 0, k); len += k
-        }
-        offs[n] = pos; pos += len; n++
-        offs[n] = pos
-    }
-
-    override fun close() {
-        out.close()
-        def.end()
-        try {
-            if (n < count) return
-            DataOutputStream(dest.outputStream().buffered(1 shl 16)).use { o ->
-                o.writeInt(PersonMaskFile.MAGIC_Z); o.writeInt(w); o.writeInt(h); o.writeInt(step); o.writeInt(count)
-                for (v in offs) o.writeLong(v)
-                blobs.inputStream().use { it.copyTo(o) }
-            }
-        } finally { blobs.delete() }
     }
 }
 
@@ -266,9 +202,8 @@ internal class SceneMotion(private val w: Int, private val h: Int) {
 
     companion object {
         /** Média móvel centrada (≈ 0,4 s) na trajetória (x, y intercalados). */
-        fun smooth(t: FloatArray, n: Int, stepMs: Int = 125): FloatArray {
-            // janela de ~±250 ms, qualquer que seja o passo
-            val out = FloatArray(n * 2); val r = (250 / stepMs.coerceAtLeast(1)).coerceAtLeast(1)
+        fun smooth(t: FloatArray, n: Int): FloatArray {
+            val out = FloatArray(n * 2); val r = 2
             for (i in 0 until n) for (c in 0..1) {
                 var s = 0f; var k = 0
                 for (j in (i - r).coerceAtLeast(0)..(i + r).coerceAtMost(n - 1)) { s += t[j * 2 + c]; k++ }
@@ -283,11 +218,11 @@ internal class SceneMotion(private val w: Int, private val h: Int) {
 class BehindMask(val bitmap: Bitmap, val matrix: Matrix)
 
 object PersonMasks {
-    private const val LONG_SIDE = 256
-    private const val STEP_MS = 100 // 10 por segundo
+    private const val LONG_SIDE = 192
+    private const val STEP_MS = 125 // 8 por segundo
 
     fun fileFor(context: Context, media: MediaInfo): File {
-        val key = MessageDigest.getInstance("SHA-1").digest("v5|${media.uri}|${media.sizeBytes}|${media.durationMs}".toByteArray())
+        val key = MessageDigest.getInstance("SHA-1").digest("v2|${media.uri}|${media.sizeBytes}|${media.durationMs}".toByteArray())
             .joinToString("") { "%02x".format(it) }.take(24)
         return File(File(context.filesDir, "masks").apply { mkdirs() }, "$key.pmsk")
     }
@@ -320,38 +255,13 @@ object PersonMasks {
     private suspend fun computeLocked(context: Context, media: MediaInfo, out: File, onProgress: (Float) -> Unit) {
         val dw = media.displayWidth.coerceAtLeast(2)
         val dh = media.displayHeight.coerceAtLeast(2)
-        // recorte fino (MODNet) quando o modelo está (ou fica) disponível; sem internet, o rápido do ML Kit
-        var base = 0f
-        val matting = runCatching {
-            if (!PersonMatting.isReady(context)) { base = 0.12f; PersonMatting.ensure(context) { p -> onProgress(p * base) } }
-            PersonMatting.open(context)
-        }.onFailure { com.soundless.app.data.ErrorLog.record("Modelo de recorte", it) }.getOrNull()
         val mw: Int
         val mh: Int
-        val iw: Int
-        val ih: Int
-        if (matting != null) {
-            val d = PersonMatting.dims(dw, dh)
-            mw = d.first; mh = d.second; iw = mw; ih = mh
-        } else {
-            if (dw >= dh) { mw = LONG_SIDE; mh = (LONG_SIDE * dh / dw).coerceAtLeast(16) } else { mh = LONG_SIDE; mw = (LONG_SIDE * dw / dh).coerceAtLeast(16) }
-            // entrada da segmentação: ~256 px no lado maior
-            iw = if (dw >= dh) 256 else (256 * dw / dh)
-            ih = if (dw >= dh) (256 * dh / dw) else 256
-        }
-        // com o recorte fino, uma máscara por quadro (30 por segundo): nada de misturar instantes
-        // diferentes (o recorte ficava atrasado em movimento rápido e misturava cenas nos cortes)
-        val step = if (matting != null) 33 else STEP_MS
-        // segundo modelo: "objeto principal" (U²-Net pequeno), pega o que a pessoa veste ou segura
-        // (fantasia, caixa, chapéu, instrumento) e que o modelo de pessoa deixa de fora
-        val subject = if (matting == null) null else runCatching {
-            SubjectMatting.ensure(context)
-            SubjectMatting.open(context)
-        }.onFailure { com.soundless.app.data.ErrorLog.record("Modelo de objeto", it) }.getOrNull()
-        val subjMask = ByteArray(mw * mh)
-        var hasSubj = false
-        var frameNo = 0
-        val total = (media.durationMs / step).toInt() + 1
+        if (dw >= dh) { mw = LONG_SIDE; mh = (LONG_SIDE * dh / dw).coerceAtLeast(16) } else { mh = LONG_SIDE; mw = (LONG_SIDE * dw / dh).coerceAtLeast(16) }
+        // entrada da segmentação: ~256 px no lado maior
+        val iw = if (dw >= dh) 256 else (256 * dw / dh)
+        val ih = if (dw >= dh) (256 * dh / dw) else 256
+        val total = (media.durationMs / STEP_MS).toInt() + 1
         val part = File(out.parentFile, out.name + ".part")
         val segmenter = Segmentation.getClient(
             SelfieSegmenterOptions.Builder().setDetectorMode(SelfieSegmenterOptions.STREAM_MODE).enableRawSizeMask().build(),
@@ -376,9 +286,8 @@ object PersonMasks {
             codec = c
             c.configure(fmt, null, null, 0)
             c.start()
-            MaskWriter(part, mw, mh, step, total).use { o ->
-                val prev = ByteArray(mw * mh)
-                var hasPrev = false
+            DataOutputStream(part.outputStream().buffered(1 shl 16)).use { o ->
+                o.writeInt(PersonMaskFile.MAGIC); o.writeInt(mw); o.writeInt(mh); o.writeInt(STEP_MS); o.writeInt(total)
                 val info = MediaCodec.BufferInfo()
                 var inputDone = false
                 var nextMs = 0L
@@ -402,30 +311,11 @@ object PersonMasks {
                             if (img != null) {
                                 yuvToSmall(img, media.rotation, iw, ih, pixels)
                                 img.close()
-                                if (matting != null) {
-                                    val ok = runCatching { matting.run(pixels, iw, ih, maskBytes) }.isSuccess
-                                    if (ok && subject != null) {
-                                        // o objeto muda de forma devagar: a cada 3 quadros basta
-                                        if (frameNo % 3 == 0) hasSubj = runCatching { subject.run(pixels, iw, ih, subjMask) }.isSuccess
-                                        if (hasSubj) SubjectMatting.unionAttached(maskBytes, subjMask, mw, mh)
-                                    }
-                                    frameNo++
-                                    if (ok) {
-                                        // tira o tremido entre quadros sem atrasar o movimento: só mistura onde mudou pouco
-                                        if (hasPrev) for (j in maskBytes.indices) {
-                                            val a = maskBytes[j].toInt() and 255; val b = prev[j].toInt() and 255
-                                            if (kotlin.math.abs(a - b) < 28) maskBytes[j] = ((a + b + 1) shr 1).toByte()
-                                        }
-                                        maskBytes.copyInto(prev); hasPrev = true
-                                        lastMask = maskBytes.copyOf()
-                                    }
-                                } else {
-                                    small.setPixels(pixels, 0, iw, 0, 0, iw, ih)
-                                    val seg = runCatching { Tasks.await(segmenter.process(InputImage.fromBitmap(small, 0))) }.getOrNull()
-                                    if (seg != null) {
-                                        resample(seg.buffer, seg.width, seg.height, mw, mh, maskBytes)
-                                        lastMask = maskBytes.copyOf()
-                                    }
+                                small.setPixels(pixels, 0, iw, 0, 0, iw, ih)
+                                val seg = runCatching { Tasks.await(segmenter.process(InputImage.fromBitmap(small, 0))) }.getOrNull()
+                                if (seg != null) {
+                                    resample(seg.buffer, seg.width, seg.height, mw, mh, maskBytes)
+                                    lastMask = maskBytes.copyOf()
                                 }
                                 mot.feed(pixels, lastMask, mw, mh)?.let { (dx, dy) -> tx += dx; ty += dy }
                             }
@@ -434,9 +324,9 @@ object PersonMasks {
                                 o.write(lastMask ?: ByteArray(mw * mh))
                                 scene[written * 2] = tx; scene[written * 2 + 1] = ty
                                 written++
-                                nextMs += step
+                                nextMs += STEP_MS
                             }
-                            onProgress(base + (1f - base) * written.toFloat() / total)
+                            onProgress(written.toFloat() / total)
                         }
                         c.releaseOutputBuffer(oi, false)
                         if (eos) break
@@ -446,14 +336,12 @@ object PersonMasks {
                 while (written < total) { o.write(lastMask ?: ByteArray(mw * mh)); scene[written * 2] = tx; scene[written * 2 + 1] = ty; written++ }
             }
             // trajetória suavizada (tira o tremido da estimativa, mantém o movimento real)
-            val sm = SceneMotion.smooth(scene, total, step)
+            val sm = SceneMotion.smooth(scene, total)
             java.io.DataOutputStream(File(out.parentFile, out.nameWithoutExtension + ".cmot").outputStream().buffered()).use { o ->
                 o.writeInt(PersonMaskFile.MOT_MAGIC); o.writeInt(total); for (v in sm) o.writeFloat(v)
             }
             part.renameTo(out)
         } finally {
-            matting?.close()
-            subject?.close()
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
             runCatching { ex.release() }
