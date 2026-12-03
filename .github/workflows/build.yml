@@ -7,6 +7,12 @@ on:
 
 permissions:
   contents: write
+  actions: write
+
+# Testes no emulador pela mensagem do commit:
+#   [testes: f9x|f5]  → só os testes cujo nome casa com a expressão (rodada curta)
+#   [sem testes]      → não roda o emulador (só compila e publica o APK)
+#   (nada)            → bateria completa
 
 jobs:
   android:
@@ -60,7 +66,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          ./gradlew assembleRelease bundleRelease --stacktrace 2>&1 | tee build.log
+          ./gradlew assembleRelease bundleRelease -PrustTargets=arm64-v8a --stacktrace 2>&1 | tee build.log
 
       # Se falhar, publica o log num branch para diagnóstico
       - name: Publicar log de erro
@@ -84,14 +90,6 @@ jobs:
             unzip -l Soundless.apk | grep -q "lib/arm64-v8a/$lib" || { echo "FALTA no APK: $lib"; exit 1; }
           done
 
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true  # cota de artefatos cheia não pode travar o APK
-        with:
-          name: Soundless
-          path: |
-            Soundless.apk
-            Soundless.aab
-
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v2.0.${{ github.run_number }}
@@ -109,10 +107,26 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "APK build ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" apk
 
+      # Armazenamento: guarda só as 15 versões mais novas (o APK fica no release) e apaga
+      # artefatos antigos (o APK já está no release e no branch apk; eram ~100 MB cada).
+      - name: Limpar versões e artefatos antigos
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          R=${{ github.repository }}
+          gh api "repos/$R/releases?per_page=100" --paginate -q '.[] | "\(.id) \(.tag_name)"' | sort -t. -k3 -n -r | tail -n +16 | while read id tag; do
+            echo "apagando release $tag"; gh api -X DELETE "repos/$R/releases/$id" || true
+          done
+          gh api "repos/$R/actions/artifacts?per_page=100" --paginate -q '.artifacts[].id' | while read id; do
+            gh api -X DELETE "repos/$R/actions/artifacts/$id" || true
+          done
+
   # Testes no emulador Android: transcrição, tradução, IA de áudio e vídeo com letra.
   # O resultado (log dos testes + logcat "E2E") vai para o branch e2e-log.
   # Testes no emulador: informativos (o resultado vai para o branch e2e-log); não deixam o build vermelho
   e2e:
+    if: ${{ !contains(github.event.head_commit.message, '[sem testes]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     continue-on-error: true
@@ -153,8 +167,28 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # C++ do whisper compilado na rodada anterior (só recompila se o código nativo mudar)
+      - uses: actions/cache@v4
+        with:
+          path: app/.cxx
+          key: cxx-debug-${{ hashFiles('app/src/main/cpp/**', 'native/whisper.cpp/src/**', 'native/whisper.cpp/ggml/src/**', 'app/build.gradle.kts') }}
+          restore-keys: cxx-debug-
+
+      - name: Escolher testes
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          SEL=$(printf '%s' "$MSG" | grep -oE '\[testes: [^]]+\]' | head -1 | sed -E 's/\[testes: (.+)\]/\1/')
+          if [ -n "$SEL" ]; then
+            echo "Rodada curta: testes que casam com '$SEL'"
+            echo "TEST_ARGS=-Pandroid.testInstrumentationRunnerArguments.tests_regex=.*(${SEL}).*" >> "$GITHUB_ENV"
+          else
+            echo "Bateria completa"
+            echo "TEST_ARGS=" >> "$GITHUB_ENV"
+          fi
+
       - name: Compilar APKs de teste
-        run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace 2>&1 | tee e2e-build.log
+        run: ./gradlew assembleDebug assembleDebugAndroidTest -PrustTargets=x86_64 --stacktrace 2>&1 | tee e2e-build.log
 
       - name: Rodar no emulador
         timeout-minutes: 35
@@ -173,7 +207,7 @@ jobs:
             adb logcat -G 16M || true
             adb logcat -c || true
             (timeout 1800 adb logcat -v time -s E2E:I TestRunner:I AndroidRuntime:E libc:F DEBUG:F ErrorLog:E onnxruntime:E | cut -c1-220 &) || true
-            ./gradlew connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace > e2e.log 2>&1 || echo "TESTES FALHARAM" >> e2e.log
+            ./gradlew connectedDebugAndroidTest -PrustTargets=x86_64 $TEST_ARGS -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true --stacktrace > e2e.log 2>&1 || echo "TESTES FALHARAM" >> e2e.log
             pkill -f "adb logcat -v time" || true
             adb logcat -d -v time > logcat.txt || true
             adb exec-out run-as com.soundless.app.debug tar c -C files e2e_frames > frames.tar 2>/dev/null || true

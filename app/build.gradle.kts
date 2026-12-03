@@ -18,7 +18,8 @@ android {
         versionCode = ciBuild
         versionName = "2.0.$ciBuild"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        // ABI por tipo de build: release = celular (arm64); debug = emulador (x86_64).
+        // Antes o debug compilava as duas (o C++ do whisper em dobro) à toa.
         externalNativeBuild {
             cmake {
                 // whisper.cpp é lento demais sem otimização, mesmo em debug
@@ -50,9 +51,10 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            ndk { abiFilters += listOf("x86_64") } // emulador
+            ndk { abiFilters += listOf("x86_64") } // emulador (só ela)
         }
         release {
+            ndk { abiFilters += listOf("arm64-v8a") }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -88,9 +90,11 @@ val buildRust by tasks.registering(Exec::class) {
     val nativeDir = rootProject.file("native")
     val outDir = file("src/main/jniLibs")
     workingDir = nativeDir
+    // -PrustTargets=x86_64 (emulador) ou arm64-v8a (celular): compila só o que vai ser usado
+    val targets = (project.findProperty("rustTargets") as String? ?: "arm64-v8a,x86_64").split(",").map { it.trim() }.filter { it.isNotEmpty() }
     commandLine(
-        "cargo", "ndk", "-t", "arm64-v8a", "-t", "x86_64",
-        "--platform", "29", "-o", outDir.absolutePath, "build", "--release",
+        listOf("cargo", "ndk") + targets.flatMap { listOf("-t", it) } +
+            listOf("--platform", "29", "-o", outDir.absolutePath, "build", "--release"),
     )
     inputs.dir(nativeDir.resolve("src"))
     inputs.dir(nativeDir.resolve("rnnoise"))
