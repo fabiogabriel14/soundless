@@ -133,7 +133,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         scene: ((Long, FloatArray) -> Boolean)? = null,
     ): List<WordBox> {
         // palavras de destaque com o visual do modelo/tema escolhido
-        val doc = com.soundless.app.core.Accents.resolve(doc0)
+        val doc = com.soundless.app.core.TogetherTiming.resolve(com.soundless.app.core.Accents.resolve(doc0))
         holdNow = hold
         sceneNow = scene
         val hookBehind = behind != null && doc.hook?.behind == true

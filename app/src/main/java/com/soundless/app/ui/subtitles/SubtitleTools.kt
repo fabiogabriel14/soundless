@@ -460,9 +460,28 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
                 .border(1.dp, Palette.Signal.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 12.dp),
         )
-        FlowRow(Modifier.padding(top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Nova linha depois", w.lineBreak, { vm.toggleLineBreak(selected) })
-            Chip("Nova legenda depois", w.breakAfter, { vm.toggleBreak(selected) })
+        // quando ela aparece
+        if (selected > 0) {
+            val prev = doc.words[selected - 1].text.trim()
+            Overline("Quando aparece", Modifier.padding(top = 12.dp))
+            Segmented(
+                listOf(false, true), w.withPrev, { if (it) "Junto com “$prev”" else "Na hora dela" },
+                { on -> vm.setWithPrev(selected, on) }, Modifier.fillMaxWidth().padding(top = 6.dp),
+            )
+        }
+        // o que vem depois dela
+        Overline("Depois desta palavra", Modifier.padding(top = 12.dp))
+        val after = when { w.breakAfter -> WordAfter.NewCue; w.lineBreak -> WordAfter.NewLine; else -> WordAfter.Continue }
+        Segmented(WordAfter.entries.toList(), after, { it.label }, { a -> vm.setAfter(selected, a) }, Modifier.fillMaxWidth().padding(top = 6.dp))
+        Text(
+            when (after) {
+                WordAfter.Continue -> "A próxima palavra fica na mesma linha."
+                WordAfter.NewLine -> "A próxima palavra vai para a linha de baixo, na mesma legenda."
+                WordAfter.NewCue -> "A próxima palavra começa uma legenda nova (esta some)."
+            },
+            style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.padding(top = 4.dp),
+        )
+        Row(Modifier.padding(top = 10.dp, bottom = 6.dp)) {
             Chip("Excluir palavra", false, { vm.deleteWord(selected) }, icon = Ph.Trash)
         }
         Divider()

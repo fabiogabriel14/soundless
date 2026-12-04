@@ -323,6 +323,29 @@ class E2eTest {
         File(outDir, "parede3d_selecao.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
     }
 
+    /** "Aparece junto com a anterior": a palavra entra no mesmo instante; salvar mantém; desmarcar volta. */
+    @Test
+    fun f9t_wordTogether() {
+        val base = SubtitleDoc(words("aqui na cervejaria maloca", 0, 400))
+        val ws = base.words.toMutableList(); ws[3] = ws[3].copy(withPrev = true)
+        val doc = base.copy(words = ws)
+        val r = com.soundless.app.core.TogetherTiming.resolve(doc)
+        assertEquals(r.words[2].startMs, r.words[3].startMs)
+        assertEquals(doc.words[3].startMs, 1200L)   // o tempo original continua guardado
+        val store = com.soundless.app.subtitles.SubtitleStore(ctx)
+        val probe = Uri.parse("content://e2e/together")
+        store.save(probe, doc)
+        assertTrue(store.load(probe)!!.words[3].withPrev)
+        // no desenho: no instante da terceira palavra, a quarta já aparece
+        val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        val st = doc.copy(style = doc.style.copy(animation = com.soundless.app.core.SubAnimation.Karaoke))
+        fun visibleAt(d: SubtitleDoc, t: Long): Int {
+            val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
+            return rr.draw(android.graphics.Canvas(bmp), 540, 960, d, d.cues(), t).size
+        }
+        log("junto: caixas no instante 850 ms = ${visibleAt(st, 850)}")
+    }
+
     /** Modelo Maloca: palavra tônica na fonte do logo, em vermelho. Folha para revisão. */
     @Test
     fun f9m_malocaTheme() = runBlocking {

@@ -45,6 +45,7 @@ class SubtitleStore(context: Context) {
                         put("t", w.text); put("s", w.startMs); put("e", w.endMs); put("c", w.confidence.toDouble())
                         if (w.breakAfter) put("br", true)
                         if (w.joinNext) put("jn", true)
+                        if (w.withPrev) put("wp", true)
                         w.posX?.let { put("px", it.toDouble()) }
                         w.posY?.let { put("py", it.toDouble()) }
                         if (w.lineBreak) put("lb", true)
@@ -84,6 +85,7 @@ class SubtitleStore(context: Context) {
                     style = w.optJSONObject("st")?.let(::wordStyleFrom) ?: WordStyle(),
                     breakAfter = w.optBoolean("br", false),
                     joinNext = w.optBoolean("jn", false),
+                    withPrev = w.optBoolean("wp", false),
                     confidence = w.optDouble("c", 1.0).toFloat(),
                     posX = if (w.has("px")) w.getDouble("px").toFloat() else null,
                     posY = if (w.has("py")) w.getDouble("py").toFloat() else null,

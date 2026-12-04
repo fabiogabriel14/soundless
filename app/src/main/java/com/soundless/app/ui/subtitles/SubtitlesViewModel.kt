@@ -630,6 +630,21 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun toggleBreak(i: Int) = word(i, coalesce = false) { it.copy(breakAfter = !it.breakAfter, joinNext = false) }
 
+    /** A palavra [i] aparece junto com a anterior (mesmo instante). */
+    fun setWithPrev(i: Int, on: Boolean) {
+        if (i <= 0) return
+        word(i, coalesce = false) { it.copy(withPrev = on) }
+    }
+
+    /** O que vem depois da palavra [i]: segue na linha, pula linha ou começa legenda nova. */
+    fun setAfter(i: Int, after: WordAfter) = word(i, coalesce = false) {
+        when (after) {
+            WordAfter.Continue -> it.copy(lineBreak = false, breakAfter = false)
+            WordAfter.NewLine -> it.copy(lineBreak = true, breakAfter = false)
+            WordAfter.NewCue -> it.copy(lineBreak = false, breakAfter = true, joinNext = false)
+        }
+    }
+
     /** A legenda passa a começar na palavra [i] (separa da anterior). */
     fun splitBefore(i: Int) {
         if (i <= 0) return
@@ -848,3 +863,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         if (u != null && d != null) c.subtitles.save(u, d)
     }
 }
+
+
+/** O que acontece depois de uma palavra. */
+enum class WordAfter(val label: String) { Continue("Segue na linha"), NewLine("Pula linha"), NewCue("Nova legenda") }

@@ -122,6 +122,9 @@ fun SubtitleOverlay(
                 var pinching = false
                 var cx = 0f
                 var cy = 0f
+                // diferença entre o centro pedido e o desenhado (Parede 3D, cenário andando…)
+                var offX = 0f; var offY = 0f
+                var halfX = 0f; var halfY = 0f
                 var panAcc = Offset.Zero
                 var zoomAcc = 1f
                 pinchPct = 100
@@ -141,6 +144,10 @@ fun SubtitleOverlay(
                             started = true
                             val (x, y) = latestDoc.cuePosition(c)
                             cx = x; cy = y
+                            union(boxes[0])?.let { b ->
+                                offX = b.centerX() / size.width - x; offY = b.centerY() / size.height - y
+                                halfX = b.width() / 2f / size.width; halfY = b.height() / 2f / size.height
+                            }
                             dragging = true
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         } else continue
@@ -172,6 +179,14 @@ fun SubtitleOverlay(
                     if (onWord) continue
                     cx += pan.x / size.width
                     cy += pan.y / size.height
+                    // trava na borda DE VERDADE: o centro pedido não passa do que cabe na tela.
+                    // Antes ele seguia o dedo para fora enquanto o texto parava; para voltar era
+                    // preciso desfazer o excesso (parecia que não mexia).
+                    union(boxes[0])?.let { b -> halfX = b.width() / 2f / size.width; halfY = b.height() / 2f / size.height }
+                    val minX = 0.04f + halfX - offX; val maxX = 0.96f - halfX - offX
+                    val minY = 0.03f + halfY - offY; val maxY = 0.97f - halfY - offY
+                    cx = if (minX <= maxX) cx.coerceIn(minX, maxX) else 0.5f - offX
+                    cy = if (minY <= maxY) cy.coerceIn(minY, maxY) else 0.5f - offY
                     // ímã no centro horizontal e no centro vertical
                     val nx = if (abs(cx - 0.5f) < 0.025f) 0.5f else cx
                     val ny = if (abs(cy - 0.5f) < 0.02f) 0.5f else cy

@@ -40,6 +40,8 @@ data class SubWord(
     val breakAfter: Boolean = false,
     /** Mantém esta palavra e a próxima na MESMA legenda (o usuário juntou). */
     val joinNext: Boolean = false,
+    /** Aparece junto com a palavra anterior (mesmo instante), em vez de na hora dela. */
+    val withPrev: Boolean = false,
     /** Confiança do reconhecimento (0..1); baixa = sublinhar para revisão. */
     val confidence: Float = 1f,
     /**
@@ -1177,5 +1179,31 @@ object SubtitlePresets {
         // a última palavra é destaque: o card mostra também o visual do destaque
         val words = listOf("Assim", "fica", "sua", "legenda").mapIndexed { i, w -> SubWord(w, i * 400L, i * 400L + 380, style = if (i == 3) WordStyle(accent = true) else WordStyle()) }
         return SubtitleDoc(words, style.copy(positionX = 0.5f, positionY = 0.5f, maxLines = 1, maxWordsPerLine = maxOf(2, style.maxWordsPerLine)))
+    }
+}
+
+
+/**
+ * "Aparece junto com a anterior": no desenho, a palavra marcada entra no mesmo instante da
+ * anterior (em cadeia: três palavras marcadas entram todas com a primeira). O tempo original
+ * fica guardado; desmarcar volta ao normal.
+ */
+object TogetherTiming {
+    private var lastIn: SubtitleDoc? = null
+    private var lastOut: SubtitleDoc? = null
+
+    @Synchronized
+    fun resolve(doc: SubtitleDoc): SubtitleDoc {
+        if (doc === lastIn) return lastOut!!
+        val out = if (doc.words.none { it.withPrev }) doc else {
+            val ws = doc.words.toMutableList()
+            for (i in 1 until ws.size) {
+                val w = ws[i]
+                if (w.withPrev && ws[i - 1].startMs < w.startMs) ws[i] = w.copy(startMs = ws[i - 1].startMs)
+            }
+            doc.copy(words = ws)
+        }
+        lastIn = doc; lastOut = out
+        return out
     }
 }
