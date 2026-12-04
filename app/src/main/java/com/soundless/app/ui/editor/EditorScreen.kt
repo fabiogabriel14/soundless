@@ -162,7 +162,7 @@ fun EditorScreen(
     // a prévia ocupa no máximo ~40% da altura da tela (22% com o teclado aberto)
     // a prévia tem altura ajustável: arraste a alça abaixo dela (toque alterna pequena/grande)
     val screenH = LocalConfiguration.current.screenHeightDp
-    var stageFrac by rememberSaveable { mutableStateOf(if (screenH < 720) 0.24f else 0.28f) }
+    var stageFrac by rememberSaveable { mutableStateOf(if (screenH < 720) 0.27f else 0.32f) }
     val maxStage = (screenH * if (keyboard) 0.22f else stageFrac).dp
 
     Box(Modifier.fillMaxSize()) {
@@ -203,7 +203,7 @@ fun EditorScreen(
                 }
             }
             if (!keyboard) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 val cutting = tab == 1
                 Timeline(
                     u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
@@ -217,9 +217,10 @@ fun EditorScreen(
                     playing = playing,
                     showZoomButtons = cutting,
                 )
-                Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor)
-                // medidor só no Áudio, mas o espaço dele fica reservado nas outras abas
-                Box(Modifier.fillMaxWidth().height(24.dp)) { if (tab == 0) MeterStrip(vm, u.monitor, playing) }
+                // medidor do Áudio fica DENTRO da linha do play (espaço que sobrava): a prévia ganha a altura
+                Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor) {
+                    if (tab == 0) MeterStrip(vm, u.monitor, playing)
+                }
             }
         }
         // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
@@ -229,12 +230,12 @@ fun EditorScreen(
         Column(
             Modifier
                 .weight(1f)
-                .padding(top = if (keyboard) 4.dp else 6.dp)
+                .padding(top = 4.dp)
                 .glass(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
         ) {
             if (!keyboard) StageHandle(
                 onDrag = { dy -> stageFrac = (stageFrac + dy / screenH).coerceIn(0.16f, 0.55f) },
-                onToggle = { stageFrac = if (stageFrac < 0.36f) 0.46f else 0.24f },
+                onToggle = { stageFrac = if (stageFrac < 0.38f) 0.48f else 0.3f },
             )
             if (!keyboard) TabBar(tab, su.doc?.isEmpty == false, u.cuts.keep != null || u.edit.movesVideo, u.music.enabled) { tab = it }
 
@@ -485,8 +486,9 @@ private fun Transport(
     onPlay: () -> Unit,
     onLoop: () -> Unit,
     onMonitor: (Monitor) -> Unit,
+    middle: @Composable () -> Unit = {},
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(42.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = onPlay),
             contentAlignment = Alignment.Center,
@@ -503,7 +505,7 @@ private fun Transport(
                 style = Type.Small.copy(color = if (trimmed) Palette.Signal else Palette.TextFaint),
             )
         }
-        Spacer(Modifier.weight(1f))
+        Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { middle() }
         IconBtn(Ph.Repeat, "Repetir", onLoop, active = u.loop, size = 38.dp)
     }
 }
@@ -523,23 +525,28 @@ private fun MeterStrip(vm: EditorViewModel, monitor: Monitor, playing: Boolean) 
             red = m.reductionDb; out = m.outputDb; lufs = m.shortTermLufs; err = vm.live.engineError
         }
     }
-    err?.let {
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val e = err
+    if (e != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Ph.WarningCircleFill, null, tint = Palette.Danger, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
-            Text(it, style = Type.Small.copy(color = Palette.Text))
+            Text(e, style = Type.Small.copy(color = Palette.Text), maxLines = 2)
         }
+        return
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            if (monitor == Monitor.Processed && playing) String.format(Locale.US, "−%.1f dB ruído", red) else "— ruído",
-            style = Type.Value.copy(color = Palette.Signal, fontSize = Type.Small.fontSize), modifier = Modifier.width(98.dp),
-        )
-        SegmentMeter(((out + 60f) / 60f).coerceIn(0f, 1f), if (monitor == Monitor.Processed) Palette.Signal else Palette.Raw, Modifier.weight(1f), segments = 24)
-        Text(
-            if (lufs > -69f && playing) String.format(Locale.US, "%.0f LUFS", lufs) else "— LUFS",
-            style = Type.Value.copy(color = Palette.TextDim, fontSize = Type.Small.fontSize), modifier = Modifier.width(72.dp).padding(start = 8.dp),
-        )
+    // compacto, ao lado do play: ruído tirado em cima, nível embaixo
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (monitor == Monitor.Processed && playing) String.format(Locale.US, "−%.1f dB ruído", red) else "— ruído",
+                style = Type.Value.copy(color = Palette.Signal, fontSize = Type.Small.fontSize), modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (lufs > -69f && playing) String.format(Locale.US, "%.0f LUFS", lufs) else "— LUFS",
+                style = Type.Value.copy(color = Palette.TextDim, fontSize = Type.Small.fontSize),
+            )
+        }
+        SegmentMeter(((out + 60f) / 60f).coerceIn(0f, 1f), if (monitor == Monitor.Processed) Palette.Signal else Palette.Raw, Modifier.fillMaxWidth().padding(top = 4.dp), segments = 20)
     }
 }
 
