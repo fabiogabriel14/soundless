@@ -158,6 +158,7 @@ class FontRegistry(private val context: Context) {
         Builtin(FontEntry("graduate", "Graduate", "Retrô"), "fonts/Graduate-Regular.ttf", null, null),
         Builtin(FontEntry("fascinate", "Fascinate", "Retrô"), "fonts/Fascinate-Regular.ttf", null, null),
         Builtin(FontEntry("sonsie", "Sonsie One", "Retrô"), "fonts/SonsieOne-Regular.ttf", null, null),
+        Builtin(FontEntry("maloca", "Maloca", "Retrô"), "fonts/Maloca-Regular.ttf", null, null),
         Builtin(FontEntry("rye", "Rye", "Retrô"), "fonts/Rye-Regular.ttf", null, null),
         Builtin(FontEntry("sancreek", "Sancreek", "Retrô"), "fonts/Sancreek-Regular.ttf", null, null),
         Builtin(FontEntry("space_grotesk", "Space Grotesk", "Técnica"), "fonts/SpaceGrotesk.ttf", null, 700),

@@ -114,6 +114,12 @@ object DynamicThemes {
 
     val all = threeDThemes + markThemes + aestheticThemes + listOf(
         DynamicTheme(
+            "maloca", "Maloca", "Texto forte + palavra tônica na fonte do logo da Maloca, em vermelho.",
+            SubtitleStyle(fontId = "anton", sizePct = 4.8f, strokePct = 12f, strokeColor = 0xFF1A0705.toInt(), color = W, activeColor = W,
+                animation = SubAnimation.Fade, positionY = 0.6f),
+            "maloca", listOf(0xFFD82526.toInt()), 2.0f, SubAnimation.Slam, accentUpper = true,
+        ),
+        DynamicTheme(
             "editorial", "Editorial", "Sem serifa limpa + serifa itálica nas palavras de peso.",
             SubtitleStyle(fontId = "inter", sizePct = 4.6f, uppercase = false, strokePct = 0f, shadow = true,
                 color = W, activeColor = W, animation = SubAnimation.Fade, positionY = 0.58f),

@@ -286,6 +286,39 @@ class E2eTest {
         }
     }
 
+    /** Modelo Maloca: palavra tônica na fonte do logo, em vermelho. Folha para revisão. */
+    @Test
+    fun f9m_malocaTheme() = runBlocking {
+        val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+        val fonts = (ctx.applicationContext as SoundlessApp).container.fonts
+        val rr = com.soundless.app.subtitles.SubtitleRenderer(fonts)
+        val theme = com.soundless.app.core.DynamicThemes.byId("maloca")
+        assertEquals("maloca", theme.id)
+        val src = SubtitleDoc(words("hoje tem chopp gelado aqui na maloca pessoal", 0, 380))
+        val d = com.soundless.app.core.DynamicLayout.generate(src, theme, com.soundless.app.core.Energy.Mid)
+        val cs = d.cues()
+        val times = longArrayOf(200, 700, 1300, 1900, 2600, 3200)
+        val W = 270; val H = 480
+        val sheet = android.graphics.Bitmap.createBitmap(W * 3, H * 2 + 200, android.graphics.Bitmap.Config.ARGB_8888)
+        val sc = android.graphics.Canvas(sheet)
+        sc.drawColor(0xFF161616.toInt())
+        val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
+        times.forEachIndexed { i, t ->
+            val c = android.graphics.Canvas(bmp)
+            // fundo de "foto" de bar: gradiente quente
+            c.drawPaint(android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 540f, 960f, 0xFF3B2418.toInt(), 0xFF8A5A2B.toInt(), android.graphics.Shader.TileMode.CLAMP) })
+            rr.draw(c, 540, 960, d, cs, t)
+            sc.drawBitmap(bmp, android.graphics.Rect(0, 0, 540, 960), android.graphics.Rect((i % 3) * W, (i / 3) * H, (i % 3) * W + W - 2, (i / 3) * H + H - 2), null)
+        }
+        // amostra da fonte pura
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = fonts.typeface("maloca"); textSize = 64f; color = 0xFFD82526.toInt() }
+        sc.drawText("MALOCA ÇÃO 0123!", 16f, H * 2 + 90f, p)
+        p.color = android.graphics.Color.WHITE
+        sc.drawText("ABCDEFGHIJKLMNOPQ", 16f, H * 2 + 170f, p)
+        File(outDir, "maloca.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        assertTrue("fonte Maloca não carregou", fonts.typeface("maloca") != android.graphics.Typeface.DEFAULT_BOLD)
+    }
+
     /** Família Aesthetic: frase fantasma que acende, destaque em neon, linhas escalonadas. */
     @Test
     fun f6_aestheticThemes() = runBlocking {
