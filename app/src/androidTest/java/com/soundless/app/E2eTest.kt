@@ -344,6 +344,13 @@ class E2eTest {
             return rr.draw(android.graphics.Canvas(bmp), 540, 960, d, d.cues(), t).size
         }
         log("junto: caixas no instante 850 ms = ${visibleAt(st, 850)}")
+        // "Maloca." numa legenda separada (quebra automática): juntar com "cervejaria"
+        val w2 = base.words.toMutableList(); w2[2] = w2[2].copy(breakAfter = true)
+        val split = base.copy(words = w2)
+        assertTrue(split.cues().none { 2 in it.wordIdx && 3 in it.wordIdx })
+        w2[2] = w2[2].copy(breakAfter = false, joinNext = true)
+        val joined = base.copy(words = w2)
+        assertTrue("cervejaria e maloca não ficaram na mesma legenda", joined.cues().any { 2 in it.wordIdx && 3 in it.wordIdx })
     }
 
     /** Modelo Maloca: palavra tônica na fonte do logo, em vermelho. Folha para revisão. */

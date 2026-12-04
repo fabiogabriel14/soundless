@@ -639,8 +639,9 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     /** O que vem depois da palavra [i]: segue na linha, pula linha ou começa legenda nova. */
     fun setAfter(i: Int, after: WordAfter) = word(i, coalesce = false) {
         when (after) {
-            WordAfter.Continue -> it.copy(lineBreak = false, breakAfter = false)
-            WordAfter.NewLine -> it.copy(lineBreak = true, breakAfter = false)
+            // "junto": força a próxima palavra na MESMA legenda (mesmo que a divisão automática separasse)
+            WordAfter.Continue -> it.copy(lineBreak = false, breakAfter = false, joinNext = true)
+            WordAfter.NewLine -> it.copy(lineBreak = true, breakAfter = false, joinNext = true)
             WordAfter.NewCue -> it.copy(lineBreak = false, breakAfter = true, joinNext = false)
         }
     }
@@ -866,4 +867,4 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
 
 /** O que acontece depois de uma palavra. */
-enum class WordAfter(val label: String) { Continue("Segue na linha"), NewLine("Pula linha"), NewCue("Nova legenda") }
+enum class WordAfter(val label: String) { Continue("Mesma linha"), NewLine("Linha de baixo"), NewCue("Legenda nova") }

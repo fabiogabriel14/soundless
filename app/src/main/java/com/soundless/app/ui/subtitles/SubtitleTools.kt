@@ -441,7 +441,9 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
         LaunchedEffect(text) { if (text != w.text) vm.wordText(selected, text) }
         val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
-        Overline("Texto da palavra")
+        val head = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+        LaunchedEffect(selected) { kotlinx.coroutines.delay(60); runCatching { head.bringIntoView() } }
+        Overline("Texto da palavra", Modifier.bringIntoViewRequester(head))
         BasicTextField(
             value = text,
             onValueChange = { text = it.take(40) },
@@ -470,14 +472,21 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
             )
         }
         // o que vem depois dela
-        Overline("Depois desta palavra", Modifier.padding(top = 12.dp))
+        val nextWord = doc.words.getOrNull(selected + 1)?.text?.trim()
+        if (nextWord != null) Overline("“$nextWord” fica", Modifier.padding(top = 12.dp))
         val after = when { w.breakAfter -> WordAfter.NewCue; w.lineBreak -> WordAfter.NewLine; else -> WordAfter.Continue }
-        Segmented(WordAfter.entries.toList(), after, { it.label }, { a -> vm.setAfter(selected, a) }, Modifier.fillMaxWidth().padding(top = 6.dp))
-        Text(
-            when (after) {
-                WordAfter.Continue -> "A próxima palavra fica na mesma linha."
-                WordAfter.NewLine -> "A próxima palavra vai para a linha de baixo, na mesma legenda."
-                WordAfter.NewCue -> "A próxima palavra começa uma legenda nova (esta some)."
+        val sameCue = remember(doc, selected) { doc.cues().any { selected in it.wordIdx && (selected + 1) in it.wordIdx } }
+        // sem quebra marcada mas em legendas diferentes (divisão automática): nenhuma opção acesa
+        if (nextWord != null) Segmented(
+            WordAfter.entries.toList(), if (after == WordAfter.NewCue || !sameCue) WordAfter.NewCue else after, { it.label },
+            { a -> vm.setAfter(selected, a) }, Modifier.fillMaxWidth().padding(top = 6.dp),
+        )
+        if (nextWord != null) Text(
+            when {
+                !sameCue && after != WordAfter.NewCue -> "Hoje “$nextWord” está em outra legenda. Toque em “Mesma linha” ou “Linha de baixo” para juntar."
+                after == WordAfter.Continue -> "“$nextWord” aparece junto, na mesma linha."
+                after == WordAfter.NewLine -> "“$nextWord” aparece junto, na linha de baixo."
+                else -> "“$nextWord” começa uma legenda nova."
             },
             style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.padding(top = 4.dp),
         )
