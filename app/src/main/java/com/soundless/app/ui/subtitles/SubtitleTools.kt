@@ -156,6 +156,8 @@ fun SubtitleTools(
                 onSelect = { tool = tools[it] },
             )
         }
+        // palavra escolhida no Texto: barra fixa (não rola com a lista)
+        if (!compact && tool == SubTool.Text && selected != null && selected in doc.words.indices) TextWordBar(vm, doc, selected)
         // prévia fixa (não rola junto) nas ferramentas de visual: dá para ver o resultado enquanto ajusta
         if (!compact && tool in setOf(SubTool.Effects, SubTool.Style, SubTool.Color, SubTool.Font)) {
             val sample = remember(doc, selected) { previewSample(doc, selected) }
@@ -429,21 +431,24 @@ private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundl
     }
 }
 
-@kotlin.OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+/**
+ * Barra FIXA da palavra escolhida (não rola com a lista): editar o texto, levar para a linha
+ * de baixo, excluir. Fica à vista enquanto você desce a lista e vê o resultado na prévia.
+ */
 @UnstableApi
 @Composable
-private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, host: SubtitleHost) {
+private fun TextWordBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int) {
     val focus = LocalFocusManager.current
-    if (selected != null) {
-        val w = doc.words[selected]
-        // o texto é salvo enquanto você digita
-        var text by remember(selected) { mutableStateOf(w.text) }
-        LaunchedEffect(text) { if (text != w.text) vm.wordText(selected, text) }
-        val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        val head = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-        LaunchedEffect(selected) { kotlinx.coroutines.delay(60); runCatching { head.bringIntoView() } }
-        Overline("Texto da palavra", Modifier.bringIntoViewRequester(head))
+    val w = doc.words[selected]
+    var text by remember(selected) { mutableStateOf(w.text) }
+    LaunchedEffect(text) { if (text != w.text) vm.wordText(selected, text) }
+    val cue = remember(doc, selected) { doc.cues().firstOrNull { selected in it.wordIdx } }
+    val first = cue == null || cue.wordIdx.first() == selected
+    val prevBreak = selected > 0 && doc.words[selected - 1].lineBreak
+    Column(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            .card(RoundedCornerShape(12.dp)).border(1.dp, Palette.Signal.copy(alpha = 0.4f), RoundedCornerShape(12.dp)).padding(10.dp),
+    ) {
         BasicTextField(
             value = text,
             onValueChange = { text = it.take(40) },
@@ -452,111 +457,75 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
             cursorBrush = SolidColor(Palette.Signal),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .bringIntoViewRequester(bring)
-                .onFocusEvent { if (it.isFocused) scope.launch { kotlinx.coroutines.delay(350); bring.bringIntoView() } }
-                .padding(top = 6.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Palette.Bg)
-                .border(1.dp, Palette.Signal.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Palette.Bg).padding(horizontal = 10.dp, vertical = 8.dp),
         )
-        // quando ela aparece
-        if (selected > 0) {
-            val prev = doc.words[selected - 1].text.trim()
-            Overline("Quando aparece", Modifier.padding(top = 12.dp))
-            Segmented(
-                listOf(false, true), w.withPrev, { if (it) "Junto com “$prev”" else "Na hora dela" },
-                { on -> vm.setWithPrev(selected, on) }, Modifier.fillMaxWidth().padding(top = 6.dp),
-            )
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!first) Chip("Separar daqui", false, { vm.splitBefore(selected) }, icon = Ph.Scissors)
+            if (!first) Chip("Descer de linha", prevBreak, { vm.toggleLineBreak(selected - 1) })
+            Chip("Excluir", false, { vm.deleteWord(selected) }, icon = Ph.Trash)
         }
-        // o que vem depois dela
-        val nextWord = doc.words.getOrNull(selected + 1)?.text?.trim()
-        if (nextWord != null) Overline("“$nextWord” fica", Modifier.padding(top = 12.dp))
-        val after = when { w.breakAfter -> WordAfter.NewCue; w.lineBreak -> WordAfter.NewLine; else -> WordAfter.Continue }
-        val sameCue = remember(doc, selected) { doc.cues().any { selected in it.wordIdx && (selected + 1) in it.wordIdx } }
-        // sem quebra marcada mas em legendas diferentes (divisão automática): nenhuma opção acesa
-        if (nextWord != null) Segmented(
-            WordAfter.entries.toList(), if (after == WordAfter.NewCue || !sameCue) WordAfter.NewCue else after, { it.label },
-            { a -> vm.setAfter(selected, a) }, Modifier.fillMaxWidth().padding(top = 6.dp),
-        )
-        if (nextWord != null) Text(
-            when {
-                !sameCue && after != WordAfter.NewCue -> "Hoje “$nextWord” está em outra legenda. Toque em “Mesma linha” ou “Linha de baixo” para juntar."
-                after == WordAfter.Continue -> "“$nextWord” aparece junto, na mesma linha."
-                after == WordAfter.NewLine -> "“$nextWord” aparece junto, na linha de baixo."
-                else -> "“$nextWord” começa uma legenda nova."
-            },
-            style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.padding(top = 4.dp),
-        )
-        Row(Modifier.padding(top = 10.dp, bottom = 6.dp)) {
-            Chip("Excluir palavra", false, { vm.deleteWord(selected) }, icon = Ph.Trash)
-        }
-        Divider()
     }
+}
 
-    // modo "organizar": escolher quais palavras aparecem juntas na mesma legenda
-    var organize by rememberSaveable { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-        Overline("Transcrição", Modifier.weight(1f))
-        Chip("Juntar / separar", organize, { organize = !organize }, icon = Ph.Scissors)
-    }
+/**
+ * A transcrição como ela vai aparecer: cada cartão é UMA legenda na tela, com as linhas dela.
+ * ✂ entre duas palavras separa a legenda ali; "Juntar" une com a de baixo.
+ */
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@UnstableApi
+@Composable
+private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, host: SubtitleHost) {
     val cues = remember(doc) { doc.cues() }
-    if (organize) {
-        Hint("Cada cartão é uma legenda. Toque na ✂ para começar uma legenda nova ali; toque em “Juntar” para unir com a de baixo.")
-        cues.forEachIndexed { k, cue ->
-            Column(
-                Modifier.fillMaxWidth().padding(top = 8.dp).card(RoundedCornerShape(12.dp))
-                    .border(1.dp, Palette.Line, RoundedCornerShape(12.dp)).padding(10.dp),
-            ) {
-                Text(fmtTime(cue.startMs), style = Type.Value.copy(color = Palette.TextFaint, fontSize = Type.Small.fontSize))
+    Hint("Cada cartão é uma legenda na tela. Toque em ✂ entre duas palavras para separar ali; “Juntar” une com a de baixo. Toque numa palavra para editar.")
+    cues.forEachIndexed { k, cue ->
+        val playing = positionMs >= cue.startMs && positionMs < cue.endMs
+        Column(
+            Modifier.fillMaxWidth().padding(top = 8.dp).card(RoundedCornerShape(12.dp))
+                .border(1.dp, if (playing) Palette.Signal.copy(alpha = 0.6f) else Palette.Line, RoundedCornerShape(12.dp)).padding(10.dp),
+        ) {
+            Text(
+                fmtTime(cue.startMs), style = Type.Value.copy(color = if (playing) Palette.Signal else Palette.TextFaint, fontSize = Type.Small.fontSize),
+                modifier = Modifier.clickable { host.seek(cue.startMs + 10) },
+            )
+            // linhas da legenda (quebra de linha = linha nova aqui também)
+            val lines = mutableListOf(mutableListOf<Int>())
+            cue.wordIdx.forEach { i -> lines.last() += i; if (doc.words[i].lineBreak && i != cue.wordIdx.last()) lines += mutableListOf<Int>() }
+            lines.forEach { line ->
                 FlowRow(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    cue.wordIdx.forEachIndexed { pos, i ->
+                    line.forEachIndexed { pos, i ->
                         if (pos > 0) {
-                            // tesoura entre as palavras: a legenda nova começa aqui
                             Box(
-                                Modifier.padding(horizontal = 2.dp).size(26.dp).clip(RoundedCornerShape(6.dp))
-                                    .clickable { vm.splitBefore(i) },
+                                Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).clickable { vm.splitBefore(i) },
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(Ph.Scissors, "Separar aqui", tint = Palette.TextFaint, modifier = Modifier.size(13.dp)) }
+                            ) { Icon(Ph.Scissors, "Separar aqui", tint = Palette.TextFaint, modifier = Modifier.size(12.dp)) }
                         }
-                        Text(doc.words[i].text.trim(), style = Type.Body, modifier = Modifier.padding(vertical = 3.dp))
+                        val w = doc.words[i]
+                        val on = i == selected
+                        Text(
+                            w.text.trim(),
+                            style = Type.Body.copy(
+                                color = when { on -> Palette.Bg; !w.style.isEmpty -> Palette.Signal; else -> Palette.Text },
+                                textDecoration = if (w.confidence < 0.55f) TextDecoration.Underline else null,
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (on) Palette.Signal else Palette.Panel)
+                                .clickable { vm.select(i); host.pause(); host.seek(w.startMs + 10) }
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                        )
                     }
                 }
             }
-            if (k < cues.lastIndex) {
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
-                    Chip("Juntar", false, { vm.joinWithNext(cue.wordIdx.last()) }, icon = Ph.ArrowsInSimple)
-                }
-            }
         }
-        return
-    }
-    Text("sublinhado = conferir", style = Type.Small.copy(color = Palette.Signal), modifier = Modifier.padding(bottom = 2.dp))
-    cues.forEach { cue ->
-        val playing = positionMs >= cue.startMs && positionMs < cue.endMs
-        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-            Text(
-                fmtTime(cue.startMs), style = Type.Value.copy(color = if (playing) Palette.Signal else Palette.TextFaint, fontSize = Type.Small.fontSize),
-                modifier = Modifier.width(48.dp).padding(top = 6.dp).clickable { host.seek(cue.startMs) },
-            )
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                cue.wordIdx.forEach { i ->
-                    val w = doc.words[i]
-                    val on = i == selected
-                    Text(
-                        w.text.trim(),
-                        style = Type.Body.copy(
-                            color = when { on -> Palette.Bg; !w.style.isEmpty -> Palette.Signal; else -> Palette.Text },
-                            textDecoration = if (w.confidence < 0.55f) TextDecoration.Underline else null,
-                        ),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (on) Palette.Signal else Palette.Panel)
-                            .clickable { vm.select(i); host.pause(); host.seek(w.startMs + 10) }
-                            .padding(horizontal = 7.dp, vertical = 4.dp),
-                    )
+        if (k < cues.lastIndex) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.joinWithNext(cue.wordIdx.last()) }.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Ph.ArrowsInSimple, null, tint = Palette.TextFaint, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Juntar", style = Type.Small.copy(color = Palette.TextDim))
                 }
             }
         }
