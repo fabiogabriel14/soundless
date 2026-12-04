@@ -28,6 +28,7 @@ import com.soundless.app.subtitles.Transcriber
 import com.soundless.app.subtitles.WhisperModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
 import org.junit.Test
@@ -284,6 +285,42 @@ class E2eTest {
             log("som da voz '$id' com limpeza ligada: diferença = %.1f dB".format(diffDb))
             assertTrue("$id quase não muda o som (%.1f dB)".format(diffDb), diffDb > -10)
         }
+    }
+
+    /**
+     * Parede 3D: a caixa de seleção (e o toque) tem que cair em cima do texto desenhado,
+     * com a perspectiva e com o cenário andando. Antes ficava no lugar "reto".
+     */
+    @Test
+    fun f9s_wall3dSelectionBox() {
+        val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+        val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        val W = 540; val H = 960
+        val base = SubtitleDoc(words("cervejaria maloca", 0, 600))
+        val doc = base.copy(style = base.style.copy(wall3d = true, positionY = 0.75f, animation = com.soundless.app.core.SubAnimation.None, color = android.graphics.Color.WHITE, activeColor = android.graphics.Color.WHITE, strokePct = 0f, shadow = false))
+        // cenário que andou 12% para a esquerda e 6% para cima desde o começo da legenda
+        val scene: (Long, FloatArray) -> Boolean = { ms, out -> out[0] = -0.12f * ms / 1000f; out[1] = -0.06f * ms / 1000f; true }
+        val sheet = android.graphics.Bitmap.createBitmap(W * 2, H, android.graphics.Bitmap.Config.ARGB_8888)
+        listOf<((Long, FloatArray) -> Boolean)?>(null, scene).forEachIndexed { k, sc ->
+            val bmp = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(android.graphics.Color.BLACK)
+            val c = android.graphics.Canvas(bmp)
+            val boxes = rr.draw(c, W, H, doc, doc.cues(), 900, scene = sc)
+            // caixa do que foi desenhado de verdade
+            var l = W; var t = H; var r = -1; var b = -1
+            for (y in 0 until H step 2) for (x in 0 until W step 2) if ((bmp.getPixel(x, y) and 0xFF) > 60) { l = minOf(l, x); r = maxOf(r, x); t = minOf(t, y); b = maxOf(b, y) }
+            val u = android.graphics.RectF(boxes.first().rect); boxes.forEach { u.union(it.rect) }
+            val ink = android.graphics.RectF(l.toFloat(), t.toFloat(), r.toFloat(), b.toFloat())
+            val inter = android.graphics.RectF()
+            val iou = if (inter.setIntersect(u, ink)) inter.width() * inter.height() / (u.width() * u.height() + ink.width() * ink.height() - inter.width() * inter.height()) else 0f
+            log("parede 3D ${if (sc == null) "parada" else "andando"}: seleção $u, texto $ink, IoU %.2f".format(iou))
+            c.drawRect(u, android.graphics.Paint().apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 3f; color = 0xFFFFC107.toInt() })
+            android.graphics.Canvas(sheet).drawBitmap(bmp, (k * W).toFloat(), 0f, null)
+            assertTrue("seleção fora do texto na parede 3D (IoU $iou)", iou > 0.7f)
+            // tocar no meio do texto acha uma palavra
+            assertNotNull("toque no texto não achou palavra", rr.hitTest(boxes, ink.centerX(), ink.centerY(), 10f))
+        }
+        File(outDir, "parede3d_selecao.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
     }
 
     /** Modelo Maloca: palavra tônica na fonte do logo, em vermelho. Folha para revisão. */

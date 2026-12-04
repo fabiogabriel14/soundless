@@ -301,21 +301,24 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val blockLeft = cx - blockW / 2f
         var top = cy - totalH / 2f
 
+        // Parede 3D: a legenda anda com o cenário desde que apareceu e fica em perspectiva.
+        // Essa transformação entra também no mapa para a tela: senão a seleção e o toque
+        // ficam no lugar "reto" enquanto a legenda aparece em outro (seleção fora do esquadro).
+        val wallM = Matrix()
+        if (st.wall3d) {
+            wall3dMatrix(9f, st.wallAngle, cx, cy, max(blockW, totalH), wallM)
+            val sc = sceneNow
+            if (sc != null && sc(timeMs, sA) && sc(cue.startMs, sB)) {
+                wallM.postTranslate((sA[0] - sB[0]) * width, (sA[1] - sB[1]) * height)
+            }
+        }
         val save = canvas.save()
         if (rot != 0f) canvas.rotate(rot, cx, cy)
         if (fit < 1f) canvas.scale(fit, fit, cx, cy)
-        val toScreen = Matrix().apply {
+        if (st.wall3d) canvas.concat(wallM)
+        val toScreen = Matrix(wallM).apply {
             if (fit < 1f) postScale(fit, fit, cx, cy)
             if (rot != 0f) postRotate(rot, cx, cy)
-        }
-
-        // Parede 3D: a legenda anda com o cenário desde que apareceu e fica em perspectiva
-        if (st.wall3d) {
-            val sc = sceneNow
-            if (sc != null && sc(timeMs, sA) && sc(cue.startMs, sB)) {
-                canvas.translate((sA[0] - sB[0]) * width, (sA[1] - sB[1]) * height)
-            }
-            apply3d(canvas, 9f, st.wallAngle, cx, cy, max(blockW, totalH))
         }
 
         // transição do bloco (entrada/saída)
@@ -1232,6 +1235,18 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
     private fun shade(c: Int, k: Float): Int {
         val r = ((c shr 16 and 255) * k).toInt(); val g = ((c shr 8 and 255) * k).toInt(); val b = ((c and 255) * k).toInt()
         return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    /** Mesma perspectiva do [apply3d], como matriz (para mapear o toque e a seleção). */
+    private fun wall3dMatrix(rx: Float, ry: Float, cx: Float, cy: Float, extent: Float, out: Matrix) {
+        camera.save()
+        camera.setLocation(0f, 0f, -max(8f, extent / 72f * 3.2f))
+        camera.rotateX(rx)
+        camera.rotateY(ry)
+        camera.getMatrix(out)
+        camera.restore()
+        out.preTranslate(-cx, -cy)
+        out.postTranslate(cx, cy)
     }
 
     private fun apply3d(canvas: Canvas, rx: Float, ry: Float, cx: Float, cy: Float, extent: Float) {
