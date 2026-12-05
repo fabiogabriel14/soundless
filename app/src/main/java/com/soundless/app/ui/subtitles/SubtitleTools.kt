@@ -180,6 +180,8 @@ fun SubtitleTools(
                     Icon(Ph.X, "Fechar", tint = Palette.TextFaint, modifier = Modifier.size(14.dp))
                 }
             }
+            // alvo "Legenda desta tela" (sem palavra escolhida): as ferramentas mexem só nela
+            val blockFirst = if (selected == null && u.moveScope == MoveScope.Block) vm.blockStart(null, positionMs) else null
             when (tool) {
                 SubTool.Dynamic -> DynamicTool(vm, doc, u.dynamicTheme, u.energy, u.dynamicApplied)
                 SubTool.Templates -> TemplatesTool(vm, doc)
@@ -188,9 +190,9 @@ fun SubtitleTools(
                 SubTool.Translate -> TranslateTool(vm, doc, u, host)
                 SubTool.Emoji -> EmojiTool(vm, doc, selected, u.autoEmoji, host)
                 SubTool.Text -> TextTool(vm, doc, selected, positionMs, host)
-                SubTool.Font -> FontTool(vm, doc, selected, host)
-                SubTool.Color -> ColorTool(vm, doc, selected)
-                SubTool.Style -> StyleTool(vm, doc, selected)
+                SubTool.Font -> FontTool(vm, doc, selected, host, blockFirst)
+                SubTool.Color -> ColorTool(vm, doc, selected, blockFirst)
+                SubTool.Style -> StyleTool(vm, doc, selected, blockFirst)
                 SubTool.Position -> PositionTool(vm, doc, selected, u.moveScope, positionMs)
                 SubTool.Timing -> TimingTool(vm, doc, selected, positionMs, media.durationMs, host, peaks)
                 SubTool.Lyric -> LyricTool(vm, u.lyric)
@@ -534,9 +536,24 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
 
 @UnstableApi
 @Composable
-private fun FontTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, host: SubtitleHost) {
+private fun FontTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, host: SubtitleHost, blockFirst: Int?) {
     val user by vm.userFonts.collectAsState()
     val word = selected?.let { doc.words[it] }
+    if (word == null && blockFirst != null) {
+        // só a legenda da tela
+        TargetNote("Mudando só a legenda desta tela.")
+        val ws = doc.words[blockFirst].style
+        FontPicker(vm.fonts, user, ws.fontId, { id -> vm.blockWordStyle(blockFirst) { it.copy(fontId = id) } }, host.pickFont, { vm.deleteFont(it.id) }, allowInherit = true)
+        ParamFader(
+            "Tamanho desta legenda", ws.scale ?: 1f, 0.5f..2.5f, 1f, { String.format(Locale.US, "%.0f%%", it * 100) },
+            { v -> vm.setBlockScale(blockFirst, v) }, step = 0.05f,
+        )
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Negrito", ws.bold == true, { val on = ws.bold != true; vm.blockWordStyle(blockFirst) { it.copy(bold = if (on) true else null) } }, icon = Ph.TextB)
+            Chip("Itálico", ws.italic == true, { val on = ws.italic != true; vm.blockWordStyle(blockFirst) { it.copy(italic = if (on) true else null) } }, icon = Ph.TextItalic)
+        }
+        return
+    }
     if (word == null) {
         FontPicker(vm.fonts, user, doc.style.fontId, { id -> if (id != null) vm.style { it.copy(fontId = id) } }, host.pickFont, { vm.deleteFont(it.id) })
         Hint("Segure uma fonte enviada por você para removê-la.")
@@ -562,7 +579,14 @@ private fun FontTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, h
 
 @UnstableApi
 @Composable
-private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
+private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, blockFirst: Int?) {
+    if (selected == null && blockFirst != null) {
+        TargetNote("Mudando só a legenda desta tela.")
+        val ws = doc.words[blockFirst].style
+        LabeledRow("Cor desta legenda") { ColorRow(ws.color, { c -> vm.blockWordStyle(blockFirst) { it.copy(color = c) } }, allowNone = true, noneLabel = "Geral") }
+        LabeledRow("Caixa atrás das palavras") { ColorRow(ws.highlight, { c -> vm.blockWordStyle(blockFirst) { it.copy(highlight = c) } }, allowNone = true, noneLabel = "Sem") }
+        return
+    }
     if (selected == null) {
         val st = doc.style
         LabeledRow("Texto") { ColorRow(st.color, { c -> c?.let { col -> vm.style { it.copy(color = col) } } }) }
@@ -595,8 +619,16 @@ private fun ColorTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @UnstableApi
 @Composable
-private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) {
+private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, blockFirst: Int?) {
     val st = doc.style
+    if (blockFirst != null) {
+        // o que dá para ter só nesta legenda; o resto do estilo vale para todas
+        TargetNote("Mudando só a legenda desta tela.")
+        val own = doc.words[blockFirst].depth
+        ParamFader("3D desta legenda", own ?: st.depthPct, 0f..20f, st.depthPct, { if (it < 0.5f) "sem" else "${it.toInt()}%" },
+            { v -> vm.setDepth(blockFirst, if (v < 0.5f) 0f else v) }, step = 1f)
+        Overline("Para todas as legendas", Modifier.padding(top = 12.dp))
+    }
     if (selected != null) AppliesToAll(vm)
     if (selected != null) {
         val ws = doc.words[selected].style
@@ -620,7 +652,7 @@ private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
     Toggle("Linhas escalonadas", st.stagger, { on -> vm.style { it.copy(stagger = on) } }, hint = "Linhas encavaladas, uma puxada para cada lado.")
     Toggle("Degradê", st.gradientColor != null, { on -> vm.style { it.copy(gradientColor = if (on) 0xFFF472B6.toInt() else null) } }, hint = "Cor do texto em cima, segunda cor embaixo.")
     st.gradientColor?.let { g -> LabeledRow("Cor de baixo do degradê") { ColorRow(g, { c -> c?.let { col -> vm.style { it.copy(gradientColor = col) } } }) } }
-    ParamFader("3D / sombra dura", st.depthPct, 0f..20f, 0f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(depthPct = if (v < 0.5f) 0f else v) } }, step = 1f)
+    if (blockFirst == null) ParamFader("3D / sombra dura", st.depthPct, 0f..20f, 0f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.setDepth(null, if (v < 0.5f) 0f else v) }, step = 1f)
     if (st.depthPct >= 0.5f) LabeledRow("Cor do 3D") { ColorRow(st.depthColor, { c -> c?.let { col -> vm.style { it.copy(depthColor = col) } } }) }
     ParamFader("Contorno externo (adesivo)", st.outline2Pct, 0f..14f, 0f, { if (it < 0.5f) "sem" else "${it.toInt()}%" }, { v -> vm.style { it.copy(outline2Pct = if (v < 0.5f) 0f else v) } }, step = 1f)
     if (st.outline2Pct >= 0.5f) LabeledRow("Cor do contorno externo") { ColorRow(st.outline2Color, { c -> c?.let { col -> vm.style { it.copy(outline2Color = col) } } }) }
@@ -643,43 +675,51 @@ private fun StyleTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?) 
 @Composable
 private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, scope: MoveScope, positionMs: Long) {
     val st = doc.style
-    Hint("Na prévia: arraste para mover, pinça para o tamanho.")
-    LabeledRow("O arraste move") {
-        Segmented(MoveScope.entries.toList(), scope, { it.short }, vm::setMoveScope, Modifier.fillMaxWidth())
+    // o alvo vem da barra de cima (Todas as legendas / Legenda desta tela / palavra): um lugar só
+    if (selected != null) {
+        TargetNote("Mudando só a palavra “${doc.words[selected].text.trim()}”. Arraste-a na prévia para colocá-la onde quiser.")
+        val ws = doc.words[selected].style
+        if (ws.dx != null || ws.dy != null) Chip("Palavra de volta ao lugar", false, { vm.resetWordPosition(selected) }, icon = Ph.ArrowCounterClockwise)
+        Hint("Na prévia: arraste a legenda para mover, use dois dedos para aumentar e girar.")
+        return
     }
-    val first = vm.blockStart(selected, positionMs)
+    val first = vm.blockStart(null, positionMs)
     if (scope == MoveScope.Block) {
         val w = first?.let { doc.words[it] }
-        if (w == null) {
-            Hint("Toque play ou numa palavra para escolher o bloco.")
+        if (w == null || first == null) {
+            Hint("Dê play ou toque numa legenda na prévia para escolher qual mexer.")
         } else {
+            TargetNote("Mudando só a legenda desta tela.")
             val x = w.posX ?: st.positionX
             val y = w.posY ?: st.positionY
-            ParamFader("Horizontal (este bloco)", x, 0.05f..0.95f, st.positionX, { "${(it * 100).toInt()}%" }, { v -> vm.moveTo(first, v, y) }, step = 0.01f)
-            ParamFader("Vertical (este bloco)", y, 0.05f..0.95f, st.positionY, { "${(it * 100).toInt()}%" }, { v -> vm.moveTo(first, x, v) }, step = 0.01f)
-            LabeledRow("Alinhamento (este bloco)") {
+            ParamFader("Horizontal", x, 0.05f..0.95f, st.positionX, { "${(it * 100).toInt()}%" }, { v -> vm.moveTo(first, v, y) }, step = 0.01f)
+            ParamFader("Vertical", y, 0.05f..0.95f, st.positionY, { "${(it * 100).toInt()}%" }, { v -> vm.moveTo(first, x, v) }, step = 0.01f)
+            ParamFader("Inclinação", w.rotation ?: st.rotation, -30f..30f, st.rotation, { String.format(Locale.US, "%+.0f°", it) }, { v -> vm.setRotation(first, v) }, bipolar = true, step = 1f)
+            LabeledRow("Alinhamento") {
                 Segmented(listOf(0, 1, 2), w.align ?: st.align, { listOf("Esquerda", "Centro", "Direita")[it] }, { a -> vm.setBlockAlign(first, a) }, Modifier.fillMaxWidth())
             }
-            ParamFader("Inclinação (este bloco)", w.rotation ?: 0f, -15f..15f, 0f, { String.format(Locale.US, "%+.0f°", it) }, { v -> vm.setBlockRotation(first, v) }, bipolar = true, step = 1f)
-            if (w.posX != null || w.posY != null || w.rotation != null || w.align != null) {
+            if (w.posX != null || w.posY != null || w.rotation != null || w.align != null || w.depth != null) {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip("Voltar ao geral", false, { vm.resetBlockPosition(first) }, icon = Ph.ArrowCounterClockwise)
                 }
             }
         }
     } else {
-        LabeledRow("Alinhamento das linhas") {
-            Segmented(listOf(0, 1, 2), st.align, { listOf("Esquerda", "Centro", "Direita")[it] }, { a -> vm.style { it.copy(align = a) } }, Modifier.fillMaxWidth())
-        }
+        TargetNote("Mudando todas as legendas do vídeo.")
         ParamFader("Horizontal", st.positionX, 0.05f..0.95f, 0.5f, { "${(it * 100).toInt()}%" }, { v -> vm.moveAll(v, st.positionY) }, step = 0.01f)
         ParamFader("Vertical", st.positionY, 0.05f..0.95f, 0.78f, { "${(it * 100).toInt()}%" }, { v -> vm.moveAll(st.positionX, v) }, step = 0.01f,
-            hint = "Reels/TikTok: entre 65% e 80%.")
-        if (doc.words.any { it.posX != null || it.posY != null }) {
+            hint = "Reels e TikTok: entre 65% e 80%.")
+        ParamFader("Inclinação", st.rotation, -30f..30f, 0f, { String.format(Locale.US, "%+.0f°", it) }, { v -> vm.setRotation(null, v) }, bipolar = true, step = 1f)
+        LabeledRow("Alinhamento") {
+            Segmented(listOf(0, 1, 2), st.align, { listOf("Esquerda", "Centro", "Direita")[it] }, { a -> vm.style { it.copy(align = a) } }, Modifier.fillMaxWidth())
+        }
+        if (doc.words.any { it.posX != null || it.posY != null || it.rotation != null || it.depth != null }) {
             Row(Modifier.padding(top = 6.dp)) {
-                Chip("Alinhar todos os blocos movidos", false, { vm.resetAllBlockPositions() }, icon = Ph.CrosshairSimple)
+                Chip("Tirar os ajustes próprios das legendas", false, { vm.resetAllBlockPositions() }, icon = Ph.CrosshairSimple)
             }
         }
     }
+    Hint("Na prévia: arraste para mover, dois dedos para aumentar e girar. O que muda depende do que está escolhido na barra de cima.")
     Divider()
     Overline("Quebra das legendas", Modifier.padding(top = 4.dp))
     ParamFader("Palavras por linha", st.maxWordsPerLine.toFloat(), 1f..8f, 4f, { "${it.toInt()}" }, { v -> vm.style { it.copy(maxWordsPerLine = v.toInt()) } }, step = 1f)
@@ -991,6 +1031,18 @@ private fun WordActions(vm: SubtitlesViewModel, i: Int, text: String) {
 
 @UnstableApi
 @Composable
+private fun TargetNote(text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Signal.copy(alpha = 0.10f)).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ph.Info, null, tint = Palette.Signal, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = Type.Small.copy(color = Palette.Text), modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
 private fun AppliesToAll(vm: SubtitlesViewModel) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Bg)
@@ -1200,11 +1252,11 @@ private fun EffectsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?
             "“" + c.wordIdx.joinToString(" ") { doc.words[it].text.trim() } + "”",
             style = Type.Small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp),
         )
-        Text("Entrada — agora: ${doc.cueTransIn(c, ci).label}", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+        Text("Entrada (agora: ${doc.cueTransIn(c, ci).label})", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
         TransitionChips(head.cueIn, allowInherit = true) { vm.setCueIn(selected, it) }
-        Text("Saída — agora: ${doc.cueTransOut(c, ci).label}", style = Type.Small, modifier = Modifier.padding(top = 10.dp))
+        Text("Saída (agora: ${doc.cueTransOut(c, ci).label})", style = Type.Small, modifier = Modifier.padding(top = 10.dp))
         TransitionChips(head.cueOut, allowInherit = true) { vm.setCueOut(selected, it) }
-        Text("Efeito das palavras desta legenda — agora: ${doc.cueWordAnim(c, ci).label}", style = Type.Small, modifier = Modifier.padding(top = 10.dp))
+        Text("Efeito das palavras desta legenda (agora: ${doc.cueWordAnim(c, ci).label})", style = Type.Small, modifier = Modifier.padding(top = 10.dp))
         AnimationChips(head.cueAnim, allowInherit = true) { vm.setCueAnim(selected, it) }
         Divider()
         Overline("Só esta palavra")

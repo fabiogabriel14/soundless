@@ -36,8 +36,8 @@ sealed interface SubPhase {
 
 /** O que o arrasto na prévia move. */
 enum class MoveScope(val label: String, val short: String, val hint: String) {
-    Block("Legenda desta tela", "Desta tela", "Mover e pinçar mexe só na legenda que está na tela."),
-    All("Todas as legendas do vídeo", "Do vídeo todo", "Mover e pinçar leva todas as legendas do vídeo juntas."),
+    Block("Legenda desta tela", "Desta tela", "Posição, tamanho, inclinação, fonte, cor e 3D mudam só a legenda que está na tela."),
+    All("Todas as legendas do vídeo", "Do vídeo todo", "O que você muda vale para todas as legendas do vídeo."),
 }
 
 data class SubtitlesUi(
@@ -570,7 +570,11 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         val cx = x.coerceIn(0.05f, 0.95f)
         val cy = y.coerceIn(0.05f, 0.95f)
         if (_ui.value.moveScope == MoveScope.All) {
-            moveAll(cx, cy)
+            // anda a partir de onde ESTA legenda está (que pode ter posição própria): todas
+            // andam o mesmo tanto, sem pular para a posição geral no primeiro movimento
+            val cue = d.cues().firstOrNull { firstWord in it.wordIdx }
+            val (bx, by) = cue?.let { d.cuePosition(it) } ?: (d.style.positionX to d.style.positionY)
+            moveAll(d.style.positionX + (cx - bx), d.style.positionY + (cy - by))
         } else {
             word(firstWord) { it.copy(posX = cx, posY = cy) }
         }
@@ -614,11 +618,54 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         setDoc(d.copy(style = d.style.copy(positionX = nx, positionY = ny), words = words), coalesce = true)
     }
 
-    fun resetBlockPosition(firstWord: Int) = word(firstWord, coalesce = false) { it.copy(posX = null, posY = null, align = null, rotation = null) }
+    fun resetBlockPosition(firstWord: Int) = word(firstWord, coalesce = false) { it.copy(posX = null, posY = null, align = null, rotation = null, depth = null) }
+
+    /** Inclinação: de todas (geral) ou só desta legenda, conforme o alvo escolhido. */
+    fun setRotation(firstWord: Int?, deg: Float) {
+        val v = if (kotlin.math.abs(deg) < 0.3f) 0f else deg.coerceIn(-30f, 30f)
+        if (_ui.value.moveScope == MoveScope.All || firstWord == null) style { it.copy(rotation = v) }
+        else word(firstWord) { it.copy(rotation = v) }
+    }
+
+    /** Girar com dois dedos na prévia. */
+    fun rotateBy(firstWord: Int, delta: Float) {
+        val d = _ui.value.doc ?: return
+        if (!delta.isFinite() || delta == 0f) return
+        if (_ui.value.moveScope == MoveScope.All) { setRotation(null, d.style.rotation + delta); return }
+        val cue = d.cues().firstOrNull { firstWord in it.wordIdx } ?: return
+        setRotation(firstWord, d.cueRotation(cue) + delta)
+    }
+
+    /** Profundidade 3D: geral ou só desta legenda. */
+    fun setDepth(firstWord: Int?, pct: Float) {
+        if (_ui.value.moveScope == MoveScope.All || firstWord == null) style { it.copy(depthPct = pct) }
+        else word(firstWord) { it.copy(depth = pct) }
+    }
+
+    /** Muda o estilo de TODAS as palavras da legenda que começa em [firstWord]. */
+    fun blockWordStyle(firstWord: Int, f: (WordStyle) -> WordStyle) {
+        val d = _ui.value.doc ?: return
+        val cue = d.cues().firstOrNull { firstWord in it.wordIdx } ?: return
+        val words = d.words.toMutableList()
+        for (i in cue.wordIdx) words[i] = words[i].copy(style = f(words[i].style))
+        setDoc(d.copy(words = words), coalesce = true)
+    }
+
+    /** Tamanho só desta legenda (todas as palavras dela, mantendo a proporção entre elas). */
+    fun setBlockScale(firstWord: Int, scale: Float) {
+        val d = _ui.value.doc ?: return
+        val cue = d.cues().firstOrNull { firstWord in it.wordIdx } ?: return
+        val old = d.words[firstWord].style.scale ?: 1f
+        val f = scale / old
+        if (!f.isFinite() || f <= 0f) return
+        val words = d.words.toMutableList()
+        for (i in cue.wordIdx) words[i] = words[i].copy(style = words[i].style.copy(scale = ((words[i].style.scale ?: 1f) * f).coerceIn(0.4f, 3.5f)))
+        setDoc(d.copy(words = words), coalesce = true)
+    }
 
     fun resetAllBlockPositions() {
         val d = _ui.value.doc ?: return
-        setDoc(d.copy(words = d.words.map { it.copy(posX = null, posY = null, align = null, rotation = null) }))
+        setDoc(d.copy(words = d.words.map { it.copy(posX = null, posY = null, align = null, rotation = null, depth = null) }))
     }
 
     /** Primeira palavra do bloco em que a palavra [i] está (ou do bloco no instante [ms]). */

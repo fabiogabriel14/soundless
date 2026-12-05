@@ -210,7 +210,9 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val cue = cues.getOrNull(ci)
         var bottom: Float? = null
         var blockTop: Float? = null
-        val boxes = if (cue != null) drawBlock(canvas, width, height, doc, cues, cue, ci, fx, timeMs, selected, layer) { t, b -> blockTop = t; bottom = b } else emptyList()
+        // profundidade 3D própria desta legenda (se tiver)
+        val bdoc = cue?.let { c -> doc.words[c.wordIdx.first()].depth?.let { d -> doc.copy(style = doc.style.copy(depthPct = d)) } } ?: doc
+        val boxes = if (cue != null) drawBlock(canvas, width, height, bdoc, cues, cue, ci, fx, timeMs, selected, layer) { t, b -> blockTop = t; bottom = b } else emptyList()
         if (layer != LAYER_BEHIND) cue?.let { doc.translationIndexFor(it) }?.let { i -> drawTranslation(canvas, width, height, doc, doc.translation[i].text, blockTop, bottom) }
         return boxes
     }

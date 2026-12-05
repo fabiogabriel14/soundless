@@ -100,7 +100,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 val out = File(work, "$base.${if (video) "mp4" else "m4a"}")
                 val state = LiveState(settings, live = false).apply { extraGainDb = gainDb; noiseProfile = req.noiseProfile; bypass = req.bypassCleaner }
                 val burn = video && req.burnSubtitles && req.subtitles?.isEmpty == false
-                val label = if (burn) Phase("Processando e queimando legendas", 0f) else render
+                val label = if (burn) Phase("Montando o vídeo com as legendas", 0f) else render
                 val lyric = req.lyric?.takeIf { video && !req.media.hasVideo }
                 if (lyric != null) {
                     // vídeo com letra: áudio processado em WAV + quadros desenhados direto no codificador

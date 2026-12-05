@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -46,6 +47,8 @@ class OverlayEditing(
     val onPinch: ((firstWord: Int, factor: Float) -> Unit)? = null,
     /** Arrastar a palavra selecionada sozinha (deslocamento em frações da tela). */
     val onMoveWord: ((index: Int, dx: Float, dy: Float) -> Unit)? = null,
+    /** Dois dedos girando: inclina (graus a somar) a legenda que começa em `firstWord`. */
+    val onRotate: ((firstWord: Int, deg: Float) -> Unit)? = null,
 )
 
 /**
@@ -111,12 +114,14 @@ fun SubtitleOverlay(
                 val bounds = union(boxes[0])
                 val onText = bounds != null && down.position.x in bounds.left - grab..bounds.right + grab &&
                     down.position.y in bounds.top - grab..bounds.bottom + grab
-                // dedo em cima da palavra SELECIONADA: arrasta só ela, para onde quiser
+                // SEGURAR o dedo em cima da palavra selecionada (sem mexer) e depois arrastar: move só
+                // ela. Arrastar direto sempre move a legenda (assim nunca "prende" numa palavra).
                 val sel = latestSel
                 val wordBox = sel?.let { s -> boxes[0].firstOrNull { it.index == s }?.rect }
-                val onWord = edit?.onMoveWord != null && wordBox != null &&
+                val overWord = edit?.onMoveWord != null && wordBox != null &&
                     down.position.x in wordBox.left - grab * 0.6f..wordBox.right + grab * 0.6f &&
                     down.position.y in wordBox.top - grab * 0.6f..wordBox.bottom + grab * 0.6f
+                var onWord = false
                 var freeX = 0f; var freeY = 0f; var sentX = 0f; var sentY = 0f
                 var started = false
                 var pinching = false
@@ -127,6 +132,7 @@ fun SubtitleOverlay(
                 var halfX = 0f; var halfY = 0f
                 var panAcc = Offset.Zero
                 var zoomAcc = 1f
+                var rotAcc = 0f
                 pinchPct = 100
                 while (true) {
                     val ev = awaitPointerEvent()
@@ -135,13 +141,18 @@ fun SubtitleOverlay(
                     if (ev.changes.any { it.isConsumed } && !started) break
                     val zoom = ev.calculateZoom()
                     val pan = ev.calculatePan()
+                    val turn = ev.calculateRotation()
                     if (!started) {
                         panAcc += pan
                         zoomAcc *= zoom
-                        val twoFingers = pressed >= 2 && edit?.onPinch != null && abs(zoomAcc - 1f) > 0.04f
-                        val dragOk = (onText || onWord) && panAcc.getDistance() > viewConfiguration.touchSlop
+                        rotAcc += turn
+                        val twoFingers = pressed >= 2 && (edit?.onPinch != null && abs(zoomAcc - 1f) > 0.04f || edit?.onRotate != null && abs(rotAcc) > 6f)
+                        val dragOk = (onText || overWord) && panAcc.getDistance() > viewConfiguration.touchSlop
                         if (twoFingers || dragOk) {
                             started = true
+                            // segurou parado em cima da palavra antes de arrastar: modo palavra
+                            onWord = overWord && pressed == 1 && ev.changes.first().uptimeMillis - down.uptimeMillis > 380
+                            if (overWord && !onWord && !onText) break
                             val (x, y) = latestDoc.cuePosition(c)
                             cx = x; cy = y
                             union(boxes[0])?.let { b ->
@@ -158,6 +169,7 @@ fun SubtitleOverlay(
                         edit?.onPinch?.invoke(c.wordIdx.first(), zoom)
                         pinchPct = (pinchPct * zoom).toInt().coerceIn(10, 900)
                     }
+                    if (pressed >= 2 && turn != 0f && !onWord) edit?.onRotate?.invoke(c.wordIdx.first(), turn)
                     if (onWord && pressed == 1) {
                         // posição livre do dedo desde o início; perto do centro, encaixa (com as guias acesas)
                         freeX += pan.x; freeY += pan.y

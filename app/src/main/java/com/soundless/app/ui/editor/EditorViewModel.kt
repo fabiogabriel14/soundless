@@ -474,7 +474,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (!ok) com.soundless.app.data.ErrorLog.record("Aprender ruído", null, "Falha ao ler o trecho do áudio", withSystemLog = true)
             _ui.update { it.copy(learningNoise = false) }
             if (profile == null) {
-                _error.value = "Não consegui aprender o ruído. Coloque o cursor num trecho de 2–3 s só com o barulho."
+                _error.value = "Não consegui aprender o ruído. Coloque o cursor num trecho de 2 a 3 s só com o barulho."
                 return@launch
             }
             live.noiseProfile = profile

@@ -54,9 +54,10 @@ import com.soundless.app.ui.theme.Type
 import java.util.Locale
 
 private enum class CutTool(val label: String, val icon: ImageVector, val videoOnly: Boolean = false) {
-    Text("Texto", Ph.TextAa),
+    Text("Pela fala", Ph.TextAa),
     Auto("Automático", Ph.MagicWand),
-    Effects("Efeitos", Ph.Sparkle, videoOnly = true),
+    Trim("Início e fim", Ph.Scissors),
+    Effects("Câmera", Ph.Sparkle, videoOnly = true),
     Frame("Formato", Ph.FrameCorners, videoOnly = true),
 }
 
@@ -91,6 +92,7 @@ fun CutTools(
                         CutTool.Auto -> e.pauses || e.fillers || e.repeats || e.sounds || e.retakes
                         CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom || e.followCam
                         CutTool.Frame -> e.frame != Frame.Original
+                        CutTool.Trim -> !u.trim.isFull(media.durationMs)
                         else -> false
                     },
                 )
@@ -120,6 +122,7 @@ fun CutTools(
                 CutTool.Text -> Unit
                 CutTool.Effects -> EffectsTool(vm, u)
                 CutTool.Frame -> FrameTool(vm, u)
+                CutTool.Trim -> TrimTool(vm, u)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -146,7 +149,7 @@ private fun Summary(u: EditorUi) {
         }
         Column(horizontalAlignment = Alignment.End) {
             Overline("Cortes")
-            Text(if (n > 0) "$n" else "—", style = Type.Title.copy(fontFamily = Type.Value.fontFamily))
+            Text(if (n > 0) "$n" else "0", style = Type.Title.copy(fontFamily = Type.Value.fontFamily))
         }
     }
     when {

@@ -63,7 +63,6 @@ import kotlin.math.roundToInt
 private enum class AudioTool(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Clean("Limpeza", Ph.Sparkle),
     Voice("Mixer de voz", Ph.Equalizer),
-    Trim("Duração", Ph.Scissors),
 }
 
 /** Ambientes, na ordem do mais comum. Cada um aplica um modelo de limpeza pronto. */
@@ -99,7 +98,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
     val media = u.media ?: return
     Column(modifier) {
         ToolBar(
-            AudioTool.entries.map { ToolItem(it.label, it.icon, badge = it == AudioTool.Trim && !u.trim.isFull(media.durationMs)) },
+            AudioTool.entries.map { ToolItem(it.label, it.icon) },
             tool.ordinal, onSelect = { tool = AudioTool.entries[it] },
         )
         // fora da Limpeza ouve-se sempre o resultado
@@ -181,7 +180,6 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                     androidx.compose.runtime.LaunchedEffect(Unit) { if (u.monitor != com.soundless.app.core.Monitor.Processed) vm.setMonitor(com.soundless.app.core.Monitor.Processed) }
                     MixerPanel(vm, s, mixAdvanced) { mixAdvanced = it }
                 }
-                AudioTool.Trim -> TrimTool(vm, u)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -313,7 +311,7 @@ private fun LearnNoiseCard(vm: EditorViewModel, u: EditorUi) {
         }
         Text(
             if (u.noiseLearned) "O app tira só o que soa igual ao barulho aprendido. Funciona melhor com barulhos constantes (furadeira, ventilador, motor, zumbido)."
-            else "Pare o vídeo num trecho de 2–3 s só com o barulho (furadeira, ventilador, zumbido…), sem fala, e toque em Aprender.",
+            else "Pare o vídeo num trecho de 2 a 3 s só com o barulho (furadeira, ventilador, zumbido…), sem fala, e toque em Aprender.",
             style = Type.Small, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

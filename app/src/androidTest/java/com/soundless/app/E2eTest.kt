@@ -353,6 +353,66 @@ class E2eTest {
         assertTrue("cervejaria e maloca não ficaram na mesma legenda", joined.cues().any { 2 in it.wordIdx && 3 in it.wordIdx })
     }
 
+    /**
+     * Alvo das mudanças: "Todas" muda o geral (e leva as legendas com posição própria juntas,
+     * sem pular); "Desta tela" muda só a legenda da tela (posição, inclinação, 3D, tamanho, cor).
+     */
+    @Test
+    fun f9u_targetScopes() {
+        val src = File(ctx.cacheDir, "e2e_video.mp4")
+        if (!src.exists()) return
+        val m = runBlocking { media(src) }
+        val app = ctx.applicationContext as SoundlessApp
+        val ws = words("aqui na cervejaria maloca", 0, 500).toMutableList()
+        ws[1] = ws[1].copy(breakAfter = true)
+        ws[2] = ws[2].copy(posX = 0.3f, posY = 0.4f)
+        app.container.subtitles.save(m.uri, SubtitleDoc(ws))
+        val vm = com.soundless.app.ui.subtitles.SubtitlesViewModel(app)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.attach(m) }
+        fun d() = vm.ui.value.doc!!
+        val gx = d().style.positionX; val gy = d().style.positionY
+        // Todas: arrastar a legenda que tem posição própria leva todas o MESMO tanto (sem pulo)
+        vm.setMoveScope(com.soundless.app.ui.subtitles.MoveScope.All)
+        vm.moveTo(2, 0.35f, 0.45f)
+        assertEquals(0.35f, d().words[2].posX!!, 0.001f)
+        assertEquals(gx + 0.05f, d().style.positionX, 0.001f)
+        assertEquals(gy + 0.05f, d().style.positionY, 0.001f)
+        vm.setRotation(null, 10f)
+        assertEquals(10f, d().style.rotation, 0.01f)
+        // Desta tela: só a segunda legenda
+        vm.setMoveScope(com.soundless.app.ui.subtitles.MoveScope.Block)
+        vm.setRotation(2, -5f)
+        vm.setDepth(2, 8f)
+        vm.blockWordStyle(2) { it.copy(color = 0xFFFF0000.toInt()) }
+        vm.setBlockScale(2, 1.5f)
+        val cues = d().cues()
+        assertEquals(10f, d().cueRotation(cues[0]), 0.01f)
+        assertEquals(-5f, d().cueRotation(cues[1]), 0.01f)
+        assertEquals(8f, d().cueDepth(cues[1]), 0.01f)
+        assertEquals(d().style.depthPct, d().cueDepth(cues[0]), 0.01f)
+        assertEquals(0xFFFF0000.toInt(), d().words[3].style.color)
+        assertEquals(null, d().words[0].style.color)
+        assertEquals(1.5f, d().words[3].style.scale!!, 0.01f)
+        // salvar e abrir de novo mantém tudo
+        app.container.subtitles.save(m.uri, d())
+        val back = app.container.subtitles.load(m.uri)!!
+        assertEquals(8f, back.words[2].depth!!, 0.01f)
+        assertEquals(10f, back.style.rotation, 0.01f)
+        // folha: as duas legendas desenhadas
+        val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+        val rr = com.soundless.app.subtitles.SubtitleRenderer(app.container.fonts)
+        val sheet = android.graphics.Bitmap.createBitmap(540 * 2, 960, android.graphics.Bitmap.Config.ARGB_8888)
+        listOf(200L, 1200L).forEachIndexed { k, t ->
+            val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(0xFF333B44.toInt())
+            val bx = rr.draw(android.graphics.Canvas(bmp), 540, 960, d(), d().cues(), t)
+            assertTrue("legenda $k não desenhou", bx.isNotEmpty())
+            android.graphics.Canvas(sheet).drawBitmap(bmp, k * 540f, 0f, null)
+        }
+        File(outDir, "alvo_geral_e_desta_tela.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        app.container.subtitles.save(m.uri, SubtitleDoc(emptyList()))
+    }
+
     /** Modelo Maloca: palavra tônica na fonte do logo, em vermelho. Folha para revisão. */
     @Test
     fun f9m_malocaTheme() = runBlocking {

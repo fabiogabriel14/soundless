@@ -85,7 +85,7 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit, extra: @Composable () ->
                 }
             }
 
-            Card("Preset ao abrir arquivos novos") {
+            Card("Ajuste ao abrir arquivos novos") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     (BuiltInPresets.all + user).forEach { p ->
                         Chip(p.name, defaultPreset == p.id, { c.presets.defaultId = p.id; defaultPreset = p.id })
@@ -138,7 +138,7 @@ fun SettingsScreen(c: AppContainer, onBack: () -> Unit, extra: @Composable () ->
                 var confirmLog by remember { mutableStateOf(false) }
                 val ctx = LocalContext.current
                 Text(
-                    if (count == 0) "Nenhum erro registrado. Quando algo falhar (prévia, legendas, exportação), o motivo exato fica salvo aqui — só no seu aparelho."
+                    if (count == 0) "Nenhum erro registrado. Quando algo falhar (prévia, legendas, exportação), o motivo exato fica salvo aqui, só no seu aparelho."
                     else "$count ${if (count == 1) "erro registrado" else "erros registrados"}. Copie ou compartilhe para mandar para o suporte.",
                     style = Type.Small,
                 )

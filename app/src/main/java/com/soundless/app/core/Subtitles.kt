@@ -56,6 +56,8 @@ data class SubWord(
     val align: Int? = null,
     /** Inclinação do bloco que começa nesta palavra, em graus (null = 0). */
     val rotation: Float? = null,
+    /** Profundidade 3D própria desta legenda (só na primeira palavra); null = a geral. */
+    val depth: Float? = null,
     /** Ênfase medida na fala (volume e duração em relação às vizinhas), 0..1. */
     val prominence: Float = 0f,
     /** Emoji mostrado acima da palavra quando ela é dita. */
@@ -274,6 +276,8 @@ data class SubtitleStyle(
     /** Profundidade 3D / sombra dura, em % do tamanho da letra (0 = sem). */
     val depthPct: Float = 0f,
     val depthColor: Int = 0xFF000000.toInt(),
+    /** Inclinação geral das legendas (graus); cada legenda pode ter a sua. */
+    val rotation: Float = 0f,
     /** Segundo contorno por fora do primeiro (efeito adesivo), em % da letra. */
     val outline2Pct: Float = 0f,
     val outline2Color: Int = 0xFFFFFFFF.toInt(),
@@ -417,7 +421,8 @@ data class SubtitleDoc(
     }
 
     fun cueAlign(cue: Cue): Int = words[cue.wordIdx.first()].align ?: style.align
-    fun cueRotation(cue: Cue): Float = words[cue.wordIdx.first()].rotation ?: 0f
+    fun cueRotation(cue: Cue): Float = words[cue.wordIdx.first()].rotation ?: style.rotation
+    fun cueDepth(cue: Cue): Float = words[cue.wordIdx.first()].depth ?: style.depthPct
 
     /**
      * Mesma legenda adaptada a outro formato de vídeo: o tamanho acompanha a largura
@@ -616,7 +621,7 @@ object SubtitlePresets {
                 maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, varyIn = true, varyWords = true)),
 
         // ---- Minimal 2026 (o que está substituindo o pacote amarelo saturado)
-        SubPreset("Dinâmico minimal", "Minimal 2026", "Branco pesado, 1–2 palavras, zoom sutil. O visual que mais cresce.",
+        SubPreset("Dinâmico minimal", "Minimal 2026", "Branco pesado, 1 ou 2 palavras, zoom sutil. O visual que mais cresce.",
             SubtitleStyle(fontId = "montserrat_black", sizePct = 6f, strokePct = 7f, shadow = true, activeColor = white,
                 animation = AN.Zoom, maxWordsPerLine = 2, maxLines = 1, positionY = 0.6f, transIn = TR.ZoomIn, transOut = TR.Fade, transMs = 200)),
         SubPreset("Nativo 2026", "Minimal 2026", "TikTok Sans pesada, contorno fino, entra subindo por máscara.",
@@ -677,7 +682,7 @@ object SubtitlePresets {
         SubPreset("Interferência", "Transições", "Entra e sai com glitch digital.",
             SubtitleStyle(fontId = "rubik_glitch", sizePct = 6f, strokePct = 0f, shadow = false, glow = true, color = white, activeColor = cyan,
                 animation = AN.Glitch, maxWordsPerLine = 3, maxLines = 1, positionY = 0.62f, transIn = TR.Glitch, transOut = TR.Glitch, transMs = 300)),
-        SubPreset("Cada uma um efeito", "Transições", "Toda legenda entra diferente da anterior — nunca repete em seguida.",
+        SubPreset("Cada uma um efeito", "Transições", "Toda legenda entra diferente da anterior, sem repetir em seguida.",
             SubtitleStyle(fontId = "poppins_black", sizePct = 5.6f, strokePct = 12f, activeColor = yellow, animation = AN.Karaoke,
                 maxWordsPerLine = 3, maxLines = 2, positionY = 0.64f, varyIn = true)),
 

@@ -147,6 +147,7 @@ fun EditorScreen(
                     onDoubleTapWord = { i -> subs.select(i); subs.toggleAccent(i); vm.player.pause() },
                     onPinch = { first, f -> subs.pinch(first, f) },
                     onMoveWord = { i, dx, dy -> subs.moveWord(i, dx, dy) },
+                    onRotate = { first, deg -> subs.rotateBy(first, deg) },
                 ) else null,
                 behindAt = vm::behindMask,
                 sceneAt = vm::sceneAt,
@@ -538,11 +539,11 @@ private fun MeterStrip(vm: EditorViewModel, monitor: Monitor, playing: Boolean) 
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (monitor == Monitor.Processed && playing) String.format(Locale.US, "−%.1f dB ruído", red) else "— ruído",
+                if (monitor == Monitor.Processed && playing) String.format(Locale.US, "−%.1f dB ruído", red) else "ruído",
                 style = Type.Value.copy(color = Palette.Signal, fontSize = Type.Small.fontSize), modifier = Modifier.weight(1f),
             )
             Text(
-                if (lufs > -69f && playing) String.format(Locale.US, "%.0f LUFS", lufs) else "— LUFS",
+                if (lufs > -69f && playing) String.format(Locale.US, "%.0f LUFS", lufs) else "LUFS",
                 style = Type.Value.copy(color = Palette.TextDim, fontSize = Type.Small.fontSize),
             )
         }
@@ -604,8 +605,8 @@ fun MeterPanel(vm: EditorViewModel, monitor: Monitor, playing: Boolean, spectro:
     fun lvl(db: Float) = ((db + 60f) / 60f).coerceIn(0f, 1f)
     Column(Modifier.padding(top = 6.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Stat("Ruído removido", if (monitor != Monitor.Processed) "—" else String.format(Locale.US, "%.1f", red), "dB", Palette.Signal, Modifier.weight(1f))
-            Stat("Loudness (3 s)", if (lufs <= -69f || !playing) "—" else String.format(Locale.US, "%.1f", lufs), "LUFS", Palette.Text, Modifier.weight(1f))
+            Stat("Ruído removido", if (monitor != Monitor.Processed) "0" else String.format(Locale.US, "%.1f", red), "dB", Palette.Signal, Modifier.weight(1f))
+            Stat("Volume (3 s)", if (lufs <= -69f || !playing) "sem som" else String.format(Locale.US, "%.1f", lufs), "LUFS", Palette.Text, Modifier.weight(1f))
             Stat("Nivelador", String.format(Locale.US, "−%.1f", gr.coerceAtLeast(0f)), "dB", Palette.TextDim, Modifier.weight(0.8f))
         }
         Spacer(Modifier.height(14.dp))
