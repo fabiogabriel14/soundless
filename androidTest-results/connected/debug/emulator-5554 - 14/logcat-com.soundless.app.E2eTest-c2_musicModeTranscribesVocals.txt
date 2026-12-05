@@ -1,0 +1,83 @@
+12-05 13:31:56.198  4676  4716 I TestRunner: started: c2_musicModeTranscribesVocals(com.soundless.app.E2eTest)
+12-05 13:31:56.216   468   900 D MediaBufferGroup: creating MemoryDealer
+12-05 13:31:56.218  4676  4787 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-05 13:31:56.219  4676  6648 D CCodec  : allocate(c2.android.raw.decoder)
+12-05 13:31:56.220  4676  6648 I CCodec  : setting up 'default' as default (vendor) store
+12-05 13:31:56.221  4676  6648 I CCodec  : Created component [c2.android.raw.decoder]
+12-05 13:31:56.222  4676  6648 D CCodecConfig: read media type: audio/raw
+12-05 13:31:56.222  4676  6648 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-05 13:31:56.222  4676  6648 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-05 13:31:56.223  4676  6648 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-05 13:31:56.223  4676  6648 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-05 13:31:56.223  4676  6648 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-05 13:31:56.224  4676  6648 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-05 13:31:56.224  4676  6648 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-05 13:31:56.224  4676  6648 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 13:31:56.225  4676  6648 D CCodecConfig: c2 config diff is Dict {
+12-05 13:31:56.225  4676  6648 D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-05 13:31:56.225  4676  6648 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 65536
+12-05 13:31:56.225  4676  6648 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-05 13:31:56.225  4676  6648 D CCodecConfig:   string input.media-type.value = "audio/raw"
+12-05 13:31:56.225  4676  6648 D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-05 13:31:56.225  4676  6648 D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+12-05 13:31:56.225  4676  6648 D CCodecConfig:   c2::u32 raw.pcm-encoding.value = 0
+12-05 13:31:56.225  4676  6648 D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+12-05 13:31:56.225  4676  6648 D CCodecConfig: }
+12-05 13:31:56.227  4676  6648 D MediaCodec: flushMediametrics
+12-05 13:31:56.227  4676  6648 D CCodec  : [c2.android.raw.decoder] buffers are bound to CCodec for this session
+12-05 13:31:56.227  4676  6648 D CCodecConfig: no c2 equivalents for track-id
+12-05 13:31:56.227  4676  6648 D CCodecConfig: no c2 equivalents for durationUs
+12-05 13:31:56.227  4676  6648 D CCodecConfig: no c2 equivalents for bits-per-sample
+12-05 13:31:56.227  4676  6648 D CCodecConfig: no c2 equivalents for flags
+12-05 13:31:56.227  4676  6648 D CCodecConfig: c2 config diff is   c2::u32 raw.sample-rate.value = 48000
+12-05 13:31:56.228  4676  6648 W Codec2Client: query -- param skipped: index = 1107298332.
+12-05 13:31:56.228  4676  6648 D CCodec  : encoding statistics level = 0
+12-05 13:31:56.228  4676  6648 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t android._codec-pcm-encoding = 2
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t bitrate = 64000
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t channel-count = 2
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t max-input-size = 65536
+12-05 13:31:56.228  4676  6648 D CCodec  :   string mime = "audio/raw"
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t pcm-encoding = 2
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t sample-rate = 48000
+12-05 13:31:56.228  4676  6648 D CCodec  : }
+12-05 13:31:56.228  4676  6648 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t android._codec-pcm-encoding = 2
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t channel-count = 2
+12-05 13:31:56.228  4676  6648 D CCodec  :   string mime = "audio/raw"
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t pcm-encoding = 2
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t sample-rate = 48000
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t channel-mask = 0
+12-05 13:31:56.228  4676  6648 D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-05 13:31:56.228  4676  6648 D CCodec  : }
+12-05 13:31:56.228  4676  6648 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 13:31:56.228  4676  6648 W Codec2Client: query -- param skipped: index = 1342179345.
+12-05 13:31:56.228  4676  6648 W Codec2Client: query -- param skipped: index = 2415921170.
+12-05 13:31:56.229  4676  6648 D CCodecBufferChannel: [c2.android.raw.decoder#106] Created input block pool with allocatorID 16 => poolID 19 - OK (0)
+12-05 13:31:56.229  4676  6633 D BufferPoolAccessor2.0: bufferpool2 0x7b4685822a88 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/12 (fetch/transfer)
+12-05 13:31:56.229  4676  6633 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b4685822a88 cached: 0/0M, 0/0% in use; allocs: 11, 55% recycled; transfers: 12, 58% unfetched
+12-05 13:31:56.230  4676  6648 I CCodecBufferChannel: [c2.android.raw.decoder#106] Created output block pool with allocatorID 16 => poolID 28 - OK
+12-05 13:31:56.230  4676  6648 D CCodecBufferChannel: [c2.android.raw.decoder#106] Configured output block pool ids 28 => OK
+12-05 13:31:56.230   478  6649 D SimpleC2Component: Using output block pool with poolID 28 => got 28 - 0
+12-05 13:31:56.791  4676  6648 D CCodecBufferChannel: [c2.android.raw.decoder#106] MediaCodec discarded an unknown buffer
+12-05 13:31:56.791  4676  6648 D CCodecBufferChannel: [c2.android.raw.decoder#106] MediaCodec discarded an unknown buffer
+12-05 13:31:56.791  4676  6648 D CCodecBufferChannel: [c2.android.raw.decoder#106] MediaCodec discarded an unknown buffer
+12-05 13:31:56.792  4676  6648 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-05 13:31:56.792   478  1273 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-05 13:31:56.792   478   486 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7ddd1505d7e8 cached: 0/0M, 0/0% in use; allocs: 0, 0% recycled; transfers: 0, 0% unfetched
+12-05 13:31:56.793  4676  6648 D MediaCodec: flushMediametrics
+12-05 13:31:56.793  4676  6648 D MediaCodec: flushMediametrics
+12-05 13:31:56.793  4676  6648 W MediaCodec: no metrics handle found
+12-05 13:31:58.111  2701  2701 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.lambda$new$0:152 Stopping service [CONTEXT enable_persistent_logger=true ]
+12-05 13:31:58.111  2701  2701 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.finishJobAsync:461 finishing Job [CONTEXT enable_persistent_logger=true ]
+12-05 13:31:58.112  2701  2701 I DialerTaskSchedulerJobService: com.android.voicemail.impl.scheduling.TaskSchedulerJobService.finishAsync:195 finishing job [CONTEXT enable_persistent_logger=true ]
+12-05 13:31:58.231  2701  2701 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor$JobFinishedPoller.run:189 JobFinishedPoller.run Job finished [CONTEXT enable_persistent_logger=true ]
+12-05 13:31:58.232  2701  2701 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.terminate:287 terminated [CONTEXT enable_persistent_logger=true ]
+12-05 13:31:58.274   840   840 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-05 13:32:00.223   840   915 D EGL_emulation: app_time_stats: avg=26469.81ms min=26469.81ms max=26469.81ms count=1
+12-05 13:32:00.258  1664  1815 I AiAiEcho: Predicting[0]:
+12-05 13:32:00.258  1664  1815 I AiAiEcho: EchoTargets:
+12-05 13:32:00.258  1664  1815 I AiAiEcho: Filtered by AiAi flag check:
+12-05 13:32:00.270  1664  1815 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata:
+12-05 13:32:00.284  4676  4716 I E2E     : modo música: Ask not what your country can do for you. Ask what you can do for your country.
+12-05 13:32:00.284  4676  4716 I TestRunner: finished: c2_musicModeTranscribesVocals(com.soundless.app.E2eTest)

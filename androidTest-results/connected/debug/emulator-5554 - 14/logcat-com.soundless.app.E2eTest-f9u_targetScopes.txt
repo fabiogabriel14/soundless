@@ -1,0 +1,2 @@
+12-05 13:33:09.922  4676  4716 I TestRunner: started: f9u_targetScopes(com.soundless.app.E2eTest)
+12-05 13:33:10.004  4676  4716 I TestRunner: finished: f9u_targetScopes(com.soundless.app.E2eTest)

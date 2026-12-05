@@ -1,0 +1,16 @@
+12-05 13:32:45.177  4676  4716 I TestRunner: started: e1_mixerPresets(com.soundless.app.E2eTest)
+12-05 13:32:45.266  4676  4716 I E2E     : mixer natural: pico=0.300 cauda=0.0000
+12-05 13:32:45.298  4676  6632 D BufferPoolAccessor2.0: bufferpool2 0x7b46859cf568 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/7 (fetch/transfer)
+12-05 13:32:45.298  4676  6632 D BufferPoolAccessor2.0: bufferpool2 0x7b46859ca918 : 0(0 size) total buffers - 0(0 size) used buffers - 29/34 (recycle/alloc) - 5/32 (fetch/transfer)
+12-05 13:32:45.298  4676  6632 D BufferPoolAccessor2.0: evictor expired: 3, evicted: 2
+12-05 13:32:45.302   478   838 D BufferPoolAccessor2.0: bufferpool2 0x7ddd1505be78 : 0(0 size) total buffers - 0(0 size) used buffers - 2/5 (recycle/alloc) - 5/5 (fetch/transfer)
+12-05 13:32:45.302   478   838 D BufferPoolAccessor2.0: evictor expired: 2, evicted: 1
+12-05 13:32:45.394  4676  4716 I E2E     : mixer condenser: pico=0.891 cauda=0.0000
+12-05 13:32:45.528  4676  4716 I E2E     : mixer radio: pico=0.891 cauda=0.0000
+12-05 13:32:45.645  4676  4716 I E2E     : mixer podcast: pico=0.891 cauda=0.0000
+12-05 13:32:45.675  5500  5500 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.instantapps.START pkg=com.google.android.gms }
+12-05 13:32:45.751  4676  4716 I E2E     : mixer warm: pico=0.891 cauda=0.0000
+12-05 13:32:45.864  4676  4716 I E2E     : mixer bright: pico=0.735 cauda=0.0000
+12-05 13:32:46.121  4676  4716 I E2E     : mixer room: pico=0.891 cauda=0.0521
+12-05 13:32:46.216  4676  4716 I E2E     : mixer phone: pico=0.891 cauda=0.0000
+12-05 13:32:46.216  4676  4716 I TestRunner: finished: e1_mixerPresets(com.soundless.app.E2eTest)

@@ -1,0 +1,450 @@
+12-05 13:30:51.564  4676  4716 I TestRunner: started: b1_parakeetTranscribes(com.soundless.app.E2eTest)
+12-05 13:30:51.577   336  6580 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-05 13:30:51.578   336  6581 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-05 13:30:51.578   336  6582 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-05 13:30:51.582   336  6581 I resolv  : res_nsend: used send_dg 93 terrno: 0
+12-05 13:30:51.582   336  6581 I resolv  : doQuery: rcode=0, ancount=0, return value=93
+12-05 13:30:51.584   336  6582 I resolv  : res_nsend: used send_dg 44 terrno: 0
+12-05 13:30:51.584   336  6582 I resolv  : doQuery: rcode=0, ancount=1, return value=44
+12-05 13:30:51.585  4676  4787 D TrafficStats: tagSocket(97) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:51.891   336  6583 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-05 13:30:51.892   336  6585 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-05 13:30:51.892   336  6584 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-05 13:30:51.895   336  6584 I resolv  : res_nsend: used send_dg 136 terrno: 0
+12-05 13:30:51.896   336  6584 I resolv  : doQuery: rcode=0, ancount=0, return value=136
+12-05 13:30:51.898   336  6585 I resolv  : res_nsend: used send_dg 118 terrno: 0
+12-05 13:30:51.898   336  6585 I resolv  : doQuery: rcode=0, ancount=4, return value=118
+12-05 13:30:51.899  4676  4787 D TrafficStats: tagSocket(100) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.207   521   911 D ConnectivityService: requestNetwork for uid/pid:10132/1816 activeRequest: null callbackRequest: 155 [NetworkRequest [ REQUEST id=155, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-05 13:30:52.209   336   373 I netd    : networkSetPermissionForNetwork(101, 0) <0.99ms>
+12-05 13:30:52.217   521   770 D ConnectivityService: NetReassign [155 : null → 101] [c 1] [a 9] [i 0]
+12-05 13:30:52.217   521   770 D ConnectivityService: reportNetworkConnectivity(100, false) by 10132
+12-05 13:30:52.219   988  2715 D NetworkMonitor/100: Forcing reevaluation for UID 10132. Dns signal count: 0
+12-05 13:30:52.220   988  6588 D TrafficStats: tagSocket(6) with statsTag=0xffffff81, statsUid=-1
+12-05 13:30:52.223   988  6588 D TrafficStats: tagSocket(6) with statsTag=0xffffff81, statsUid=-1
+12-05 13:30:52.226   988  6587 D TrafficStats: tagSocket(107) with statsTag=0xffffff81, statsUid=-1
+12-05 13:30:52.227   988  6587 D TrafficStats: tagSocket(6) with statsTag=0xffffff81, statsUid=-1
+12-05 13:30:52.228   336  6589 I resolv  : ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+12-05 13:30:52.228   336  6589 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x788fcbe13a50
+12-05 13:30:52.229   336  6590 I resolv  : ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+12-05 13:30:52.231   336  6592 I resolv  : ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+12-05 13:30:52.231   336  6592 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x788fcbe14930
+12-05 13:30:52.232   988   988 D TrafficStats: tagSocket(107) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.232   336  6591 I resolv  : ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+12-05 13:30:52.234   988   988 D TrafficStats: tagSocket(107) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.235   988  6588 D NetworkMonitor/100: PROBE_DNS connectivitycheck.gstatic.com 14ms OK 142.251.150.120,2001:4860:4826:7800::
+12-05 13:30:52.237   336  6590 I resolv  : res_nsend: used send_dg 256 terrno: 0
+12-05 13:30:52.238   336  6593 I resolv  : GetAddrInfoHandler::run: {100 983140 100 983140 1073 1}
+12-05 13:30:52.238   336  6591 I resolv  : res_nsend: used send_dg 160 terrno: 0
+12-05 13:30:52.239   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.240   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.241   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.242   336  6594 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-05 13:30:52.242   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.242   336  6594 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x788fcbe13a50
+12-05 13:30:52.243   336  6594 I resolv  : doQuery: rcode=0, ancount=1, return value=75
+12-05 13:30:52.243   336  6595 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-05 13:30:52.243   336  6595 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x788fcbe14930
+12-05 13:30:52.243   336  6595 I resolv  : doQuery: rcode=0, ancount=1, return value=63
+12-05 13:30:52.244   988  6588 D TrafficStats: tagSocket(107) with statsTag=0xffffff81, statsUid=-1
+12-05 13:30:52.244   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.245   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.245   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.246   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.246   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.247   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.248   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.249   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.250   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.250   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.251   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.252   988   988 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:30:52.253   988  6587 D NetworkMonitor/100: PROBE_DNS www.google.com 26ms OK 142.251.156.119,142.251.154.119,142.251.151.119,142.251.152.119,142.251.155.119,142.251.153.119,142.251.157.119,142.251.150.119,2001:4860:482c:7700::,2001:4860:482b:7700::,2001:4860:4829:7700::,2001:4860:4828:7700::,2001:4860:4827:7700::,2001:4860:482d:7700::,2001:4860:4826:7700::,2001:4860:482a:7700::
+12-05 13:30:52.256   336  6596 I resolv  : GetAddrInfoHandler::run: {100 983140 100 983140 1073 1}
+12-05 13:30:52.256   336  6597 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-05 13:30:52.256   336  6597 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x78912be0c350
+12-05 13:30:52.256   336  6597 I resolv  : doQuery: rcode=0, ancount=8, return value=256
+12-05 13:30:52.257   336  6598 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-05 13:30:52.257   336  6598 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x78901be117f0
+12-05 13:30:52.257   336  6598 I resolv  : doQuery: rcode=0, ancount=8, return value=160
+12-05 13:30:52.258   988  6587 D TrafficStats: tagSocket(6) with statsTag=0xffffff81, statsUid=-1
+12-05 13:30:52.282   988  6588 D NetworkMonitor/100: PROBE_HTTP http://connectivitycheck.gstatic.com/generate_204 time=46ms ret=204 request={Connection=[close], User-Agent=[Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.32 Safari/537.36]} headers={null=[HTTP/1.1 204 No Content], Connection=[close], Content-Length=[0], Cross-Origin-Resource-Policy=[cross-origin], Date=[Sat, 05 Dec 2026 13:30:52 GMT], X-Android-Received-Millis=[1796477452282], X-Android-Response-Source=[NETWORK 204], X-Android-Selected-Protocol=[http/1.1], X-Android-Sent-Millis=[1796477452264]}
+12-05 13:30:52.313   988  6587 D NetworkMonitor/100: PROBE_HTTPS https://www.google.com/generate_204 time=58ms ret=204 request={Connection=[close], User-Agent=[Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.32 Safari/537.36]} headers={null=[HTTP/1.1 204 No Content], Alt-Svc=[h3=":443"; ma=2592000,h3-29=":443"; ma=2592000], Connection=[close], Content-Length=[0], Cross-Origin-Resource-Policy=[cross-origin], Date=[Sat, 05 Dec 2026 13:30:52 GMT], X-Android-Received-Millis=[1796477452312], X-Android-Response-Source=[NETWORK 204], X-Android-Selected-Protocol=[http/1.1], X-Android-Sent-Millis=[1796477452298]}
+12-05 13:30:52.313   988  6586 D NetworkMonitor/100: isCaptivePortal: isSuccessful()=true isPortal()=false RedirectUrl=null isPartialConnectivity()=false Time=94ms
+12-05 13:30:52.314   521   770 D ConnectivityService: [100 WIFI] validation passed
+12-05 13:30:52.985  2701  3785 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor$WorkerThreadHandler.handleMessage:221 executing task com.android.voicemail.impl.ActivationTask@6ae1ae5 [CONTEXT enable_persistent_logger=true ]
+12-05 13:30:52.985  2701  2701 I DialerLogcatLoggingBindings: com.android.dialer.logging.logcat.LogcatLoggingBindings.logImpression:41 Impression: VVM_ACTIVATION_STARTED
+12-05 13:30:52.988  2701  3785 I DialerPreOMigrationHandler: com.android.voicemail.impl.PreOMigrationHandler.migrate:76 ComponentInfo{com.android.phone/com.android.services.telephony.TelephonyConnectionService}, 1, UserHandle{0} already migrated [CONTEXT enable_persistent_logger=true ]
+12-05 13:30:52.991  2701  3785 I DialerOmtpVvmCarrierConfigHelper: com.android.voicemail.impl.OmtpVvmCarrierConfigHelper.isCarrierAppInstalled:637 carrier app not installed in this device [CONTEXT ratelimit_period="1 MINUTES [skipped: 4]" ]
+12-05 13:30:52.991  2701  3785 I DialerVoicemailStatus: com.android.voicemail.impl.VoicemailStatus$Editor.apply:112 enter
+12-05 13:30:52.994  2701  3785 I DialerVoicemailStatusDataServiceImpl: com.android.dialer.voicemailstatus.dataservice.impl.VoicemailStatusDataServiceImpl.insertOrUpdateVoicemailStatus:196 enter
+12-05 13:30:52.997  2701  6599 I DialerRestVoicemailEnabledFn: com.android.dialer.voicemail.service.impl.vvmclients.rest.RestVoicemailEnabledFn.isEnabled:51 disabled by flag [CONTEXT ratelimit_period="1 MINUTES [skipped: 23]" ]
+12-05 13:30:52.997  2701  6599 I DialerCvvmEnabledFn: com.android.dialer.voicemail.service.impl.vvmclients.omtp.protocol.cvvm.CvvmEnabledFn.isEnabled:37 disabled by flag [CONTEXT ratelimit_period="1 MINUTES [skipped: 11]" ]
+12-05 13:30:53.009  2701  6599 W Settings: Setting airplane_mode_on has moved from android.provider.Settings.System to android.provider.Settings.Global, returning read-only value.
+12-05 13:30:53.009  2701  6599 I DialerVoicemailStatusDataServiceImpl: com.android.dialer.voicemailstatus.dataservice.impl.VoicemailStatusDataServiceImpl.lambda$insertOrUpdateVoicemailStatus$5:213 merged status: # kee@6600c263
+12-05 13:30:53.010  2701  3785 I DialerActivationTask: com.android.voicemail.impl.ActivationTask.onExecuteInBackgroundThread:292 VVM content provider configured - vvm_type_cvvm PhoneAccountHandle: [ComponentName: com.android.phone/com.android.services.telephony.TelephonyConnectionService subId: 1] [CONTEXT enable_persistent_logger=true ]
+12-05 13:30:53.010  2701  3785 I DialerActivationTask: com.android.voicemail.impl.ActivationTask.updateVoicemailsWithIccId:477 conversion disabled [CONTEXT enable_persistent_logger=true ]
+12-05 13:30:53.011  2701  3785 I DialerOmtpVvmCarrierConfigHelper: com.android.voicemail.impl.OmtpVvmCarrierConfigHelper.handleEvent:527 OmtpEvent:CONFIG_ACTIVATING PhoneAccountHandle: [ComponentName: com.android.phone/com.android.services.telephony.TelephonyConnectionService subId: 1] [CONTEXT enable_persistent_logger=true ]
+12-05 13:30:53.011  2701  3785 I DialerVoicemailStatus: com.android.voicemail.impl.VoicemailStatus$Editor.apply:112 enter
+12-05 13:30:53.011  2701  3785 I DialerVoicemailStatusDataServiceImpl: com.android.dialer.voicemailstatus.dataservice.impl.VoicemailStatusDataServiceImpl.insertOrUpdateVoicemailStatus:196 enter
+12-05 13:30:53.030  2701  6599 W Settings: Setting airplane_mode_on has moved from android.provider.Settings.System to android.provider.Settings.Global, returning read-only value.
+12-05 13:30:53.031  2701  6599 I DialerVoicemailStatusDataServiceImpl: com.android.dialer.voicemailstatus.dataservice.impl.VoicemailStatusDataServiceImpl.lambda$insertOrUpdateVoicemailStatus$5:213 merged status: # kee@6600c263
+12-05 13:30:53.037  2701  3785 I DialerActivationTask: com.android.voicemail.impl.ActivationTask.onExecuteInBackgroundThread:339 sending an activation request [CONTEXT enable_persistent_logger=true ]
+12-05 13:30:53.041  1042  2677 D SmsNumberUtils: enter filterDestAddr. destAddr="[BajqU4K5_YhSYbs-7QUn0dOwcmI]"
+12-05 13:30:53.041  1042  2677 D SmsNumberUtils: destAddr is not formatted.
+12-05 13:30:53.041  1042  2677 D SmsNumberUtils: leave filterDestAddr, new destAddr="[BajqU4K5_YhSYbs-7QUn0dOwcmI]"
+12-05 13:30:53.050  2701  3785 I DialerLogcatLoggingBindings: com.android.dialer.logging.logcat.LogcatLoggingBindings.logImpression:46 Impression: CVVM_SEND_VVM_SMS
+12-05 13:30:53.255   336   373 I netd    : tetherGetStats() -> {[]} <0.58ms>
+12-05 13:30:53.264   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.37ms>
+12-05 13:30:53.264   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.37ms>
+12-05 13:30:53.266   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.12ms>
+12-05 13:30:53.270   521   839 D NetworkStatsObservers: Unregistering RequestInfo from pid/uid:521/1000(android) for DataUsageRequest [ requestId=11, networkTemplate=NetworkTemplate: matchRule=MOBILE, matchSubscriberIds=[310260...], matchWifiNetworkKeys=[], metered=YES, defaultNetwork=NO, thresholdInBytes=3427194 ] accessLevel:3
+12-05 13:30:53.270   521   761 D NetworkStatsObservers: Registering observer for RequestInfo from pid/uid:521/1000(android) for DataUsageRequest [ requestId=12, networkTemplate=NetworkTemplate: matchRule=MOBILE, matchSubscriberIds=[310260...], matchWifiNetworkKeys=[], metered=YES, defaultNetwork=NO, thresholdInBytes=3423961 ] accessLevel:3
+12-05 13:30:53.290   336   373 I netd    : tetherGetStats() -> {[]} <0.22ms>
+12-05 13:30:53.294   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.37ms>
+12-05 13:30:53.294   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.44ms>
+12-05 13:30:53.556  2701  2701 I DialerStatusSmsFetcher: com.android.voicemail.impl.sms.StatusSmsFetcher.onReceive:106 Request SMS successfully sent [CONTEXT enable_persistent_logger=true ]
+12-05 13:30:53.744   840   840 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-05 13:30:53.761  1816  2931 W A       : [Download] response code: 400
+12-05 13:30:54.414   336   373 I netd    : tetherGetStats() -> {[]} <0.31ms>
+12-05 13:30:54.421   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.07ms>
+12-05 13:30:55.586   336   373 I netd    : tetherGetStats() -> {[]} <0.34ms>
+12-05 13:30:55.592   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:30:55.593   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.40ms>
+12-05 13:30:55.594   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.41ms>
+12-05 13:30:56.621   521   521 I ResourceTimer: GetResourceValue count=9442 pvalues=1000,4000,6000,34000
+12-05 13:30:56.621   521   521 I ResourceTimer: RetrieveAttributes count=12051 pvalues=1000,1000,3000,22000
+12-05 13:30:56.767   336   373 I netd    : tetherGetStats() -> {[]} <0.35ms>
+12-05 13:30:56.772   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:30:57.887   336   373 I netd    : tetherGetStats() -> {[]} <0.34ms>
+12-05 13:30:57.892   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:30:57.894   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.26ms>
+12-05 13:30:57.895   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.26ms>
+12-05 13:30:59.051   336   373 I netd    : tetherGetStats() -> {[]} <0.33ms>
+12-05 13:30:59.055   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.07ms>
+12-05 13:31:00.046   840   915 D EGL_emulation: app_time_stats: avg=37574.23ms min=37574.23ms max=37574.23ms count=1
+12-05 13:31:00.046  1664  1815 I AiAiEcho: Predicting[0]:
+12-05 13:31:00.046  1664  1815 I AiAiEcho: EchoTargets:
+12-05 13:31:00.046  1664  1815 I AiAiEcho: Filtered by AiAi flag check:
+12-05 13:31:00.046  1664  1815 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata:
+12-05 13:31:00.047  1664  1815 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-05 13:31:00.051   840   840 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-05 13:31:00.207   336   373 I netd    : tetherGetStats() -> {[]} <0.39ms>
+12-05 13:31:00.210   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.09ms>
+12-05 13:31:00.212   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.26ms>
+12-05 13:31:00.213   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.40ms>
+12-05 13:31:00.242   521   763 E WifiStaIfaceAidlImpl: installApfPacketFilter failed with service-specific exception: android.os.ServiceSpecificException:  (code 4)
+12-05 13:31:01.387   336   373 I netd    : tetherGetStats() -> {[]} <0.34ms>
+12-05 13:31:01.393   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:02.519   336   373 I netd    : tetherGetStats() -> {[]} <0.37ms>
+12-05 13:31:02.525   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:02.526   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.30ms>
+12-05 13:31:02.527   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.28ms>
+12-05 13:31:03.667   336   373 I netd    : tetherGetStats() -> {[]} <0.30ms>
+12-05 13:31:03.671   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:03.744   840   840 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-05 13:31:04.799   336   373 I netd    : tetherGetStats() -> {[]} <0.35ms>
+12-05 13:31:04.804   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:04.806   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.41ms>
+12-05 13:31:04.807   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.38ms>
+12-05 13:31:05.244  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode -1
+12-05 13:31:05.245  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode -1
+12-05 13:31:05.245  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode 1
+12-05 13:31:05.932   336   373 I netd    : tetherGetStats() -> {[]} <0.78ms>
+12-05 13:31:05.941   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.11ms>
+12-05 13:31:07.050   336   373 I netd    : tetherGetStats() -> {[]} <0.30ms>
+12-05 13:31:07.055   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:07.057   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.46ms>
+12-05 13:31:07.058   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.47ms>
+12-05 13:31:08.227   336   373 I netd    : tetherGetStats() -> {[]} <0.36ms>
+12-05 13:31:08.231   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.06ms>
+12-05 13:31:09.403   336   373 I netd    : tetherGetStats() -> {[]} <0.43ms>
+12-05 13:31:09.411   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.09ms>
+12-05 13:31:09.412   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.25ms>
+12-05 13:31:09.413   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.27ms>
+12-05 13:31:10.579   336   373 I netd    : tetherGetStats() -> {[]} <0.39ms>
+12-05 13:31:10.582   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:10.584   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.45ms>
+12-05 13:31:10.585   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.59ms>
+12-05 13:31:11.728   336   373 I netd    : tetherGetStats() -> {[]} <0.49ms>
+12-05 13:31:11.735   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:11.738   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.53ms>
+12-05 13:31:11.739   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.46ms>
+12-05 13:31:12.859   336   373 I netd    : tetherGetStats() -> {[]} <0.44ms>
+12-05 13:31:12.863   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:13.744   840   840 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-05 13:31:13.995   336   373 I netd    : tetherGetStats() -> {[]} <0.35ms>
+12-05 13:31:14.000   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.12ms>
+12-05 13:31:14.002   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.44ms>
+12-05 13:31:14.003   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.73ms>
+12-05 13:31:15.178   336   373 I netd    : tetherGetStats() -> {[]} <0.33ms>
+12-05 13:31:15.182   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:16.370   336   373 I netd    : tetherGetStats() -> {[]} <0.30ms>
+12-05 13:31:16.376   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:16.382   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.40ms>
+12-05 13:31:16.384   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <1.38ms>
+12-05 13:31:17.559   336   373 I netd    : tetherGetStats() -> {[]} <0.37ms>
+12-05 13:31:17.563   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.07ms>
+12-05 13:31:18.307   336  6607 I resolv  : GetAddrInfoHandler::run: {100 786532 100 983140 10131 0}
+12-05 13:31:18.308   336  6608 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-05 13:31:18.308   336  6608 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x78912be10790
+12-05 13:31:18.308   336  6608 I resolv  : doQuery: rcode=0, ancount=8, return value=269
+12-05 13:31:18.310   336  6609 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-05 13:31:18.339   336  6609 I resolv  : res_nsend: used send_dg 173 terrno: 0
+12-05 13:31:18.339   336  6609 I resolv  : doQuery: rcode=0, ancount=8, return value=173
+12-05 13:31:18.710   336   373 I netd    : tetherGetStats() -> {[]} <0.31ms>
+12-05 13:31:18.715   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.10ms>
+12-05 13:31:18.717   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.37ms>
+12-05 13:31:18.718   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.33ms>
+12-05 13:31:19.871   336   373 I netd    : tetherGetStats() -> {[]} <0.37ms>
+12-05 13:31:19.875   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:20.687  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode -1
+12-05 13:31:20.687  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode -1
+12-05 13:31:20.687  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode 1
+12-05 13:31:21.010   336   373 I netd    : tetherGetStats() -> {[]} <0.23ms>
+12-05 13:31:21.018   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:21.020   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.44ms>
+12-05 13:31:21.021   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.42ms>
+12-05 13:31:22.175   336   373 I netd    : tetherGetStats() -> {[]} <0.37ms>
+12-05 13:31:22.178   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.06ms>
+12-05 13:31:23.351   336   373 I netd    : tetherGetStats() -> {[]} <0.51ms>
+12-05 13:31:23.358   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:23.360   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.49ms>
+12-05 13:31:23.361   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.45ms>
+12-05 13:31:23.745   840   840 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-05 13:31:24.523   336   373 I netd    : tetherGetStats() -> {[]} <0.39ms>
+12-05 13:31:24.526   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:25.683   336   373 I netd    : tetherGetStats() -> {[]} <0.34ms>
+12-05 13:31:25.689   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:25.690   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.33ms>
+12-05 13:31:25.691   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.32ms>
+12-05 13:31:26.660  2701  2701 I DialerCallerIdFeedbackDeletionWorker: com.android.dialer.calleridfeedback.impl.database.retention.CallerIdFeedbackDeletionWorker.startWork:60 startWork
+12-05 13:31:26.660  2701  2701 I DialerCallerIdFeedbackEnabledFn: com.android.dialer.calleridfeedback.impl.CallerIdFeedbackEnabledFn.isEnabled:41 Caller ID feedback enabled [CONTEXT ratelimit_period="1 MINUTES [skipped: 1]" ]
+12-05 13:31:26.662  2701  2813 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=b46bd3a0-6b07-435d-be4d-d725d27a670e, tags={ com.google.apps.tiktok.contrib.work.TikTokListenableWorker, TikTokWorker#com.android.dialer.calleridfeeback.impl.database.retention.CallerIdFeedbackDeletionWorker } ]
+12-05 13:31:26.680  2701  2816 I DialerCallerIdFeedbackDatabase: com.android.dialer.calleridfeedback.impl.database.CallerIdFeedbackDatabase.deleteAllMatching:409 feedbackCreationTimestamp list empty
+12-05 13:31:26.680  2701  2816 I DialerCallerIdFeedbackDatabase: com.android.dialer.calleridfeedback.impl.database.CallerIdFeedbackDatabase$1.onSuccess:351 Deleted old caller IDs.
+12-05 13:31:26.770  2701  2701 I DialerXatuMetricsWorker: com.android.dialer.xatu.impl.storage.postcall.XatuMetricsWorker.startWork:66 enter
+12-05 13:31:26.785  2701  2813 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=47f6aefe-9529-48ff-82f7-6542adc846b9, tags={ com.google.apps.tiktok.contrib.work.TikTokListenableWorker, TikTokWorker#com.android.dialer.xatu.impl.storage.postcall.XatuMetricsWorker } ]
+12-05 13:31:26.818  5515  6612 I ChimeraConfigurator: Starting update, reason: 4 urgentFeatures: vision.ocr:-1
+12-05 13:31:26.832  5515  6612 I ChimeraConfigurator: Detected pending changes for urgent request: [vision.ocr]. Pending module sets: container:2318189190800+mlkit.ocr.common,tflite_dynamite:2640104055100800+tflite_dynamite,vision_ocr:2316024025100000+vision.ocr
+12-05 13:31:26.835   336   373 I netd    : tetherGetStats() -> {[]} <0.33ms>
+12-05 13:31:26.846   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.07ms>
+12-05 13:31:26.849  5515  6612 I GmsDebugLogger: [73] 1801
+12-05 13:31:26.854  5515  6612 W ZappDownloader: No successful module downloads for requested features [vision.ocr].
+12-05 13:31:26.854  5515  6612 I GmsDebugLogger: [30] [VisionOcrDynamite.integ:231602402100000],[TfliteDynamiteDynamite.integ:264010405100800],[MlkitOcrCommon.optional:231818100800]
+12-05 13:31:26.864  5515  6612 W ChimeraConfigService: Retry attempt was throttled. [CONTEXT service_id=264 ]
+12-05 13:31:26.864  5515  6612 I GmsDebugLogger: [83] 1 [vision.ocr]
+12-05 13:31:26.870  5515  6611 W Vision  : Request for optional module download of ocr failed. Request again.
+12-05 13:31:26.870  5515  6611 W Vision  : Would have logged:
+12-05 13:31:26.870  5515  6611 W Vision  : # dsae@37884fe7
+12-05 13:31:26.870  5515  6611 I Vision  : Schedule retrying download ocr at 341176 with backoff 160 seconds
+12-05 13:31:26.878  5500  5729 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.tapandpay.gcmtask.TapAndPayGcmTaskService started execution. cause:4 exec_start_elapsed_seconds: 341 [CONTEXT service_id=218 ]
+12-05 13:31:26.879  5500  6615 V NFC     : this device does not have NFC support
+12-05 13:31:26.880  5500  6615 W TapAndPay: NfcAdapter is null while obtaining CardEmulation instance. [CONTEXT service_id=79 ]
+12-05 13:31:26.880  5500  6615 W TapAndPay: java.lang.NullPointerException: NfcAdapter is null
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at android.nfc.cardemulation.CardEmulation.getInstance(CardEmulation.java:152)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at cdoy.<init>(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at com.google.android.gms.tapandpay.hce.task.TapAndPayAidRegistrationTaskOperation.a(:com.google.android.gms@231818047@23.18.18 (190800-535401451):5)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at com.google.android.gms.tapandpay.gcmtask.TapAndPayGcmTaskChimeraService.a(:com.google.android.gms@231818047@23.18.18 (190800-535401451):4)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at avzs.call(:com.google.android.gms@231818047@23.18.18 (190800-535401451):4)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):7)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-05 13:31:26.880  5500  6615 W TapAndPay: 	at java.lang.Thread.run(Thread.java:1012)
+12-05 13:31:26.884  5500  5729 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.tapandpay.gcmtask.TapAndPayGcmTaskService finished executing. cause:4 result: 3 elapsed_millis: 57 uptime_millis: 57 exec_start_elapsed_seconds: 341 [CONTEXT service_id=218 ]
+12-05 13:31:26.943  5500  6565 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.auth.account.be.legacy.AuthCronService started execution. cause:5 exec_start_elapsed_seconds: 341 [CONTEXT service_id=218 ]
+12-05 13:31:27.041   336  6618 I resolv  : GetAddrInfoHandler::run: {100 786532 100 983140 10131 0}
+12-05 13:31:27.041  3216  6616 D TrafficStats: tagSocket(82) with statsTag=0x1809, statsUid=-1
+12-05 13:31:27.045  3216  6616 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-05 13:31:27.046  3216  6616 W libc    : Access denied finding property "service.adb.tls.port"
+12-05 13:31:27.041  3216  3216 W binder:3216_A: type=1400 audit(0.0:133): avc:  denied  { read } for  name="u:object_r:system_adbd_prop:s0" dev="tmpfs" ino=292 scontext=u:r:gmscore_app:s0:c512,c768 tcontext=u:object_r:system_adbd_prop:s0 tclass=file permissive=0 app=com.google.android.gms
+12-05 13:31:27.041  3216  3216 W binder:3216_A: type=1400 audit(0.0:134): avc:  denied  { read } for  name="u:object_r:adbd_prop:s0" dev="tmpfs" ino=60 scontext=u:r:gmscore_app:s0:c512,c768 tcontext=u:object_r:adbd_prop:s0 tclass=file permissive=0 app=com.google.android.gms
+12-05 13:31:27.063  5500  5552 W GmsUrlRequestImpl: Content-Type header is overwritten.
+12-05 13:31:27.065   336  6619 I resolv  : GetAddrInfoHandler::run: {100 786532 100 983140 10131 0}
+12-05 13:31:27.066   336  6620 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-05 13:31:27.066   336  6621 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-05 13:31:27.066   336  6621 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x788febe14770
+12-05 13:31:27.066   336  6621 I resolv  : doQuery: rcode=0, ancount=8, return value=168
+12-05 13:31:27.095   336  6620 I resolv  : res_nsend: used send_dg 264 terrno: 0
+12-05 13:31:27.096   336  6620 I resolv  : doQuery: rcode=0, ancount=8, return value=264
+12-05 13:31:27.097  5500  5762 D TrafficStats: tagSocket(176) with statsTag=0x401, statsUid=10131
+12-05 13:31:27.163  5500  5552 W GLSUser : [AppCertManager] Exception while requesting key:
+12-05 13:31:27.163  5500  5552 W GLSUser : java.util.concurrent.ExecutionException: avvw: Parse Proto Exception.
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dlnv.s(:com.google.android.gms@231818047@23.18.18 (190800-535401451):3)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dlnv.get(:com.google.android.gms@231818047@23.18.18 (190800-535401451):7)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at oub.b(:com.google.android.gms@231818047@23.18.18 (190800-535401451):78)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at otz.b(:com.google.android.gms@231818047@23.18.18 (190800-535401451):4)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at otu.a(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at otx.a(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at lzq.call(:com.google.android.gms@231818047@23.18.18 (190800-535401451):14)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):7)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at java.lang.Thread.run(Thread.java:1012)
+12-05 13:31:27.163  5500  5552 W GLSUser : Caused by: avvw: Parse Proto Exception.
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at avwn.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):5)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at avxk.onSucceeded(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at jf.onSucceeded(:com.google.android.gms.dynamite_cronetdynamite@231818047@23.18.18 (190800-0):0)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at ie.run(:com.google.android.gms.dynamite_cronetdynamite@231818047@23.18.18 (190800-0):4)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	... 6 more
+12-05 13:31:27.163  5500  5552 W GLSUser : Caused by: dzfz: Protocol message contained an invalid tag (zero).
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dzdb.k(:com.google.android.gms@231818047@23.18.18 (190800-535401451):13)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dzha.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):47)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dzha.h(:com.google.android.gms@231818047@23.18.18 (190800-535401451):45)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dzfd.A(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dzex.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dzcx.d(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dzcx.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at dzcx.n(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at avwn.h(:com.google.android.gms@231818047@23.18.18 (190800-535401451):7)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	at avwn.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-05 13:31:27.163  5500  5552 W GLSUser : 	... 9 more
+12-05 13:31:27.168  5500  5729 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.auth.account.be.legacy.AuthCronService finished executing. cause:5 result: 3 elapsed_millis: 240 uptime_millis: 240 exec_start_elapsed_seconds: 341 [CONTEXT service_id=218 ]
+12-05 13:31:28.015   336   373 I netd    : tetherGetStats() -> {[]} <0.38ms>
+12-05 13:31:28.022   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.07ms>
+12-05 13:31:28.024   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.27ms>
+12-05 13:31:28.024   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.34ms>
+12-05 13:31:28.789   521   540 I GnssLocationProvider: WakeLock acquired by handleDownloadPsdsData()
+12-05 13:31:28.796   521  6622 E GnssPsdsDownloader: No Long-Term PSDS servers were specified in the GnssConfiguration
+12-05 13:31:29.215   336   373 I netd    : tetherGetStats() -> {[]} <0.46ms>
+12-05 13:31:29.219   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:30.394   336   373 I netd    : tetherGetStats() -> {[]} <4.19ms>
+12-05 13:31:30.401   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.07ms>
+12-05 13:31:30.403   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.45ms>
+12-05 13:31:30.403   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.48ms>
+12-05 13:31:31.571   336   373 I netd    : tetherGetStats() -> {[]} <0.43ms>
+12-05 13:31:31.579   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:32.208   521   770 D ConnectivityService: releasing NetworkRequest [ REQUEST id=155, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10132 RequestorUid: 10132 RequestorPkg: com.google.android.googlequicksearchbox UnderlyingNetworks: Null] ] (release request)
+12-05 13:31:32.209   521   770 I ConnectivityService: Update capabilities for net 101 : -FOREGROUND
+12-05 13:31:32.212   336   373 I netd    : networkSetPermissionForNetwork(101, 1) <2.06ms>
+12-05 13:31:32.703   336   373 I netd    : tetherGetStats() -> {[]} <0.47ms>
+12-05 13:31:32.710   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:32.713   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.38ms>
+12-05 13:31:32.714   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.33ms>
+12-05 13:31:33.753   840   915 D EGL_emulation: app_time_stats: avg=33704.65ms min=33704.65ms max=33704.65ms count=1
+12-05 13:31:33.754   840   840 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-05 13:31:33.839   336   373 I netd    : tetherGetStats() -> {[]} <0.36ms>
+12-05 13:31:33.844   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:34.991   336   373 I netd    : tetherGetStats() -> {[]} <0.32ms>
+12-05 13:31:34.998   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.11ms>
+12-05 13:31:34.999   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.45ms>
+12-05 13:31:35.000   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.33ms>
+12-05 13:31:36.162   336   373 I netd    : tetherGetStats() -> {[]} <0.23ms>
+12-05 13:31:36.168   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.11ms>
+12-05 13:31:36.302   336  6624 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-05 13:31:36.302   336  6625 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-05 13:31:36.303   336  6626 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-05 13:31:36.303   336  6626 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x78907be0b400
+12-05 13:31:36.303   336  6626 I resolv  : doQuery: rcode=0, ancount=1, return value=44
+12-05 13:31:36.303   336  6625 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x788fcbe13510
+12-05 13:31:36.303   336  6625 I resolv  : doQuery: rcode=0, ancount=0, return value=93
+12-05 13:31:36.304  4676  4787 D TrafficStats: tagSocket(97) with statsTag=0xffffffff, statsUid=-1
+12-05 13:31:38.075   336   373 I netd    : tetherGetStats() -> {[]} <0.47ms>
+12-05 13:31:38.080   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:38.082   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.52ms>
+12-05 13:31:38.082   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.40ms>
+12-05 13:31:38.222   521   926 D WifiNl80211Manager: Scan result ready event
+12-05 13:31:38.222   521   926 D WifiNative: Scan result ready event
+12-05 13:31:38.705  4676  4716 I E2E     : baixar Parakeet: 47130 ms
+12-05 13:31:38.729   468  4515 D MediaBufferGroup: creating MemoryDealer
+12-05 13:31:38.730  4676  4787 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-05 13:31:38.731  4676  6629 D CCodec  : allocate(c2.android.raw.decoder)
+12-05 13:31:38.732  4676  6629 I Codec2Client: Available Codec2 services: "default" "software"
+12-05 13:31:38.733  4676  6629 I CCodec  : setting up 'default' as default (vendor) store
+12-05 13:31:38.735  4676  6629 I CCodec  : Created component [c2.android.raw.decoder]
+12-05 13:31:38.735  4676  6629 D CCodecConfig: read media type: audio/raw
+12-05 13:31:38.736  4676  6629 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-05 13:31:38.736  4676  6629 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-05 13:31:38.736  4676  6629 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-05 13:31:38.737  4676  6629 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-05 13:31:38.737  4676  6629 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-05 13:31:38.737  4676  6629 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-05 13:31:38.737  4676  6629 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-05 13:31:38.738  4676  6629 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 13:31:38.738  4676  6629 D CCodecConfig: c2 config diff is Dict {
+12-05 13:31:38.738  4676  6629 D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-05 13:31:38.738  4676  6629 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 65536
+12-05 13:31:38.738  4676  6629 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-05 13:31:38.738  4676  6629 D CCodecConfig:   string input.media-type.value = "audio/raw"
+12-05 13:31:38.738  4676  6629 D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-05 13:31:38.738  4676  6629 D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+12-05 13:31:38.738  4676  6629 D CCodecConfig:   c2::u32 raw.pcm-encoding.value = 0
+12-05 13:31:38.738  4676  6629 D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+12-05 13:31:38.738  4676  6629 D CCodecConfig: }
+12-05 13:31:38.740  4676  6629 D MediaCodec: flushMediametrics
+12-05 13:31:38.740  4676  6629 D CCodec  : [c2.android.raw.decoder] buffers are bound to CCodec for this session
+12-05 13:31:38.740  4676  6629 D CCodecConfig: no c2 equivalents for track-id
+12-05 13:31:38.740  4676  6629 D CCodecConfig: no c2 equivalents for durationUs
+12-05 13:31:38.740  4676  6629 D CCodecConfig: no c2 equivalents for bits-per-sample
+12-05 13:31:38.740  4676  6629 D CCodecConfig: no c2 equivalents for flags
+12-05 13:31:38.740  4676  6629 D CCodecConfig: c2 config diff is   c2::u32 raw.channel-count.value = 1
+12-05 13:31:38.740  4676  6629 D CCodecConfig:   c2::u32 raw.sample-rate.value = 24000
+12-05 13:31:38.740  4676  6629 W Codec2Client: query -- param skipped: index = 1107298332.
+12-05 13:31:38.740  4676  6629 D CCodec  : encoding statistics level = 0
+12-05 13:31:38.740  4676  6629 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t android._codec-pcm-encoding = 2
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t bitrate = 64000
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t channel-count = 1
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t max-input-size = 65536
+12-05 13:31:38.740  4676  6629 D CCodec  :   string mime = "audio/raw"
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t pcm-encoding = 2
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t sample-rate = 24000
+12-05 13:31:38.740  4676  6629 D CCodec  : }
+12-05 13:31:38.740  4676  6629 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t android._codec-pcm-encoding = 2
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t channel-count = 1
+12-05 13:31:38.740  4676  6629 D CCodec  :   string mime = "audio/raw"
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t pcm-encoding = 2
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t sample-rate = 24000
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t channel-mask = 0
+12-05 13:31:38.740  4676  6629 D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-05 13:31:38.740  4676  6629 D CCodec  : }
+12-05 13:31:38.740  4676  6629 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 13:31:38.741  4676  6629 W Codec2Client: query -- param skipped: index = 1342179345.
+12-05 13:31:38.741  4676  6629 W Codec2Client: query -- param skipped: index = 2415921170.
+12-05 13:31:38.741  4676  6629 D C2Store : Using DMABUF Heaps
+12-05 13:31:38.741  4676  6629 D CCodecBufferChannel: [c2.android.raw.decoder#99] Created input block pool with allocatorID 16 => poolID 17 - OK (0)
+12-05 13:31:38.742   840  1185 D BufferPoolAccessor2.0: bufferpool2 0x7b4685838318 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/36 (fetch/transfer)
+12-05 13:31:38.742   840  1185 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b4685838318 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 36, 83% unfetched
+12-05 13:31:38.742   840  1185 D BufferPoolAccessor2.0: bufferpool2 0x7b4685836068 : 0(0 size) total buffers - 0(0 size) used buffers - 2/7 (recycle/alloc) - 5/38 (fetch/transfer)
+12-05 13:31:38.742   840  1185 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b4685836068 cached: 0/0M, 0/0% in use; allocs: 7, 29% recycled; transfers: 38, 87% unfetched
+12-05 13:31:38.743   840  1185 D BufferPoolAccessor2.0: bufferpool2 0x7b4685837e78 : 0(0 size) total buffers - 0(0 size) used buffers - 2/7 (recycle/alloc) - 5/18 (fetch/transfer)
+12-05 13:31:38.743   840  1185 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b4685837e78 cached: 0/0M, 0/0% in use; allocs: 7, 29% recycled; transfers: 18, 72% unfetched
+12-05 13:31:38.743   521   625 D BufferPoolAccessor2.0: bufferpool2 0x7b468587f728 : 0(0 size) total buffers - 0(0 size) used buffers - 2/7 (recycle/alloc) - 5/18 (fetch/transfer)
+12-05 13:31:38.743   521   881 D BufferPoolAccessor2.0: bufferpool2 0x7b4685884378 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/24 (fetch/transfer)
+12-05 13:31:38.743   521   626 D BufferPoolAccessor2.0: bufferpool2 0x7b4685899e58 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/34 (fetch/transfer)
+12-05 13:31:38.743   521   881 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b4685884378 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 24, 75% unfetched
+12-05 13:31:38.743   521   881 D BufferPoolAccessor2.0: bufferpool2 0x7b4685882318 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/34 (fetch/transfer)
+12-05 13:31:38.743   521   881 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b4685882318 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 34, 82% unfetched
+12-05 13:31:38.743   521   626 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b4685899e58 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 34, 82% unfetched
+12-05 13:31:38.743   521   625 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b468587f728 cached: 0/0M, 0/0% in use; allocs: 7, 29% recycled; transfers: 18, 72% unfetched
+12-05 13:31:38.743   521   625 D BufferPoolAccessor2.0: bufferpool2 0x7b468587ad28 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/24 (fetch/transfer)
+12-05 13:31:38.743   521   625 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b468587ad28 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 24, 75% unfetched
+12-05 13:31:38.743   521   625 D BufferPoolAccessor2.0: bufferpool2 0x7b468587a198 : 0(0 size) total buffers - 0(0 size) used buffers - 2/7 (recycle/alloc) - 5/26 (fetch/transfer)
+12-05 13:31:38.743   521   625 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b468587a198 cached: 0/0M, 0/0% in use; allocs: 7, 29% recycled; transfers: 26, 81% unfetched
+12-05 13:31:38.743  4676  6629 I CCodecBufferChannel: [c2.android.raw.decoder#99] Created output block pool with allocatorID 16 => poolID 26 - OK
+12-05 13:31:38.743  4676  6629 D CCodecBufferChannel: [c2.android.raw.decoder#99] Configured output block pool ids 26 => OK
+12-05 13:31:38.743  4676  6629 I DMABUFHEAPS: Using DMA-BUF heap named: system
+12-05 13:31:38.744   478  6634 D SimpleC2Component: Using output block pool with poolID 26 => got 26 - 0
+12-05 13:31:39.254   336   373 I netd    : tetherGetStats() -> {[]} <0.24ms>
+12-05 13:31:39.257   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.07ms>
+12-05 13:31:40.188  4676  6629 D CCodecBufferChannel: [c2.android.raw.decoder#99] MediaCodec discarded an unknown buffer
+12-05 13:31:40.188  4676  6629 D CCodecBufferChannel: [c2.android.raw.decoder#99] MediaCodec discarded an unknown buffer
+12-05 13:31:40.188  4676  6629 D CCodecBufferChannel: [c2.android.raw.decoder#99] MediaCodec discarded an unknown buffer
+12-05 13:31:40.190   478  1273 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7ddd1505e818 cached: 0/0M, 0/0% in use; allocs: 0, 0% recycled; transfers: 0, 0% unfetched
+12-05 13:31:40.190  4676  6629 D MediaCodec: flushMediametrics
+12-05 13:31:40.191  4676  6629 D MediaCodec: flushMediametrics
+12-05 13:31:40.191  4676  6629 W MediaCodec: no metrics handle found
+12-05 13:31:40.192  4676  6636 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-05 13:31:40.192   478  1273 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-05 13:31:43.255   840   840 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-05 13:31:43.282  4676  4716 I E2E     : transcrever 3845 ms (Parakeet): 4569 ms
+12-05 13:31:43.282  4676  4716 I E2E     : Parakeet: Ask not what your country can do for you, ask what you can do for your country.
+12-05 13:31:43.283  4676  4716 I E2E     : tempos: Ask@60 not@400 what@640 your@800 country@960 can@1280 do@1440 for@1600 you,@1680 ask@2080 what@2400 you@2560 can@2720 do@2800 for@2960 your@3120 country.@3280
+12-05 13:31:43.283  4676  4716 I TestRunner: finished: b1_parakeetTranscribes(com.soundless.app.E2eTest)

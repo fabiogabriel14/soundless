@@ -1,0 +1,15 @@
+12-05 13:32:46.217  4676  4716 I TestRunner: started: e2_mixerIsAudible(com.soundless.app.E2eTest)
+12-05 13:32:46.297  4676  4716 I E2E     : mixer condenser: diferença do original = 1.7 dB
+12-05 13:32:46.298  4676  6632 D BufferPoolAccessor2.0: bufferpool2 0x7b46858cf158 : 0(0 size) total buffers - 0(0 size) used buffers - 5/10 (recycle/alloc) - 5/6 (fetch/transfer)
+12-05 13:32:46.299  4676  6632 D BufferPoolAccessor2.0: bufferpool2 0x7b46858f96e8 : 0(0 size) total buffers - 0(0 size) used buffers - 32/37 (recycle/alloc) - 5/35 (fetch/transfer)
+12-05 13:32:46.299  4676  6632 D BufferPoolAccessor2.0: evictor expired: 8, evicted: 2
+12-05 13:32:46.302   478   838 D BufferPoolAccessor2.0: bufferpool2 0x7ddd15063b58 : 0(0 size) total buffers - 0(0 size) used buffers - 2/4 (recycle/alloc) - 4/4 (fetch/transfer)
+12-05 13:32:46.303   478   838 D BufferPoolAccessor2.0: evictor expired: 4, evicted: 1
+12-05 13:32:46.359   840   840 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-05 13:32:46.363  4676  4716 I E2E     : mixer radio: diferença do original = 0.2 dB
+12-05 13:32:46.421  4676  4716 I E2E     : mixer podcast: diferença do original = 0.5 dB
+12-05 13:32:46.475  4676  4716 I E2E     : mixer warm: diferença do original = -3.0 dB
+12-05 13:32:46.535  4676  4716 I E2E     : mixer bright: diferença do original = 3.9 dB
+12-05 13:32:46.654  4676  4716 I E2E     : mixer room: diferença do original = 3.1 dB
+12-05 13:32:46.700  4676  4716 I E2E     : mixer phone: diferença do original = 2.4 dB
+12-05 13:32:46.700  4676  4716 I TestRunner: finished: e2_mixerIsAudible(com.soundless.app.E2eTest)

@@ -1,0 +1,115 @@
+12-05 13:31:43.286  4676  4716 I TestRunner: started: c1_separationAndStudio(com.soundless.app.E2eTest)
+12-05 13:31:43.744   840  1184 D BufferPoolAccessor2.0: evictor expired: 3, evicted: 0
+12-05 13:31:43.744   521   876 D BufferPoolAccessor2.0: evictor expired: 6, evicted: 0
+12-05 13:31:43.751   840   840 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-05 13:31:43.901  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode -1
+12-05 13:31:43.902  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode -1
+12-05 13:31:43.903  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode 1
+12-05 13:31:44.714   336   373 I netd    : tetherGetStats() -> {[]} <11.21ms>
+12-05 13:31:44.723   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.09ms>
+12-05 13:31:44.725   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.46ms>
+12-05 13:31:44.726   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <1.08ms>
+12-05 13:31:45.561  4676  4716 I E2E     : baixar separação de voz: 2250 ms
+12-05 13:31:45.569   468  4515 D MediaBufferGroup: creating MemoryDealer
+12-05 13:31:45.574  4676  4787 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-05 13:31:45.576  4676  6642 D CCodec  : allocate(c2.android.raw.decoder)
+12-05 13:31:45.597  4676  6642 I CCodec  : setting up 'default' as default (vendor) store
+12-05 13:31:45.598  4676  6642 I CCodec  : Created component [c2.android.raw.decoder]
+12-05 13:31:45.598  4676  6642 D CCodecConfig: read media type: audio/raw
+12-05 13:31:45.599  4676  6642 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-05 13:31:45.599  4676  6642 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-05 13:31:45.599  4676  6642 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-05 13:31:45.599  4676  6642 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-05 13:31:45.599  4676  6642 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-05 13:31:45.599  4676  6642 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-05 13:31:45.599  4676  6642 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-05 13:31:45.599  4676  6642 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 13:31:45.600  4676  6642 D CCodecConfig: c2 config diff is Dict {
+12-05 13:31:45.600  4676  6642 D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-05 13:31:45.600  4676  6642 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 65536
+12-05 13:31:45.600  4676  6642 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-05 13:31:45.600  4676  6642 D CCodecConfig:   string input.media-type.value = "audio/raw"
+12-05 13:31:45.600  4676  6642 D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-05 13:31:45.600  4676  6642 D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+12-05 13:31:45.600  4676  6642 D CCodecConfig:   c2::u32 raw.pcm-encoding.value = 0
+12-05 13:31:45.600  4676  6642 D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+12-05 13:31:45.600  4676  6642 D CCodecConfig: }
+12-05 13:31:45.601  4676  6642 D MediaCodec: flushMediametrics
+12-05 13:31:45.602  4676  6642 D CCodec  : [c2.android.raw.decoder] buffers are bound to CCodec for this session
+12-05 13:31:45.602  4676  6642 D CCodecConfig: no c2 equivalents for track-id
+12-05 13:31:45.602  4676  6642 D CCodecConfig: no c2 equivalents for durationUs
+12-05 13:31:45.602  4676  6642 D CCodecConfig: no c2 equivalents for bits-per-sample
+12-05 13:31:45.602  4676  6642 D CCodecConfig: no c2 equivalents for flags
+12-05 13:31:45.602  4676  6642 D CCodecConfig: c2 config diff is   c2::u32 raw.channel-count.value = 1
+12-05 13:31:45.602  4676  6642 D CCodecConfig:   c2::u32 raw.sample-rate.value = 24000
+12-05 13:31:45.602  4676  6642 W Codec2Client: query -- param skipped: index = 1107298332.
+12-05 13:31:45.602  4676  6642 D CCodec  : encoding statistics level = 0
+12-05 13:31:45.602  4676  6642 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t android._codec-pcm-encoding = 2
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t bitrate = 64000
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t channel-count = 1
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t max-input-size = 65536
+12-05 13:31:45.602  4676  6642 D CCodec  :   string mime = "audio/raw"
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t pcm-encoding = 2
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t sample-rate = 24000
+12-05 13:31:45.602  4676  6642 D CCodec  : }
+12-05 13:31:45.602  4676  6642 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t android._codec-pcm-encoding = 2
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t channel-count = 1
+12-05 13:31:45.602  4676  6642 D CCodec  :   string mime = "audio/raw"
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t pcm-encoding = 2
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t sample-rate = 24000
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t channel-mask = 0
+12-05 13:31:45.602  4676  6642 D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-05 13:31:45.602  4676  6642 D CCodec  : }
+12-05 13:31:45.602  4676  6642 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-05 13:31:45.602  4676  6642 W Codec2Client: query -- param skipped: index = 1342179345.
+12-05 13:31:45.602  4676  6642 W Codec2Client: query -- param skipped: index = 2415921170.
+12-05 13:31:45.602  4676  6642 D CCodecBufferChannel: [c2.android.raw.decoder#159] Created input block pool with allocatorID 16 => poolID 18 - OK (0)
+12-05 13:31:45.603  4676  6633 D BufferPoolAccessor2.0: bufferpool2 0x7b4685828708 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 6/12 (fetch/transfer)
+12-05 13:31:45.603  4676  6633 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7b4685828708 cached: 0/0M, 0/0% in use; allocs: 11, 55% recycled; transfers: 12, 50% unfetched
+12-05 13:31:45.603  4676  6642 I CCodecBufferChannel: [c2.android.raw.decoder#159] Created output block pool with allocatorID 16 => poolID 27 - OK
+12-05 13:31:45.603  4676  6642 D CCodecBufferChannel: [c2.android.raw.decoder#159] Configured output block pool ids 27 => OK
+12-05 13:31:45.603   478  6643 D SimpleC2Component: Using output block pool with poolID 27 => got 27 - 0
+12-05 13:31:45.743   478   838 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 0
+12-05 13:31:45.796  4676  6642 D CCodecBufferChannel: [c2.android.raw.decoder#159] MediaCodec discarded an unknown buffer
+12-05 13:31:45.796  4676  6642 D CCodecBufferChannel: [c2.android.raw.decoder#159] MediaCodec discarded an unknown buffer
+12-05 13:31:45.796  4676  6642 D CCodecBufferChannel: [c2.android.raw.decoder#159] MediaCodec discarded an unknown buffer
+12-05 13:31:45.797  4676  6642 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-05 13:31:45.797   478   486 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-05 13:31:45.798  4676  6642 D MediaCodec: flushMediametrics
+12-05 13:31:45.798  4676  6642 D MediaCodec: flushMediametrics
+12-05 13:31:45.798  4676  6642 W MediaCodec: no metrics handle found
+12-05 13:31:45.798   478   878 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7ddd1505cc58 cached: 0/0M, 0/0% in use; allocs: 0, 0% recycled; transfers: 0, 0% unfetched
+12-05 13:31:45.878   336   373 I netd    : tetherGetStats() -> {[]} <0.24ms>
+12-05 13:31:45.881   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.07ms>
+12-05 13:31:46.255   840   840 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-05 13:31:47.398  4676  4787 W onnxruntime:  [W:onnxruntime:, session_state.cc:1280 VerifyEachNodeIsAssignedToAnEp] Some nodes were not assigned to the preferred execution providers which may or may not have an negative impact on performance. e.g. ORT explicitly assigns shape related ops to CPU to improve perf.
+12-05 13:31:47.398  4676  4787 W onnxruntime:  [W:onnxruntime:, session_state.cc:1282 VerifyEachNodeIsAssignedToAnEp] Rerunning with verbose output on a non-minimal build will show node assignments.
+12-05 13:31:49.259   840   840 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-05 13:31:50.744   478   838 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 0
+12-05 13:31:50.744  4676  6632 D BufferPoolAccessor2.0: bufferpool2 0x7b4685822a88 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/12 (fetch/transfer)
+12-05 13:31:50.744  4676  6632 D BufferPoolAccessor2.0: evictor expired: 2, evicted: 1
+12-05 13:31:52.263   840   840 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-05 13:31:52.612  4676  4716 I E2E     : IA separação: 7050 ms
+12-05 13:31:52.643  4676  4716 I E2E     : IA separação: 738300 bytes, rms=0.05920705613567795
+12-05 13:31:53.101  2701  3785 I DialerOmtpVvmCarrierConfigHelper: com.android.voicemail.impl.OmtpVvmCarrierConfigHelper.handleEvent:527 OmtpEvent:CONFIG_STATUS_SMS_TIME_OUT PhoneAccountHandle: [ComponentName: com.android.phone/com.android.services.telephony.TelephonyConnectionService subId: 1] [CONTEXT enable_persistent_logger=true ]
+12-05 13:31:53.104  2701  2701 I DialerRetryPolicy: com.android.voicemail.impl.scheduling.RetryPolicy.onCompleted:106 Retry limit for com.android.voicemail.impl.ActivationTask@6ae1ae5 reached [CONTEXT enable_persistent_logger=true ]
+12-05 13:31:53.104  2701  2701 I DialerRetryPolicy: com.android.voicemail.impl.scheduling.RetryPolicy.onCompleted:108 committing deferred status [CONTEXT enable_persistent_logger=true ]
+12-05 13:31:53.108  2701  2701 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.prepareStop:371 no more tasks, stopping service if no task are added in 5000 millis [CONTEXT enable_persistent_logger=true ]
+12-05 13:31:53.110  2701  6645 I DialerVoicemailStatus: com.android.voicemail.impl.VoicemailStatus$Editor.apply:112 enter
+12-05 13:31:53.114  2701  6645 I DialerVoicemailStatusDataServiceImpl: com.android.dialer.voicemailstatus.dataservice.impl.VoicemailStatusDataServiceImpl.insertOrUpdateVoicemailStatus:196 enter
+12-05 13:31:53.217  2701  6646 I DialerRestVoicemailEnabledFn: com.android.dialer.voicemail.service.impl.vvmclients.rest.RestVoicemailEnabledFn.isEnabled:51 disabled by flag [CONTEXT ratelimit_period="1 MINUTES [skipped: 23]" ]
+12-05 13:31:53.220  2701  6646 I DialerCvvmEnabledFn: com.android.dialer.voicemail.service.impl.vvmclients.omtp.protocol.cvvm.CvvmEnabledFn.isEnabled:37 disabled by flag [CONTEXT ratelimit_period="1 MINUTES [skipped: 11]" ]
+12-05 13:31:53.231  2701  6646 I DialerOmtpVvmCarrierConfigHelper: com.android.voicemail.impl.OmtpVvmCarrierConfigHelper.isCarrierAppInstalled:637 carrier app not installed in this device [CONTEXT ratelimit_period="1 MINUTES [skipped: 4]" ]
+12-05 13:31:53.245  2701  6646 W Settings: Setting airplane_mode_on has moved from android.provider.Settings.System to android.provider.Settings.Global, returning read-only value.
+12-05 13:31:53.246  2701  6646 I DialerVoicemailStatusDataServiceImpl: com.android.dialer.voicemailstatus.dataservice.impl.VoicemailStatusDataServiceImpl.lambda$insertOrUpdateVoicemailStatus$5:213 merged status: # kee@5cbbd7c4
+12-05 13:31:53.561  4676  4716 I E2E     : baixar voz de estúdio: 918 ms
+12-05 13:31:53.744   840   840 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-05 13:31:53.990   336   373 I netd    : tetherGetStats() -> {[]} <0.32ms>
+12-05 13:31:53.994   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.08ms>
+12-05 13:31:53.996   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.46ms>
+12-05 13:31:53.997   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.34ms>
+12-05 13:31:56.193  4676  4716 I E2E     : IA estúdio: 2631 ms
+12-05 13:31:56.195  4676  4716 I E2E     : IA estúdio: 738300 bytes, rms=0.04853211607389471
+12-05 13:31:56.196  4676  4716 I TestRunner: finished: c1_separationAndStudio(com.soundless.app.E2eTest)

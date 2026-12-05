@@ -1,0 +1,6 @@
+12-05 13:33:05.531  4676  4716 I TestRunner: started: f7_titleEffects(com.soundless.app.E2eTest)
+12-05 13:33:05.672  4676  4716 I E2E     : título arco: 522, 891, 1118, 1123, 1123, 1123
+12-05 13:33:05.762  4676  4716 I E2E     : título arcoiris: 38, 169, 396, 642, 646, 643
+12-05 13:33:05.829  4676  4716 I E2E     : título maquina: 104, 252, 392, 658, 960, 975
+12-05 13:33:05.896  4676  4716 I E2E     : título tv: 26, 95, 1659, 1733, 1733, 1733
+12-05 13:33:06.063  4676  4716 I TestRunner: finished: f7_titleEffects(com.soundless.app.E2eTest)

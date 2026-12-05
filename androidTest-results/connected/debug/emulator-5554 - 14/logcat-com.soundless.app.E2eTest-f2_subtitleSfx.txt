@@ -1,0 +1,5 @@
+12-05 13:33:02.505  4676  4716 I TestRunner: started: f2_subtitleSfx(com.soundless.app.E2eTest)
+12-05 13:33:02.565  4676  4716 I E2E     : sons em: [0, 960, 1960, 2960]
+12-05 13:33:02.597  4676  4716 I E2E     : sons (destaques): 4 de 20 legendas
+12-05 13:33:02.597  4676  4716 I E2E     : com corte: [0, 960, 1960]
+12-05 13:33:02.598  4676  4716 I TestRunner: finished: f2_subtitleSfx(com.soundless.app.E2eTest)

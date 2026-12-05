@@ -1,0 +1,4 @@
+12-05 13:33:05.165  4676  4716 I TestRunner: started: f6_aestheticThemes(com.soundless.app.E2eTest)
+12-05 13:33:05.518  4676  4716 I E2E     : aesthetic: brilho início 22458 fim 78881
+12-05 13:33:05.530  4676  4716 I E2E     : ordem: 'você' antes do destaque=0 depois=4242
+12-05 13:33:05.530  4676  4716 I TestRunner: finished: f6_aestheticThemes(com.soundless.app.E2eTest)

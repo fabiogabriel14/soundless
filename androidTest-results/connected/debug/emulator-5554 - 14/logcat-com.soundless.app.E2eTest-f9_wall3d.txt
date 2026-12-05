@@ -1,0 +1,9 @@
+12-05 13:33:09.597  4676  4716 I TestRunner: started: f9_wall3d(com.soundless.app.E2eTest)
+12-05 13:33:09.600  4676  6632 D BufferPoolAccessor2.0: evictor expired: 7, evicted: 0
+12-05 13:33:09.640  4676  4716 I E2E     : cenário: dx=6.0 px dy=4.0 px
+12-05 13:33:09.700  4676  4716 I E2E     : parede 3D: centro 288 → 336
+12-05 13:33:09.711  4676  4716 I E2E     : animação Unfold: 700
+12-05 13:33:09.720  4676  4716 I E2E     : animação Door: 700
+12-05 13:33:09.729  4676  4716 I E2E     : animação ZoomOut: 700
+12-05 13:33:09.738  4676  4716 I E2E     : animação Drop3D: 700
+12-05 13:33:09.738  4676  4716 I TestRunner: finished: f9_wall3d(com.soundless.app.E2eTest)

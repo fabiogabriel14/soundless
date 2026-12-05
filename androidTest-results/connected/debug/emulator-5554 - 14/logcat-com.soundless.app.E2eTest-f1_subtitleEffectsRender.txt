@@ -1,0 +1,99 @@
+12-05 13:32:54.940  4676  4716 I TestRunner: started: f1_subtitleEffectsRender(com.soundless.app.E2eTest)
+12-05 13:32:54.947  5500  7110 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.ipa.base.IpaGcmTaskService finished executing. cause:9 result: 1 elapsed_millis: 16 uptime_millis: 16 exec_start_elapsed_seconds: 429 [CONTEXT service_id=218 ]
+12-05 13:32:54.967  4676  4716 I E2E     : transição None: entrada 0.000 saída 0.079
+12-05 13:32:54.972  4676  4716 I E2E     : transição Fade: entrada 0.076 saída 0.073
+12-05 13:32:54.976  4676  4716 I E2E     : transição Up: entrada 0.120 saída 0.107
+12-05 13:32:54.981  4676  4716 I E2E     : transição Down: entrada 0.119 saída 0.106
+12-05 13:32:54.986  4676  4716 I E2E     : transição Left: entrada 0.098 saída 0.093
+12-05 13:32:54.991  4676  4716 I E2E     : transição Right: entrada 0.099 saída 0.093
+12-05 13:32:54.997  4676  4716 I E2E     : transição Pop: entrada 0.080 saída 0.078
+12-05 13:32:55.003  4676  4716 I E2E     : transição ZoomIn: entrada 0.079 saída 0.078
+12-05 13:32:55.011  4676  4716 I E2E     : transição ZoomOut: entrada 0.182 saída 0.140
+12-05 13:32:55.021  4676  4716 I E2E     : transição Blur: entrada 0.097 saída 0.079
+12-05 13:32:55.029  4676  4716 I E2E     : transição FlipX: entrada 0.080 saída 0.061
+12-05 13:32:55.035  4676  4716 I E2E     : transição FlipY: entrada 0.079 saída 0.066
+12-05 13:32:55.041  4676  4716 I E2E     : transição Swing: entrada 0.100 saída 0.095
+12-05 13:32:55.045  4676  4716 I E2E     : transição Wipe: entrada 0.052 saída 0.026
+12-05 13:32:55.051  4676  4716 I E2E     : transição Rise: entrada 0.088 saída 0.088
+12-05 13:32:55.057  4676  4716 I E2E     : transição Spin: entrada 0.096 saída 0.109
+12-05 13:32:55.061  4676  4716 I E2E     : transição Bounce: entrada 0.151 saída 0.109
+12-05 13:32:55.068  4676  4716 I E2E     : transição Elastic: entrada 0.076 saída 0.080
+12-05 13:32:55.075  4676  4716 I E2E     : transição Stretch: entrada 0.117 saída 0.097
+12-05 13:32:55.081  4676  4716 I E2E     : transição Glitch: entrada 0.077 saída 0.074
+12-05 13:32:55.560  4676  4716 I E2E     : efeito None: 0.000
+12-05 13:32:55.570  4676  4716 I E2E     : efeito Karaoke: 0.015
+12-05 13:32:55.581  4676  4716 I E2E     : efeito Pop: 0.049
+12-05 13:32:55.586  4676  4716 I E2E     : efeito Flash: 0.015
+12-05 13:32:55.590  4676  4716 I E2E     : efeito Fill: 0.006
+12-05 13:32:55.595  4676  4716 I E2E     : efeito BoxPop: 0.049
+12-05 13:32:55.602  4676  4716 I E2E     : efeito Glow: 0.119
+12-05 13:32:55.611  4676  4716 I E2E     : efeito Lift: 0.052
+12-05 13:32:55.616  4676  4716 I E2E     : efeito Jelly: 0.025
+12-05 13:32:55.622  4676  4716 I E2E     : efeito Shake: 0.035
+12-05 13:32:55.628  4676  4716 I E2E     : efeito Focus: 0.038
+12-05 13:32:55.634  4676  4716 I E2E     : efeito Highlighter: 0.019
+12-05 13:32:55.641  4676  4716 I E2E     : efeito Underline: 0.003
+12-05 13:32:55.646  4676  4716 I E2E     : efeito Wave: 0.063
+12-05 13:32:55.654  4676  4716 I E2E     : efeito Drift: 0.056
+12-05 13:32:55.661  4676  4716 I E2E     : efeito Pulse: 0.071
+12-05 13:32:55.669  4676  4716 I E2E     : efeito NeonPulse: 0.120
+12-05 13:32:55.677  4676  4716 I E2E     : efeito Jitter: 0.055
+12-05 13:32:55.682  4676  4716 I E2E     : efeito Fade: 0.027
+12-05 13:32:55.686  4676  4716 I E2E     : efeito Rise: 0.027
+12-05 13:32:55.690  4676  4716 I E2E     : efeito Drop: 0.027
+12-05 13:32:55.694  4676  4716 I E2E     : efeito Slide: 0.027
+12-05 13:32:55.699  4676  4716 I E2E     : efeito SlideRight: 0.027
+12-05 13:32:55.705  4676  4716 I E2E     : efeito SlideUp: 0.027
+12-05 13:32:55.714  4676  4716 I E2E     : efeito Zoom: 0.028
+12-05 13:32:55.719  4676  4716 I E2E     : efeito Slam: 0.030
+12-05 13:32:55.723  4676  4716 I E2E     : efeito Bounce: 0.039
+12-05 13:32:55.727  4676  4716 I E2E     : efeito Spin: 0.027
+12-05 13:32:55.732  4676  4716 I E2E     : efeito Roll: 0.033
+12-05 13:32:55.737  4676  4716 I E2E     : efeito BlurIn: 0.028
+12-05 13:32:55.743  4676  4716 I E2E     : efeito FlipUp: 0.029
+12-05 13:32:55.748  4676  4716 I E2E     : efeito FlipCard: 0.029
+12-05 13:32:55.752  4676  4716 I E2E     : efeito MaskUp: 0.026
+12-05 13:32:55.755  4676  4716 I E2E     : efeito Wipe: 0.027
+12-05 13:32:55.762  4676  4716 I E2E     : efeito Elastic: 0.033
+12-05 13:32:55.767  4676  4716 I E2E     : efeito Stretch: 0.026
+12-05 13:32:55.774  4676  4716 I E2E     : efeito Swing: 0.037
+12-05 13:32:55.778  4676  4716 I E2E     : efeito Unfold: 0.033
+12-05 13:32:55.784  4676  4716 I E2E     : efeito Door: 0.034
+12-05 13:32:55.789  4676  4716 I E2E     : efeito ZoomOut: 0.061
+12-05 13:32:55.794  4676  4716 I E2E     : efeito Drop3D: 0.041
+12-05 13:32:55.799  4676  4716 I E2E     : efeito Circle: 0.031
+12-05 13:32:55.804  4676  4716 I E2E     : efeito Strike: 0.027
+12-05 13:32:55.809  4676  4716 I E2E     : efeito Echo: 0.067
+12-05 13:32:55.815  4676  4716 I E2E     : efeito Rebound: 0.125
+12-05 13:32:55.819  4676  4716 I E2E     : efeito Flicker: 0.034
+12-05 13:32:55.824  4676  4716 I E2E     : efeito Glitch: 0.019
+12-05 13:32:55.829  4676  4716 I E2E     : efeito Scramble: 0.015
+12-05 13:32:55.835  4676  4716 I E2E     : efeito Cascade: 0.027
+12-05 13:32:55.841  4676  4716 I E2E     : efeito LetterPop: 0.029
+12-05 13:32:55.846  4676  4716 I E2E     : efeito Tracking: 0.028
+12-05 13:32:55.849  4676  4716 I E2E     : efeito Typewriter: 0.014
+12-05 13:32:55.853  4676  4716 I E2E     : efeito Reveal: 0.019
+12-05 13:32:55.860  4676  4716 I E2E     : efeito Ghost: 0.020
+12-05 13:32:56.303  4676  6632 D BufferPoolAccessor2.0: bufferpool2 0x7b46858bf0a8 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/12 (fetch/transfer)
+12-05 13:32:56.304  4676  6632 D BufferPoolAccessor2.0: evictor expired: 3, evicted: 1
+12-05 13:32:56.306   478   838 D BufferPoolAccessor2.0: evictor expired: 4, evicted: 0
+12-05 13:32:57.304  4676  6632 D BufferPoolAccessor2.0: bufferpool2 0x7b46858b8f88 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/12 (fetch/transfer)
+12-05 13:32:57.304  4676  6632 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+12-05 13:32:57.306   478   838 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 0
+12-05 13:32:57.474  4676  4682 I dless.app.debug: Compiler allocated 4387KB to compile java.util.List com.soundless.app.subtitles.SubtitleRenderer.drawBlock(android.graphics.Canvas, int, int, com.soundless.app.core.SubtitleDoc, java.util.List, com.soundless.app.core.Cue, int, com.soundless.app.subtitles.SubtitleRenderer$BlockFx, long, java.lang.Integer, int, kotlin.jvm.functions.Function2)
+12-05 13:32:58.305  4676  6632 D BufferPoolAccessor2.0: bufferpool2 0x7b468594b868 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/12 (fetch/transfer)
+12-05 13:32:58.305  4676  6632 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+12-05 13:32:58.306   478   838 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 0
+12-05 13:32:59.305  4676  6632 D BufferPoolAccessor2.0: bufferpool2 0x7b46858cf158 : 0(0 size) total buffers - 0(0 size) used buffers - 9/14 (recycle/alloc) - 5/18 (fetch/transfer)
+12-05 13:32:59.306  4676  6632 D BufferPoolAccessor2.0: evictor expired: 2, evicted: 1
+12-05 13:32:59.307   478   838 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 0
+12-05 13:33:00.037   840   915 D EGL_emulation: app_time_stats: avg=56266.02ms min=56266.02ms max=56266.02ms count=1
+12-05 13:33:00.039  1664  1815 I AiAiEcho: Predicting[0]:
+12-05 13:33:00.039  1664  1815 I AiAiEcho: EchoTargets:
+12-05 13:33:00.039  1664  1815 I AiAiEcho: Filtered by AiAi flag check:
+12-05 13:33:00.039  1664  1815 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata:
+12-05 13:33:00.040  1664  1815 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-05 13:33:00.041   840   840 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-05 13:33:00.145  4676  4716 I E2E     : modelos: 178, quadro mais lento 5 ms (Praia)
+12-05 13:33:01.375   840   840 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-05 13:33:02.503  4676  4716 I TestRunner: finished: f1_subtitleEffectsRender(com.soundless.app.E2eTest)

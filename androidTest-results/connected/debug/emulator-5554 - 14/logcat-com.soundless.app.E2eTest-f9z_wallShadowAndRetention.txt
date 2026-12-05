@@ -1,0 +1,3 @@
+12-05 13:33:10.141  4676  4716 I TestRunner: started: f9z_wallShadowAndRetention(com.soundless.app.E2eTest)
+12-05 13:33:10.345  4676  4716 I E2E     : parede: escurecimento com sombra 596740 · sem 371035
+12-05 13:33:10.345  4676  4716 I TestRunner: finished: f9z_wallShadowAndRetention(com.soundless.app.E2eTest)

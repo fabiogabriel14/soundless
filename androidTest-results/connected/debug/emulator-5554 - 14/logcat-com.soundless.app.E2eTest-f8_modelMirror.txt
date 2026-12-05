@@ -1,0 +1,25 @@
+12-05 13:33:06.064  4676  4716 I TestRunner: started: f8_modelMirror(com.soundless.app.E2eTest)
+12-05 13:33:06.072   336  7654 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10192 0}
+12-05 13:33:06.073   336  7655 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-05 13:33:06.073   336  7656 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-05 13:33:06.078   336  7656 I resolv  : res_nsend: used send_dg 44 terrno: 0
+12-05 13:33:06.078   336  7656 I resolv  : doQuery: rcode=0, ancount=1, return value=44
+12-05 13:33:06.080   336  7655 I resolv  : res_nsend: used send_dg 93 terrno: 0
+12-05 13:33:06.080   336  7655 I resolv  : doQuery: rcode=0, ancount=0, return value=93
+12-05 13:33:06.081  4676  4716 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:33:07.379   840   840 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-05 13:33:07.459  4676  4716 I E2E     : cópia: 10596848 bytes
+12-05 13:33:07.635  4676  4716 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-05 13:33:07.824   336   373 I netd    : tetherGetStats() -> {[]} <1.62ms>
+12-05 13:33:07.827   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.09ms>
+12-05 13:33:08.647  5500  5500 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.common.telemetry.service.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.PersistentApiService }
+12-05 13:33:08.649  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode -1
+12-05 13:33:08.649  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode -1
+12-05 13:33:08.649  1029  1361 D BtGatt.ScanManager: uid 10131 isForeground true scanMode 1
+12-05 13:33:09.034  4676  4716 I E2E     : origem (plano B): 10596848 bytes
+12-05 13:33:09.073  4676  4685 W System  : A resource failed to call end.
+12-05 13:33:09.506   336   373 I netd    : tetherGetStats() -> {[]} <0.31ms>
+12-05 13:33:09.510   336   373 I netd    : bandwidthSetGlobalAlert(2097152) <0.10ms>
+12-05 13:33:09.512   336   373 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.53ms>
+12-05 13:33:09.512   336   373 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.32ms>
+12-05 13:33:09.596  4676  4716 I TestRunner: finished: f8_modelMirror(com.soundless.app.E2eTest)
