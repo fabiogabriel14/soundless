@@ -1,0 +1,8 @@
+12-10 03:59:42.205  4623  4652 I TestRunner: started: f9w_hookTimingAndLogo(com.soundless.app.E2eTest)
+12-10 03:59:42.249  4623  4652 I E2E     : título: antes 0 · meio 3954 · depois 0
+12-10 03:59:42.260  4623  4633 I dless.app.debug: Compiler allocated 4772KB to compile java.util.List com.soundless.app.subtitles.SubtitleRenderer.drawBlock(android.graphics.Canvas, int, int, com.soundless.app.core.SubtitleDoc, java.util.List, com.soundless.app.core.Cue, int, com.soundless.app.subtitles.SubtitleRenderer$BlockFx, long, java.lang.Integer, int, kotlin.jvm.functions.Function2)
+12-10 03:59:42.278  1423  1423 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.cast.firstparty.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.PersistentApiService }
+12-10 03:59:42.322   334   364 I netd    : tetherGetStats() -> {[]} <0.30ms>
+12-10 03:59:42.355   334   364 I netd    : bandwidthSetGlobalAlert(2097152) <0.10ms>
+12-10 03:59:42.387  4623  4652 I E2E     : título salvo: HookTitle(text=Meu canal, styleId=faixa, durationMs=2000, positionY=0.4, behind=false, startMs=1000, inAnim=Pop, outAnim=Shrink, image=/data/user/0/com.soundless.app.debug/cache/e2e_logo.png, imageScale=0.5)
+12-10 03:59:42.387  4623  4652 I TestRunner: finished: f9w_hookTimingAndLogo(com.soundless.app.E2eTest)

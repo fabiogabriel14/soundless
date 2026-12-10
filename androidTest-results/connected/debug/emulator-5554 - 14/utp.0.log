@@ -1,0 +1,34 @@
+INFO: Constructing runner from config.
+INFO: Configuring Android Instrumentation driver: android_instrumentation_runtime {
+  instrumentation_info {
+    app_package: "com.soundless.app.debug"
+    test_package: "com.soundless.app.debug.test"
+    test_runner_class: "androidx.test.runner.AndroidJUnitRunner"
+  }
+  instrumentation_args {
+    args_map {
+      key: "additionalTestOutputDir"
+      value: "/sdcard/Android/media/com.soundless.app.debug/additional_test_output"
+    }
+    args_map {
+      key: "tests_regex"
+      value: ".*(f9).*"
+    }
+  }
+}
+am_instrument_timeout: 31536000
+
+INFO: No installables found in test fixture. Nothing to install.
+INFO: Installing [/home/runner/work/soundless/soundless/app/build/outputs/apk/debug/app-debug.apk] on device emulator-5554.
+INFO: Installing [/home/runner/work/soundless/soundless/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk] on device emulator-5554.
+INFO: Start logcat streaming.
+INFO: Running Android Instrumentation driver.
+INFO: Stop logcat streaming.
+INFO: Execute com.soundless.app.E2eTest.f9_wall3d: PASSED
+INFO: Execute com.soundless.app.E2eTest.f9m_malocaTheme: PASSED
+INFO: Execute com.soundless.app.E2eTest.f9s_wall3dSelectionBox: PASSED
+INFO: Execute com.soundless.app.E2eTest.f9t_wordTogether: PASSED
+INFO: Execute com.soundless.app.E2eTest.f9u_targetScopes: PASSED
+INFO: Execute com.soundless.app.E2eTest.f9v_wall3dBigFits: PASSED
+INFO: Execute com.soundless.app.E2eTest.f9w_hookTimingAndLogo: PASSED
+INFO: Execute com.soundless.app.E2eTest.f9z_wallShadowAndRetention: PASSED

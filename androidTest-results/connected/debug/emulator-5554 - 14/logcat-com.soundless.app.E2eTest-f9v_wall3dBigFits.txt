@@ -1,0 +1,6 @@
+12-10 03:59:42.164  4623  4652 I TestRunner: started: f9v_wall3dBigFits(com.soundless.app.E2eTest)
+12-10 03:59:42.176  4623  4652 I E2E     : parede 3D grande (-25.0°): RectF(58.727997, 635.02325, 510.74228, 847.581)
+12-10 03:59:42.190  4623  4652 I E2E     : parede 3D grande (0.0°): RectF(23.939009, 659.46893, 516.061, 839.76514)
+12-10 03:59:42.201  4623  4652 I E2E     : parede 3D grande (25.0°): RectF(29.257631, 635.02313, 481.27197, 847.58093)
+12-10 03:59:42.204  4623  4652 I E2E     : parede 3D com câmera andando: centro desenhado 0.41
+12-10 03:59:42.204  4623  4652 I TestRunner: finished: f9v_wall3dBigFits(com.soundless.app.E2eTest)

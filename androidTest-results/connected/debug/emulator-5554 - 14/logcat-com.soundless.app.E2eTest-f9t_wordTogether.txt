@@ -1,0 +1,3 @@
+12-10 03:59:42.146  4623  4652 I TestRunner: started: f9t_wordTogether(com.soundless.app.E2eTest)
+12-10 03:59:42.161  4623  4652 I E2E     : junto: caixas no instante 850 ms = 4
+12-10 03:59:42.161  4623  4652 I TestRunner: finished: f9t_wordTogether(com.soundless.app.E2eTest)

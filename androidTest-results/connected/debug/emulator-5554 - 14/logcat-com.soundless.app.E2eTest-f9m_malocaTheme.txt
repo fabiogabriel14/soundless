@@ -1,0 +1,43 @@
+12-10 03:59:41.904  4623  4652 I TestRunner: started: f9m_malocaTheme(com.soundless.app.E2eTest)
+12-10 03:59:41.990  1423  4059 I Nearby  : [MBleClient] Start ble scanning from NearbyDirect:BluetoothAdapterWrapper, context tag = nearby_messages [CONTEXT service_id=49 ]
+12-10 03:59:41.991  1423  4059 D BluetoothAdapter: isLeEnabled(): ON
+12-10 03:59:41.993  1028  1422 D BtGatt.GattService: stopScan() - queue size =2
+12-10 03:59:41.994  1028  1422 D ActivityAttributionService: notifyActivityAttributionInfo UID=1002 packageName=com.google.android.bluetooth deviceAddress=no_active_device_address
+12-10 03:59:41.995  1028  1422 I bt_btif : packages/modules/Bluetooth/system/btif/src/bluetooth.cc:829 get_profile_interface: get_profile_interface: id = activity_attribution
+12-10 03:59:41.995  1028  1337 D BtGatt.ScanManager: handling stopping scan  [ScanClient scanModeApp 2 scanModeUsed 2 [appScanStats com.google.uid.shared:10131]]
+12-10 03:59:41.995  1028  1337 D BtGatt.ScanManager: stop gattClientScanNative
+12-10 03:59:41.996  1028  1337 I bt_stack: [INFO:le_scanning_manager.cc(168)] Scan in shim layer stopped
+12-10 03:59:41.996  1028  1224 I bluetooth: packages/modules/Bluetooth/system/gd/hci/le_address_manager.cc:193 unregister_client: Client unregistered
+12-10 03:59:41.996  1028  1224 I bluetooth: packages/modules/Bluetooth/system/gd/hci/le_address_manager.cc:197 unregister_client: Cancelled address rotation alarm
+12-10 03:59:41.997  1028  1337 I bt_stack: [INFO:le_scanning_manager.cc(204)] ScanFilterParamSetup in shim layer
+12-10 03:59:41.998  1028  1275 D BtGatt.GattService: onScanFilterParamsConfigured() - clientIf=2, status=0, action=0, availableSpace=0
+12-10 03:59:41.998  1028  1275 D BtGatt.ScanManager: callback done for scannerId - 2 status - 0
+12-10 03:59:41.998  1028  1337 I bt_stack: [INFO:le_scanning_manager.cc(204)] ScanFilterParamSetup in shim layer
+12-10 03:59:41.999  1028  1275 D BtGatt.GattService: onScanFilterParamsConfigured() - clientIf=2, status=0, action=0, availableSpace=0
+12-10 03:59:41.999  1028  1275 D BtGatt.ScanManager: callback done for scannerId - 2 status - 0
+12-10 03:59:41.999  1028  1337 I bt_stack: [INFO:le_scanning_manager.cc(204)] ScanFilterParamSetup in shim layer
+12-10 03:59:41.999  1028  1275 D BtGatt.GattService: onScanFilterParamsConfigured() - clientIf=2, status=0, action=0, availableSpace=0
+12-10 03:59:41.999  1028  1275 D BtGatt.ScanManager: callback done for scannerId - 2 status - 0
+12-10 03:59:41.999  1028  1337 I bt_stack: [INFO:le_scanning_manager.cc(204)] ScanFilterParamSetup in shim layer
+12-10 03:59:42.000  1028  1275 D BtGatt.GattService: onScanFilterParamsConfigured() - clientIf=2, status=0, action=0, availableSpace=0
+12-10 03:59:42.000  1028  1275 D BtGatt.ScanManager: callback done for scannerId - 2 status - 0
+12-10 03:59:42.000  1028  1337 I bt_stack: [INFO:le_scanning_manager.cc(204)] ScanFilterParamSetup in shim layer
+12-10 03:59:42.000  1028  1275 D BtGatt.GattService: onScanFilterParamsConfigured() - clientIf=2, status=0, action=0, availableSpace=0
+12-10 03:59:42.000  1028  1275 D BtGatt.ScanManager: callback done for scannerId - 2 status - 0
+12-10 03:59:42.000  1028  1337 D BtGatt.ScanManager: configureRegularScanParams() - queue=1
+12-10 03:59:42.000  1028  1337 D BtGatt.ScanManager: configureRegularScanParams() - queue empty, scan stopped
+12-10 03:59:42.001  1028  1422 D BtGatt.GattService: unregisterScanner() - scannerId=2
+12-10 03:59:42.001  1028  1422 I bt_stack: [INFO:le_scanning_manager.cc(162)] Unregister in shim layer, scanner_id:2
+12-10 03:59:42.001  1423  4059 I Nearby  : [MBleClient] M hardware scan: 1 clients, scanMode= OPPORTUNISTIC, filters size = 5 [CONTEXT service_id=49 ]
+12-10 03:59:42.002  1423  4059 D BluetoothAdapter: isLeEnabled(): ON
+12-10 03:59:42.003  1028  1050 D BtGatt.GattService: registerScanner() - UUID=8cc15bb2-ac37-4513-a039-a4cf2554d255
+12-10 03:59:42.003  1028  1050 I bt_stack: [INFO:le_scanning_manager.cc(155)] RegisterScanner in shim layer
+12-10 03:59:42.003  1028  1275 D BtGatt.GattService: onScannerRegistered() - UUID=8cc15bb2-ac37-4513-a039-a4cf2554d255, scannerId=2, status=0
+12-10 03:59:42.004  1423  3119 D BluetoothLeScanner: onScannerRegistered() - status=0 scannerId=2 mScannerId=0
+12-10 03:59:42.005  1028  1422 D BtGatt.GattService: start scan with filters
+12-10 03:59:42.007  1028  1422 D BtGatt.GattService: enforcePrivilegedPermissionIfNeeded([BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=null, mServiceData=null, mServiceDataMask=null, mManufacturerId=224, mManufacturerData=[0, 0, 0], mManufacturerDataMask=[0, 0, -1], mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=0000fef3-0000-1000-8000-00805f9b34fb, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=null, mServiceData=null, mServiceDataMask=null, mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=0000feaa-0000-1000-8000-00805f9b34fb, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=null, mServiceData=null, mServiceDataMask=null, mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=0000fea0-0000-1000-8000-00805f9b34fb, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=null, mServiceData=null, mServiceDataMask=null, mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=null, mServiceData=null, mServiceDataMask=null, mManufacturerId=76, mManufacturerData=[2, 21], mManufacturerDataMask=[-1, -1], mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null]])
+12-10 03:59:42.008  1028  1422 D BtGatt.ScanManager: startScan()  [ScanClient scanModeApp -1 scanModeUsed -1 [appScanStats com.google.uid.shared:10131]]
+12-10 03:59:42.008  1028  1422 D ActivityAttributionService: notifyActivityAttributionInfo UID=1002 packageName=com.google.android.bluetooth deviceAddress=no_active_device_address
+12-10 03:59:42.009  1028  1422 I bt_btif : packages/modules/Bluetooth/system/btif/src/bluetooth.cc:829 get_profile_interface: get_profile_interface: id = activity_attribution
+12-10 03:59:42.009  1028  1337 D BtGatt.ScanManager: handling starting scan
+12-10 03:59:42.023  4623  4652 I TestRunner: finished: f9m_malocaTheme(com.soundless.app.E2eTest)

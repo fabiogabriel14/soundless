@@ -1,0 +1,31 @@
+12-10 03:59:40.982  4623  4652 I TestRunner: started: f9_wall3d(com.soundless.app.E2eTest)
+12-10 03:59:40.986  1423  4525 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.gcm.gmsproc.GcmInGmsTaskService finished executing. cause:5 result: 1 elapsed_millis: 31 uptime_millis: 31 exec_start_elapsed_seconds: 63 [CONTEXT service_id=218 ]
+12-10 03:59:41.044  1461  3494 I Icing   : Indexing done com.google.android.gms-apps
+12-10 03:59:41.062  1423  3211 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.udc.service.UdcContextInitService started execution. cause:5 exec_start_elapsed_seconds: 63 [CONTEXT service_id=218 ]
+12-10 03:59:41.069  1423  1434 I .gms.persistent: Background concurrent copying GC freed 265031(13MB) AllocSpace objects, 0(0B) LOS objects, 49% free, 14MB/28MB, paused 19us,32us total 205.750ms
+12-10 03:59:41.094  1461  3494 I Icing   : Indexing com.google.android.gms-internal.3p:MobileApplication from com.google.android.gms
+12-10 03:59:41.117  1461  3494 I Icing   : Indexing done com.google.android.gms-internal.3p:MobileApplication
+12-10 03:59:41.159  1423  4525 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.udc.service.UdcContextInitService finished executing. cause:5 result: 1 elapsed_millis: 134 uptime_millis: 134 exec_start_elapsed_seconds: 63 [CONTEXT service_id=218 ]
+12-10 03:59:41.178  4623  4652 I E2E     : cenário: dx=6.0 px dy=4.0 px
+12-10 03:59:41.181  1423  3211 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.icing.proxy.IcingInternalCorporaUpdateService started execution. cause:5 exec_start_elapsed_seconds: 63 [CONTEXT service_id=218 ]
+12-10 03:59:41.188  1423  2085 I NetworkScheduler.Stats: Task com.google.android.gms/com.google.android.gms.icing.proxy.IcingInternalCorporaUpdateService finished executing. cause:5 result: 1 elapsed_millis: 15 uptime_millis: 15 exec_start_elapsed_seconds: 63 [CONTEXT service_id=218 ]
+12-10 03:59:41.230  1423  1423 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.pseudonymous.service.START pkg=com.google.android.gms }
+12-10 03:59:41.333   521  2689 D WifiNl80211Manager: Scan result ready event
+12-10 03:59:41.333   521  2689 D WifiNative: Scan result ready event
+12-10 03:59:41.337   521  2689 I WifiService: startScan uid=1000
+12-10 03:59:41.562  1461  1461 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.mdh.service.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+12-10 03:59:41.612  1461  1461 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.mdh.service.listener.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+12-10 03:59:41.620  2199  3344 I HttpGrpcBindableService: [pfd-write] DOWNLOAD COMPLETE: Downloaded 38498810 bytes from URL [https://storage.googleapis.com/captions/aiai-en-US-v3003.zip].
+12-10 03:59:41.621  1593  2829 I AstreaHttpConnection: Download completed for url [https://storage.googleapis.com/captions/aiai-en-US-v3003.zip].
+12-10 03:59:41.624  1593  2295 I SP.AiAi : <==== Finishing job {W:b:u:l, bg}, 13668 ms. elapsed since start
+12-10 03:59:41.628  1593  2295 I SP.AiAi : Download stopped: captions_i18n_v0_en-US:asr_en-US_v3003, succeeded, size: 38498810
+12-10 03:59:41.644  1593  2295 I SP.AiAi : Scheduling job with delay of 0s for {W:b:I:l, bg}, 1 candidates
+12-10 03:59:41.654  1593  2295 I SP.AiAi : Scheduling job with delay of 0s for {W:b:u:l, bg}, 2 candidates
+12-10 03:59:41.659  1593  1593 I SP.AiAi : ====> Starting job {W:b:u:l, bg}
+12-10 03:59:41.672  1593  2295 I SP.AiAi : Scheduling: download stopped, 0 started, 0 paused, 3 scheduled, 3 pending: manifests:spelling_correction-22110320 * {W:b:I:l, bg}, text-classifier-langid:tc_model_436dc3fd14049b93d75788a8c0cc8eea * {W:b:u:l, bg}, manifests:text-classifier-actions-1238844047 * {W:b:u:l, bg}
+12-10 03:59:41.718  4623  4652 I E2E     : parede 3D: centro 285 → 339
+12-10 03:59:41.782  4623  4652 I E2E     : animação Unfold: 700
+12-10 03:59:41.836  4623  4652 I E2E     : animação Door: 700
+12-10 03:59:41.872  4623  4652 I E2E     : animação ZoomOut: 700
+12-10 03:59:41.901  4623  4652 I E2E     : animação Drop3D: 700
+12-10 03:59:41.902  4623  4652 I TestRunner: finished: f9_wall3d(com.soundless.app.E2eTest)

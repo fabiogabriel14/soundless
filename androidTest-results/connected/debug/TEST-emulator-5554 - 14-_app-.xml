@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuite name="com.soundless.app.E2eTest" tests="8" failures="0" errors="0" skipped="0" time="1.828" timestamp="2026-12-10T03:59:43" hostname="localhost">
+  <properties>
+    <property name="device" value="emulator-5554 - 14" />
+    <property name="flavor" value="" />
+    <property name="project" value=":app" />
+  </properties>
+  <testcase name="f9_wall3d" classname="com.soundless.app.E2eTest" time="0.875" />
+  <testcase name="f9m_malocaTheme" classname="com.soundless.app.E2eTest" time="0.097" />
+  <testcase name="f9s_wall3dSelectionBox" classname="com.soundless.app.E2eTest" time="0.101" />
+  <testcase name="f9t_wordTogether" classname="com.soundless.app.E2eTest" time="0.029" />
+  <testcase name="f9u_targetScopes" classname="com.soundless.app.E2eTest" time="0.003" />
+  <testcase name="f9v_wall3dBigFits" classname="com.soundless.app.E2eTest" time="0.026" />
+  <testcase name="f9w_hookTimingAndLogo" classname="com.soundless.app.E2eTest" time="0.189" />
+  <testcase name="f9z_wallShadowAndRetention" classname="com.soundless.app.E2eTest" time="0.275" />
+</testsuite>

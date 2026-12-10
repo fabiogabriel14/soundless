@@ -1,0 +1,11 @@
+12-10 03:59:42.389  4623  4652 I TestRunner: started: f9z_wallShadowAndRetention(com.soundless.app.E2eTest)
+12-10 03:59:42.402  1423  1423 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.auth.proximity.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.PersistentBoundBrokerService }
+12-10 03:59:42.500  1593  2295 I SP.AiAi : Scheduling job with delay of 0s for {W:b:I:l, bg}, 1 candidates
+12-10 03:59:42.504  1593  2295 I SP.AiAi : Scheduling: job start ({W:b:u:l, bg}), 2 started, 0 paused, 1 scheduled, 3 pending: manifests:spelling_correction-22110320 * {W:b:I:l, bg}, text-classifier-langid:tc_model_436dc3fd14049b93d75788a8c0cc8eea @ * {W:b:u:l, bg}, manifests:text-classifier-actions-1238844047 @ * {W:b:u:l, bg}
+12-10 03:59:42.505  1593  2295 I SP.AiAi : Requesting download of URL https://gstatic.com/matchmaker/tclib_models/langid/v1/tc_model_436dc3fd14049b93d75788a8c0cc8eea.zip to tc_model_436dc3fd14049b93d75788a8c0cc8eea.zip.fetched (constraints: W:b:u:l)
+12-10 03:59:42.506  1593  2295 I SP.AiAi : Requesting download of URL https://gstatic.com/matchmaker/tclib_models/actions/v104/en/superpacks_manifest.zip to text-classifier-actions-1238844047.zip.fetched (constraints: W:b:u:l)
+12-10 03:59:42.510  2199  2784 I HttpGrpcBindableService: Downloading requested for URL 'https://gstatic.com/matchmaker/tclib_models/langid/v1/tc_model_436dc3fd14049b93d75788a8c0cc8eea.zip'
+12-10 03:59:42.578  2199  2784 I HttpGrpcBindableService: Responding with header information for URL 'https://gstatic.com/matchmaker/tclib_models/langid/v1/tc_model_436dc3fd14049b93d75788a8c0cc8eea.zip'
+12-10 03:59:42.582  1593  2829 I AstreaHttpConnection: Started download from url='https://gstatic.com/matchmaker/tclib_models/langid/v1/tc_model_436dc3fd14049b93d75788a8c0cc8eea.zip'
+12-10 03:59:42.669  4623  4652 I E2E     : parede: escurecimento com sombra 596740 · sem 371035
+12-10 03:59:42.669  4623  4652 I TestRunner: finished: f9z_wallShadowAndRetention(com.soundless.app.E2eTest)

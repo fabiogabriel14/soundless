@@ -1,0 +1,24 @@
+12-10 03:59:39.649 D/AndroidRuntime( 4610): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 03:59:39.654 I/AndroidRuntime( 4610): Using default boot image
+12-10 03:59:39.655 I/AndroidRuntime( 4610): Leaving lock profiling enabled
+12-10 03:59:39.811 D/AndroidRuntime( 4610): Calling main entry com.android.commands.am.Am
+12-10 03:59:40.559 I/AndroidJUnitRunner( 4623): newApplication com.soundless.app.SoundlessApp
+12-10 03:59:40.982 I/TestRunner( 4623): run started: 8 tests
+12-10 03:59:40.982 I/TestRunner( 4623): started: f9_wall3d(com.soundless.app.E2eTest)
+12-10 03:59:41.902 I/TestRunner( 4623): finished: f9_wall3d(com.soundless.app.E2eTest)
+12-10 03:59:41.904 I/TestRunner( 4623): started: f9m_malocaTheme(com.soundless.app.E2eTest)
+12-10 03:59:42.023 I/TestRunner( 4623): finished: f9m_malocaTheme(com.soundless.app.E2eTest)
+12-10 03:59:42.024 I/TestRunner( 4623): started: f9s_wall3dSelectionBox(com.soundless.app.E2eTest)
+12-10 03:59:42.145 I/TestRunner( 4623): finished: f9s_wall3dSelectionBox(com.soundless.app.E2eTest)
+12-10 03:59:42.146 I/TestRunner( 4623): started: f9t_wordTogether(com.soundless.app.E2eTest)
+12-10 03:59:42.161 I/TestRunner( 4623): finished: f9t_wordTogether(com.soundless.app.E2eTest)
+12-10 03:59:42.162 I/TestRunner( 4623): started: f9u_targetScopes(com.soundless.app.E2eTest)
+12-10 03:59:42.164 I/TestRunner( 4623): finished: f9u_targetScopes(com.soundless.app.E2eTest)
+12-10 03:59:42.164 I/TestRunner( 4623): started: f9v_wall3dBigFits(com.soundless.app.E2eTest)
+12-10 03:59:42.204 I/TestRunner( 4623): finished: f9v_wall3dBigFits(com.soundless.app.E2eTest)
+12-10 03:59:42.205 I/TestRunner( 4623): started: f9w_hookTimingAndLogo(com.soundless.app.E2eTest)
+12-10 03:59:42.387 I/TestRunner( 4623): finished: f9w_hookTimingAndLogo(com.soundless.app.E2eTest)
+12-10 03:59:42.389 I/TestRunner( 4623): started: f9z_wallShadowAndRetention(com.soundless.app.E2eTest)
+12-10 03:59:42.669 I/TestRunner( 4623): finished: f9z_wallShadowAndRetention(com.soundless.app.E2eTest)
+12-10 03:59:42.673 I/TestRunner( 4623): run finished: 8 tests, 0 failed, 0 ignored
+12-10 03:59:42.681 I/AndroidRuntime( 4610): VM exiting with result code 0.
