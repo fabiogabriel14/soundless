@@ -337,6 +337,16 @@ class E2eTest {
             log("parede 3D grande ($ang°): $u")
             assertTrue("bloco 3D passou da largura da tela ($u)", u.width() <= W * 0.97f)
         }
+        // câmera andou 35% para a direita desde que a legenda apareceu: pedir a legenda bem à
+        // esquerda tem que valer (antes a trava era antes do deslocamento e ela ficava presa)
+        val scene: (Long, FloatArray) -> Boolean = { ms, out -> out[0] = if (ms > 500) 0.35f else 0f; out[1] = 0f; true }
+        val small = SubtitleDoc(words("aonde", 0, 1500))
+        val d2 = small.copy(style = small.style.copy(wall3d = true, positionX = 0.05f, positionY = 0.5f))
+        val bmp = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888)
+        val bx = rr.draw(android.graphics.Canvas(bmp), W, H, d2, d2.cues(), 900, scene = scene)
+        val cxDrawn = bx.first().rect.centerX() / W
+        log("parede 3D com câmera andando: centro desenhado %.2f".format(cxDrawn))
+        assertTrue("legenda presa com a câmera andando (centro $cxDrawn)", cxDrawn < 0.47f)
     }
 
     /** "Aparece junto com a anterior": a palavra entra no mesmo instante; salvar mantém; desmarcar volta. */

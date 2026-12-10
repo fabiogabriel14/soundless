@@ -308,8 +308,19 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val halfH = effH * fit / 2f
         val marginX = width * 0.04f
         val marginY = height * 0.03f
-        val cx = (px * width).coerceIn(marginX + halfW, max(marginX + halfW, width - marginX - halfW))
-        val cy = (py * height).coerceIn(marginY + halfH, max(marginY + halfH, height - marginY - halfH))
+        // Parede 3D: a legenda anda com o cenário desde que apareceu. A trava na tela vale para onde
+        // ela é DESENHADA (posição pedida + o quanto o cenário andou). Antes a trava era na posição
+        // pedida e o deslocamento vinha depois: com a câmera andando, a legenda ficava presa num
+        // canto e não ia para onde o dedo mandava.
+        var scX = 0f; var scY = 0f
+        if (st.wall3d) {
+            val sc = sceneNow
+            if (sc != null && sc(timeMs, sA) && sc(cue.startMs, sB)) {
+                scX = (sA[0] - sB[0]) * width; scY = (sA[1] - sB[1]) * height
+            }
+        }
+        val cx = (px * width + scX).coerceIn(marginX + halfW, max(marginX + halfW, width - marginX - halfW))
+        val cy = (py * height + scY).coerceIn(marginY + halfH, max(marginY + halfH, height - marginY - halfH))
         val blockLeft = cx - blockW / 2f
         var top = cy - totalH / 2f
 
@@ -319,10 +330,6 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val wallM = Matrix()
         if (st.wall3d) {
             wall3dMatrix(9f, st.wallAngle, cx, cy, max(blockW, totalH), wallM)
-            val sc = sceneNow
-            if (sc != null && sc(timeMs, sA) && sc(cue.startMs, sB)) {
-                wallM.postTranslate((sA[0] - sB[0]) * width, (sA[1] - sB[1]) * height)
-            }
         }
         val save = canvas.save()
         if (rot != 0f) canvas.rotate(rot, cx, cy)
