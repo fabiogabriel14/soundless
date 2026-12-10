@@ -722,7 +722,7 @@ class E2eTest {
 
         // render: com o cenário andando 10% para a direita, a legenda anda junto
         val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
-        val doc = SubtitleDoc(words("parede tridimensional", 0, 600)).let { it.copy(style = it.style.copy(wall3d = true)) }
+        val doc = SubtitleDoc(words("parede", 0, 1600)).let { it.copy(style = it.style.copy(wall3d = true)) }
         val cues = doc.cues()
         val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
         fun centerX(scene: ((Long, FloatArray) -> Boolean)?): Float {
