@@ -323,6 +323,22 @@ class E2eTest {
         File(outDir, "parede3d_selecao.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
     }
 
+    /** Parede 3D com letra enorme: o bloco desenhado cabe na tela, então dá para arrastar. */
+    @Test
+    fun f9v_wall3dBigFits() {
+        val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        val W = 540; val H = 960
+        val base = SubtitleDoc(words("CERVEJARIA MALOCA", 0, 600))
+        for (ang in listOf(-25f, 0f, 25f)) {
+            val doc = base.copy(style = base.style.copy(wall3d = true, wallAngle = ang, sizePct = 14f, positionX = 0.8f))
+            val bmp = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888)
+            val boxes = rr.draw(android.graphics.Canvas(bmp), W, H, doc, doc.cues(), 900)
+            val u = android.graphics.RectF(boxes.first().rect); boxes.forEach { u.union(it.rect) }
+            log("parede 3D grande ($ang°): $u")
+            assertTrue("bloco 3D passou da largura da tela ($u)", u.width() <= W * 0.97f)
+        }
+    }
+
     /** "Aparece junto com a anterior": a palavra entra no mesmo instante; salvar mantém; desmarcar volta. */
     @Test
     fun f9t_wordTogether() {

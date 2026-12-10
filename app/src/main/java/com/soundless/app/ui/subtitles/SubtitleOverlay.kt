@@ -197,8 +197,9 @@ fun SubtitleOverlay(
                     union(boxes[0])?.let { b -> halfX = b.width() / 2f / size.width; halfY = b.height() / 2f / size.height }
                     val minX = 0.04f + halfX - offX; val maxX = 0.96f - halfX - offX
                     val minY = 0.03f + halfY - offY; val maxY = 0.97f - halfY - offY
-                    cx = if (minX <= maxX) cx.coerceIn(minX, maxX) else 0.5f - offX
-                    cy = if (minY <= maxY) cy.coerceIn(minY, maxY) else 0.5f - offY
+                    // bloco maior que a tela (3D, letra gigante): não trava no meio, deixa andar
+                    cx = if (minX <= maxX) cx.coerceIn(minX, maxX) else cx.coerceIn(0.05f, 0.95f)
+                    cy = if (minY <= maxY) cy.coerceIn(minY, maxY) else cy.coerceIn(0.05f, 0.95f)
                     // ímã no centro horizontal e no centro vertical
                     val nx = if (abs(cx - 0.5f) < 0.025f) 0.5f else cx
                     val ny = if (abs(cy - 0.5f) < 0.02f) 0.5f else cy

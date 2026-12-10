@@ -338,9 +338,10 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             sequences += EditedMediaItemSequence(listOf(EditedMediaItem.Builder(MediaItem.fromUri(android.net.Uri.fromFile(f))).setRemoveVideo(true).build()))
         }
         val composition = Composition.Builder(sequences)
-            // vídeo HDR (ex.: 4K HDR10+ da câmera Samsung) com legenda/efeitos: converte para SDR.
-            // Sem isso o Media3 trata a legenda como imagem HDR e a exportação falha.
-            .apply { if (renderer != null || moves) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+            // vídeo HDR (ex.: 4K HDR10+ da câmera Samsung): sempre converte para SDR quando há vídeo.
+            // Com legenda, sem isso a exportação falha; SEM legenda, o caminho HDR do codificador de
+            // alguns aparelhos deixava uma faixa vertical no vídeo. Em vídeo comum (SDR) não muda nada.
+            .apply { if (!removeVideo) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
             .build()
 
         coroutineScope {

@@ -287,8 +287,18 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val rad = Math.toRadians(rot.toDouble())
         val cosA = kotlin.math.abs(kotlin.math.cos(rad)).toFloat()
         val sinA = kotlin.math.abs(kotlin.math.sin(rad)).toFloat()
-        val effW = (blockW + 2 * shiftX) * cosA + totalH * sinA
-        val effH = blockW * sinA + totalH * cosA
+        var effW = (blockW + 2 * shiftX) * cosA + totalH * sinA
+        var effH = blockW * sinA + totalH * cosA
+        // Parede 3D: a perspectiva aumenta o lado mais perto da câmera. Conta isso no "cabe na tela",
+        // senão o bloco desenhado fica mais largo que a tela e não dá mais para arrastá-lo.
+        if (st.wall3d) {
+            val m = Matrix()
+            wall3dMatrix(9f, st.wallAngle, 0f, 0f, max(blockW, totalH), m)
+            val r = RectF(-blockW / 2f - shiftX, -totalH / 2f, blockW / 2f + shiftX, totalH / 2f)
+            m.mapRect(r)
+            effW *= (r.width() / (blockW + 2 * shiftX).coerceAtLeast(1f)).coerceAtLeast(1f)
+            effH *= (r.height() / totalH.coerceAtLeast(1f)).coerceAtLeast(1f)
+        }
         val safeW = width * 0.92f
         val safeH = height * 0.90f
         val fit = min(1f, min(safeW / effW.coerceAtLeast(1f), safeH / effH.coerceAtLeast(1f)))

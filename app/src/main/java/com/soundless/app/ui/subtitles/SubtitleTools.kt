@@ -157,7 +157,9 @@ fun SubtitleTools(
             )
         }
         // palavra escolhida no Texto: barra fixa (não rola com a lista)
-        if (!compact && tool == SubTool.Text && selected != null && selected in doc.words.indices) TextWordBar(vm, doc, selected)
+        // (fica também com o teclado aberto: é nela que está o campo sendo digitado; se sumisse,
+        // o campo perdia o foco e o teclado fechava na hora)
+        if (tool == SubTool.Text && selected != null && selected in doc.words.indices) TextWordBar(vm, doc, selected)
         // prévia fixa (não rola junto) nas ferramentas de visual: dá para ver o resultado enquanto ajusta
         if (!compact && tool in setOf(SubTool.Effects, SubTool.Style, SubTool.Color, SubTool.Font)) {
             val sample = remember(doc, selected) { previewSample(doc, selected) }
