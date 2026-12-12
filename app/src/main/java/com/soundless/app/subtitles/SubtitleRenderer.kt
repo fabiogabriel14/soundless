@@ -279,7 +279,12 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         val lineHeights = lines.mapIndexed { li, l -> l.maxOf { it.ascent + it.descent } + emojiExtra[li] }
         // espaço entre cada linha e a anterior; no letreiro, as linhas se sobrepõem
         val gaps = FloatArray(lines.size) { li ->
-            if (li == 0) 0f else if (overlap > 0f) -overlap * min(lineHeights[li - 1] - emojiExtra[li - 1], lineHeights[li] - emojiExtra[li]) else lineGap
+            if (li == 0) 0f else if (overlap > 0f) {
+                // a altura da linha inclui folga da fonte em cima e embaixo: entra também uma parte
+                // da linha maior, para a frase de fato invadir a letra do destaque
+                val a = lineHeights[li - 1] - emojiExtra[li - 1]; val b = lineHeights[li] - emojiExtra[li]
+                -(overlap * min(a, b) + overlap * 0.32f * max(a, b))
+            } else lineGap
         }
         val totalH = lineHeights.sum() + gaps.sum()
         val blockW = lineWidths.max()

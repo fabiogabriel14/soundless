@@ -62,7 +62,7 @@ object DynamicThemes {
 
     val letteringThemes = listOf(
         DynamicTheme("lt_carimbo", "Carimbo", "Palavra amarela gigante e frase manuscrita por cima.",
-            letter("kaushan", 4.8f, depth = 5f, overlap = 62f, tilt = -4f), "anton", listOf(YELLOW, W), 2.8f, SubAnimation.Slam,
+            letter("kaushan", 5.4f, depth = 5f, overlap = 62f, tilt = -4f), "anton", listOf(YELLOW, W), 3.2f, SubAnimation.Slam,
             accentUpper = true, transIn = SubTransition.Pop),
         DynamicTheme("lt_fantasma", "Fantasma", "Destaque vazado ao fundo, frase firme na frente.",
             letter("montserrat_bold", 4.4f, upper = true, overlap = 70f, hollow = true), "anton", listOf(W, YELLOW), 3.3f, SubAnimation.ZoomOut,

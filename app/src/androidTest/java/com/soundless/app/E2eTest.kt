@@ -496,7 +496,7 @@ class E2eTest {
             val cs = d.cues()
             bmp.eraseColor(0xFF3A3F47.toInt())
             val cue = cs.first { 2 in it.wordIdx }
-            val boxes = rr.draw(android.graphics.Canvas(bmp), 540, 960, d, cs, cue.endMs - 40)
+            val boxes = rr.draw(android.graphics.Canvas(bmp), 540, 960, d, cs, cue.startMs + (cue.endMs - cue.startMs) * 3 / 4)
             val acc = boxes.first { it.index == 2 }.rect
             val other = boxes.filter { it.index != 2 }
             assertTrue("${th.id}: faltou palavra", other.isNotEmpty())
