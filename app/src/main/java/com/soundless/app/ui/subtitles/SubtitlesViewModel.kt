@@ -565,10 +565,14 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
      * Move a legenda para o centro (x, y) em frações da tela. Com escopo "Todas",
      * muda a posição geral; com "Só este bloco", só o bloco que começa em [firstWord].
      */
+    /** Faixa permitida para o centro: no 3D a legenda pode sair da tela (fica presa ao cenário). */
+    private fun posRange(d: SubtitleDoc) = if (d.style.wall3d) -1.5f..2.5f else 0.05f..0.95f
+
     fun moveTo(firstWord: Int, x: Float, y: Float) {
         val d = _ui.value.doc ?: return
-        val cx = x.coerceIn(0.05f, 0.95f)
-        val cy = y.coerceIn(0.05f, 0.95f)
+        val r = posRange(d)
+        val cx = x.coerceIn(r)
+        val cy = y.coerceIn(r)
         if (_ui.value.moveScope == MoveScope.All) {
             // anda a partir de onde ESTA legenda está (que pode ter posição própria): todas
             // andam o mesmo tanto, sem pular para a posição geral no primeiro movimento
@@ -607,13 +611,14 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun moveAll(x: Float, y: Float) {
         val d = _ui.value.doc ?: return
-        val nx = x.coerceIn(0.05f, 0.95f)
-        val ny = y.coerceIn(0.05f, 0.95f)
+        val r = posRange(d)
+        val nx = x.coerceIn(r)
+        val ny = y.coerceIn(r)
         val dx = nx - d.style.positionX
         val dy = ny - d.style.positionY
         val words = if (d.words.any { it.posX != null || it.posY != null }) d.words.map { w ->
             if (w.posX == null && w.posY == null) w
-            else w.copy(posX = w.posX?.let { (it + dx).coerceIn(0.05f, 0.95f) }, posY = w.posY?.let { (it + dy).coerceIn(0.05f, 0.95f) })
+            else w.copy(posX = w.posX?.let { (it + dx).coerceIn(r) }, posY = w.posY?.let { (it + dy).coerceIn(r) })
         } else d.words
         setDoc(d.copy(style = d.style.copy(positionX = nx, positionY = ny), words = words), coalesce = true)
     }

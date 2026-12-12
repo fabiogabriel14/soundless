@@ -244,7 +244,7 @@ private fun StylesTool(vm: EditorViewModel, e: VideoEdit, video: Boolean) {
 private fun PausesTool(vm: EditorViewModel, u: EditorUi) {
     val e = u.edit
     if (e.pauses && u.cuts.needsTranscript.not() && (u.media != null) && vm.hasWords().not()) {
-        Text("Dica: gere as legendas para cortes ainda mais precisos (a IA sabe onde cada palavra começa e termina).",
+        Text("Com as legendas geradas, os cortes ficam mais precisos.",
             style = Type.Small.copy(color = Palette.Signal), modifier = Modifier.padding(bottom = 6.dp))
     }
     ParamFader("Pausa mínima para cortar", e.minPauseMs.toFloat(), 200f..2000f, 450f, { "${it.toInt()} ms" },
@@ -353,13 +353,11 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
     ParamFader("Intensidade", e.intensity, 0f..1f, 0.5f, { "${(it * 100).toInt()}%" },
         { v -> vm.updateEdit { it.copy(intensity = v) } }, step = 0.01f,
         enabled = e.transition != Transition.None || e.slowZoom || e.emphasisZoom)
-    Overline("Extras (somam ao efeito acima)", Modifier.padding(top = 10.dp))
+    Overline("Zoom durante a fala", Modifier.padding(top = 10.dp))
     Toggle("Zoom nas palavras de ênfase", e.emphasisZoom, { on -> vm.updateEdit { it.copy(emphasisZoom = on) } },
-        hint = "Zoom nas palavras enfatizadas.")
+        hint = "Aproxima rápido nas palavras mais fortes.")
     Toggle("Aproximação lenta", e.slowZoom, { on -> vm.updateEdit { it.copy(slowZoom = on) } },
         hint = "A câmera chega mais perto devagar durante a fala.")
-    Toggle("Mirar no rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
-        hint = "Zoom na direção do rosto.")
     if (e.transition != Transition.None || e.emphasisZoom || e.slowZoom) {
         Spacer(Modifier.height(6.dp))
         Chip("Tirar todos os efeitos", false, {
@@ -398,5 +396,5 @@ private fun FrameTool(vm: EditorViewModel, u: EditorUi) {
         }
     }
     Toggle("Seguir o rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
-        hint = "Mantém a pessoa no quadro.")
+        hint = "Mantém o rosto no centro do corte e dos zooms.")
 }

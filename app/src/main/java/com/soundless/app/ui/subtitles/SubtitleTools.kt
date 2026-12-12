@@ -325,8 +325,9 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
     }
     val emojiOn by vm.ui.collectAsState()
     Toggle("Emojis automáticos", emojiOn.autoEmoji, { on -> vm.setAutoEmoji(on) }, hint = "Emoji que combina acima das palavras de destaque.")
-    Overline("${com.soundless.app.core.DynamicThemes.all.size} temas", Modifier.padding(top = 6.dp, bottom = 4.dp))
-    com.soundless.app.core.DynamicThemes.all.chunked(2).forEach { row ->
+    com.soundless.app.core.DynamicThemes.groups.forEach { (group, themes) ->
+    Overline(group, Modifier.padding(top = 10.dp, bottom = 4.dp))
+    themes.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { th ->
                 val on = applied && th.id == themeId
@@ -364,6 +365,7 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
+    }
     }
     if (applied) {
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -682,7 +684,7 @@ private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int
         TargetNote("Mudando só a palavra “${doc.words[selected].text.trim()}”. Arraste-a na prévia para colocá-la onde quiser.")
         val ws = doc.words[selected].style
         if (ws.dx != null || ws.dy != null) Chip("Palavra de volta ao lugar", false, { vm.resetWordPosition(selected) }, icon = Ph.ArrowCounterClockwise)
-        Hint("Na prévia: arraste a legenda para mover, use dois dedos para aumentar e girar.")
+        Hint("Na prévia: arraste em qualquer lugar para mover, use dois dedos para aumentar e girar.")
         return
     }
     val first = vm.blockStart(null, positionMs)
@@ -721,7 +723,7 @@ private fun PositionTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int
             }
         }
     }
-    Hint("Na prévia: arraste para mover, dois dedos para aumentar e girar. O que muda depende do que está escolhido na barra de cima.")
+    Hint("Na prévia: arraste em qualquer lugar para mover e use dois dedos para aumentar e girar. Vale para o que está escolhido na barra de cima.")
     Divider()
     Overline("Quebra das legendas", Modifier.padding(top = 4.dp))
     ParamFader("Palavras por linha", st.maxWordsPerLine.toFloat(), 1f..8f, 4f, { "${it.toInt()}" }, { v -> vm.style { it.copy(maxWordsPerLine = v.toInt()) } }, step = 1f)
@@ -1275,14 +1277,13 @@ private fun EffectsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?
     Overline("Saída", Modifier.padding(top = 12.dp))
     TransitionChips(st.transOut, allowInherit = false) { t -> if (t != null) vm.style { it.copy(transOut = t) } }
     ParamFader("Duração da transição", st.transMs.toFloat(), 120f..800f, 280f, { "${it.toInt()} ms" }, { v -> vm.style { it.copy(transMs = v.toInt()) } }, step = 20f)
-    Toggle("Cada legenda entra diferente", st.varyIn, { on -> vm.style { it.copy(varyIn = on) } })
-    Toggle("Cada legenda com efeito de palavra diferente", st.varyWords, { on -> vm.style { it.copy(varyWords = on) } })
+    Toggle("Variar a entrada de cada legenda", st.varyIn, { on -> vm.style { it.copy(varyIn = on) } })
+    Toggle("Variar o efeito das palavras", st.varyWords, { on -> vm.style { it.copy(varyWords = on) } })
     val custom = doc.words.count { it.cueIn != null || it.cueAnim != null || it.cueOut != null }
-    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip("Sortear efeito único por legenda", false, { vm.shuffleCueEffects() }, icon = Ph.MagicWand)
-        if (custom > 0) Chip("Limpar", false, { vm.clearCueEffects() }, icon = Ph.ArrowCounterClockwise)
+    if (custom > 0) {
+        Hint("$custom legendas têm efeito escolhido só para elas.")
+        Chip("Usar o efeito geral em todas", false, { vm.clearCueEffects() }, icon = Ph.ArrowCounterClockwise)
     }
-    if (custom > 0) Hint("$custom legendas com efeito próprio.")
     Divider()
     SfxSection(vm, st)
     Divider()

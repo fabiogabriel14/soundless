@@ -271,12 +271,17 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         // escalonado: linhas encavaladas, puxadas alternadamente para os lados
         val stagger = st.stagger && lines.size > 1
         val lineGap = if (stagger) -base * 0.22f else base * 0.10f
+        val overlap = st.overlapPct / 100f
         val shiftX = if (stagger) min(base * 1.1f, width * 0.08f) else 0f
         val lineWidths = lines.map { l -> l.sumOf { it.width.toDouble() }.toFloat() + space * (l.size - 1) }
         // emojis ficam acima da palavra: a linha ganha altura extra
         val emojiExtra = lines.map { l -> l.filter { it.word.emoji != null }.maxOfOrNull { it.size * 1.05f } ?: 0f }
         val lineHeights = lines.mapIndexed { li, l -> l.maxOf { it.ascent + it.descent } + emojiExtra[li] }
-        val totalH = lineHeights.sum() + lineGap * (lines.size - 1)
+        // espaço entre cada linha e a anterior; no letreiro, as linhas se sobrepõem
+        val gaps = FloatArray(lines.size) { li ->
+            if (li == 0) 0f else if (overlap > 0f) -overlap * min(lineHeights[li - 1] - emojiExtra[li - 1], lineHeights[li] - emojiExtra[li]) else lineGap
+        }
+        val totalH = lineHeights.sum() + gaps.sum()
         val blockW = lineWidths.max()
         val (px, py) = doc.cuePosition(cue)
         val align = doc.cueAlign(cue)
@@ -319,8 +324,12 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 scX = (sA[0] - sB[0]) * width; scY = (sA[1] - sB[1]) * height
             }
         }
-        val cx = (px * width + scX).coerceIn(marginX + halfW, max(marginX + halfW, width - marginX - halfW))
-        val cy = (py * height + scY).coerceIn(marginY + halfH, max(marginY + halfH, height - marginY - halfH))
+        // Parede 3D: a legenda fica presa a um ponto do cenário e PODE sair da tela quando a câmera
+        // vira (volta quando a câmera volta). Sem 3D, continua sempre inteira dentro da tela.
+        val cx = if (st.wall3d) px * width + scX
+            else (px * width).coerceIn(marginX + halfW, max(marginX + halfW, width - marginX - halfW))
+        val cy = if (st.wall3d) py * height + scY
+            else (py * height).coerceIn(marginY + halfH, max(marginY + halfH, height - marginY - halfH))
         val blockLeft = cx - blockW / 2f
         var top = cy - totalH / 2f
 
@@ -358,9 +367,15 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
 
         val boxes = mutableListOf<WordBox>()
         val strokeW = base * st.strokePct / 100f
-        lines.forEachIndexed { li, line ->
+        // topo de cada linha; no letreiro, as linhas com destaque vão primeiro (ficam atrás)
+        val tops = FloatArray(lines.size)
+        run { var tt = top; for (li in lines.indices) { tt += gaps[li]; tops[li] = tt; tt += lineHeights[li] } }
+        val order = if (overlap > 0f) lines.indices.sortedBy { li -> if (lines[li].any { com.soundless.app.core.DynamicLayout.isAccent(it.word) }) 0 else 1 }
+            else lines.indices.toList()
+        for (li in order) {
+            val line = lines[li]
             val lw = lineWidths[li]
-            val lineTop = top + emojiExtra[li]
+            val lineTop = tops[li] + emojiExtra[li]
             val asc = line.maxOf { it.ascent }
             val baseline = lineTop + asc
             var x = when (align) {
@@ -431,7 +446,6 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                     canvas.drawRoundRect(RectF(rect.left - p, rect.top - p * 0.5f, rect.right + p, rect.bottom + p * 0.5f), p, p, selPaint)
                 }
             }
-            top += lineHeights[li] + lineGap
         }
         canvas.restoreToCount(save)
         onBounds(cy - halfH, cy + halfH)
@@ -980,6 +994,10 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         if (it.wipe < 1f) canvas.clipRect(rect.left - padX, rect.top - it.size * 2f, rect.left - padX + (rect.width() + 2 * padX) * it.wipe, rect.bottom + it.size * 2f)
         canvas.translate(it.dx, it.dy)
         if (it.rotation != 0f) canvas.rotate(it.rotation, rect.centerX(), if (it.pivotTop) rect.top else rect.centerY())
+        val isAccent = com.soundless.app.core.DynamicLayout.isAccent(it.word)
+        if (isAccent && st.accentTilt != 0f) canvas.rotate(st.accentTilt, rect.centerX(), rect.centerY())
+        // letreiro: destaque vazado (só o contorno), camada de fundo
+        val hollow = isAccent && st.accentHollow
         val sx = it.scale * it.sx
         val sy = it.scale * it.sy
         if (sx != 1f || sy != 1f) canvas.scale(sx, sy, rect.centerX(), rect.centerY())
@@ -1096,6 +1114,14 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 glowAmt > 0f -> fill.setShadowLayer(it.size * 0.32f * glowAmt.coerceAtMost(1.4f), 0f, 0f, withAlpha(glowColor, aa * 0.95f))
                 st.shadow && boxColor == null && sw <= 0f && !onBand && depth <= 0.5f -> fill.setShadowLayer(base * 0.14f, 0f, base * 0.05f, withAlpha(0xB3000000.toInt(), aa))
                 else -> fill.clearShadowLayer()
+            }
+            if (hollow) {
+                fill.clearShadowLayer()
+                stroke.clearShadowLayer()
+                stroke.strokeWidth = max(2f, it.size * 0.035f)
+                stroke.color = withAlpha(color, aa * soft)
+                canvas.drawText(str, start, end, tx, ty, stroke)
+                return
             }
             fill.color = withAlpha(color, aa * soft)
             fill.shader = gradient?.let { g -> LinearGradient(0f, ty - it.ascent, 0f, ty + it.descent, color or 0xFF000000.toInt(), g, Shader.TileMode.CLAMP) }

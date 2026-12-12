@@ -151,7 +151,7 @@ fun ExportSheet(
             }
 
             Spacer(Modifier.height(18.dp))
-            Overline("Volume final (loudness)")
+            Overline("Volume final")
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LoudnessTarget.entries.forEach { t -> Chip(t.label, o.loudness == t, { vm.setExportOptions(o.copy(loudness = t)) }) }
@@ -205,7 +205,7 @@ fun AnalysisCard(vm: EditorViewModel, u: EditorUi) {
     ) {
         when (val a = u.analysis) {
             AnalysisState.None, is AnalysisState.Failed -> {
-                Text("Analise para ver o resultado antes de exportar (a exportação analisa sozinha).", style = Type.Small)
+                Text("Toque em Analisar para ouvir o resultado. Se você exportar direto, o app analisa sozinho.", style = Type.Small)
                 if (a is AnalysisState.Failed) Text(a.message, style = Type.Small.copy(color = Palette.Danger))
                 Spacer(Modifier.height(8.dp))
                 SecondaryButton(Ph.MagnifyingGlass, "Analisar agora", onClick = vm::analyze)

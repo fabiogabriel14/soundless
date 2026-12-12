@@ -614,7 +614,7 @@ fun MeterPanel(vm: EditorViewModel, monitor: Monitor, playing: Boolean, spectro:
         Spacer(Modifier.height(8.dp))
         MeterRow("OUT", lvl(outDb), if (monitor == Monitor.Processed) Palette.Signal else if (monitor == Monitor.Removed) Palette.Danger else Palette.Raw, outDb)
         Spacer(Modifier.height(10.dp))
-        Toggle("Espectrograma ao vivo", spectro, { onSpectro() }, hint = "Compare a entrada e a saída enquanto toca.")
+        Toggle("Mapa do som ao vivo", spectro, { onSpectro() }, hint = "Compare a entrada e a saída enquanto toca.")
         if (spectro) LiveSpectrogram(vm.live.specIn, vm.live.specOut, Modifier.fillMaxWidth())
     }
 }

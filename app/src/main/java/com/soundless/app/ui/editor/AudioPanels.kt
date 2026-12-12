@@ -230,7 +230,7 @@ private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean,
         ParamFader("Largura estéreo", s.width, 0f..200f, 100f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(width = v) } }, step = 1f)
         ParamFader("De-esser", s.deEss, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(deEss = v) } }, hint = "Suaviza \"s\" e \"x\" estridentes.", step = 1f)
         ParamFader("Volume final", s.outputGainDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(outputGainDb = v) } }, bipolar = true, step = 0.5f)
-        Toggle("Limitador −1 dB", s.limiter, { on -> vm.update { it.copy(limiter = on) } }, hint = "Impede distorção nos picos.")
+        Toggle("Evitar som estourado", s.limiter, { on -> vm.update { it.copy(limiter = on) } }, hint = "Impede distorção nos picos.")
     }
 }
 

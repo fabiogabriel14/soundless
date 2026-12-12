@@ -312,6 +312,15 @@ data class SubtitleStyle(
     val accentBehind: Boolean = false,
     /** Sombra projetada na parede (Parede 3D). */
     val wallShadow: Boolean = true,
+    /**
+     * Letreiro: as linhas se sobrepõem (em % da altura da linha menor). A linha do destaque
+     * é desenhada primeiro, atrás; a frase cruza por cima dela.
+     */
+    val overlapPct: Float = 0f,
+    /** Destaque só com contorno (letra vazada), como camada de fundo. */
+    val accentHollow: Boolean = false,
+    /** Inclinação só do destaque (graus). */
+    val accentTilt: Float = 0f,
     /** Modelo escolhido (para marcar o card). */
     val templateId: String? = null,
 ) {

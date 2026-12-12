@@ -347,6 +347,10 @@ class E2eTest {
         val cxDrawn = bx.first().rect.centerX() / W
         log("parede 3D com câmera andando: centro desenhado %.2f".format(cxDrawn))
         assertTrue("legenda presa com a câmera andando (centro $cxDrawn)", cxDrawn < 0.47f)
+        // no 3D a legenda pode ficar fora da tela (presa ao cenário) e volta quando pedida
+        val d3 = small.copy(style = small.style.copy(wall3d = true, positionX = 1.3f, positionY = 0.5f))
+        val out = rr.draw(android.graphics.Canvas(bmp), W, H, d3, d3.cues(), 900)
+        assertTrue("3D deveria permitir fora da tela", out.first().rect.left > W)
     }
 
     /** "Aparece junto com a anterior": a palavra entra no mesmo instante; salvar mantém; desmarcar volta. */
@@ -472,13 +476,52 @@ class E2eTest {
         assertTrue("fonte Maloca não carregou", fonts.typeface("maloca") != android.graphics.Typeface.DEFAULT_BOLD)
     }
 
+    /** Letreiro: o destaque fica atrás e a frase cruza por cima dele (linhas sobrepostas). */
+    @Test
+    fun f6l_letteringThemes() {
+        val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
+        val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
+        val ws = words("isso muda tudo no seu vídeo", 0, 300).toMutableList()
+        ws[2] = ws[2].copy(style = ws[2].style.copy(accent = true))
+        val src = SubtitleDoc(ws)
+        val themes = com.soundless.app.core.DynamicThemes.letteringThemes
+        assertTrue(themes.size >= 6)
+        val W = 360; val H = 640
+        val sheet = android.graphics.Bitmap.createBitmap(W * 3, H * 2, android.graphics.Bitmap.Config.ARGB_8888)
+        val sc = android.graphics.Canvas(sheet)
+        val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
+        themes.take(6).forEachIndexed { k, th ->
+            val d = com.soundless.app.core.DynamicLayout.generate(src, th, com.soundless.app.core.Energy.Low)
+            assertTrue(d.style.overlapPct > 0f)
+            val cs = d.cues()
+            bmp.eraseColor(0xFF3A3F47.toInt())
+            val boxes = rr.draw(android.graphics.Canvas(bmp), 540, 960, d, cs, 2000)
+            val acc = boxes.first { it.index == 2 }.rect
+            val other = boxes.filter { it.index != 2 }
+            assertTrue("${th.id}: faltou palavra", other.isNotEmpty())
+            // alguma palavra da frase invade a altura do destaque (sobreposição de verdade)
+            val crosses = other.any { it.rect.bottom > acc.top + acc.height() * 0.15f && it.rect.top < acc.bottom - acc.height() * 0.15f }
+            log("letreiro ${th.id}: destaque $acc, cruza=$crosses")
+            assertTrue("${th.id}: frase não cruza o destaque", crosses)
+            sc.drawBitmap(bmp, android.graphics.Rect(0, 0, 540, 960), android.graphics.Rect((k % 3) * W, (k / 3) * H, (k % 3) * W + W - 2, (k / 3) * H + H - 2), null)
+        }
+        File(outDir, "letreiro.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        // salvar e abrir mantém a composição
+        val app = ctx.applicationContext as SoundlessApp
+        val d0 = com.soundless.app.core.DynamicLayout.generate(src, themes[1], com.soundless.app.core.Energy.Low)
+        val js = com.soundless.app.subtitles.SubtitleStore.toJson(d0)
+        val back = com.soundless.app.subtitles.SubtitleStore.fromJson(org.json.JSONObject(js.toString()))
+        assertEquals(d0.style.overlapPct, back.style.overlapPct, 0.01f)
+        assertEquals(d0.style.accentHollow, back.style.accentHollow)
+    }
+
     /** Família Aesthetic: frase fantasma que acende, destaque em neon, linhas escalonadas. */
     @Test
     fun f6_aestheticThemes() = runBlocking {
         val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
         val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
         val src = SubtitleDoc(words("vamos fazer muito dinheiro com edição", 0, 380))
-        val ids = listOf("ae_verde", "ae_violeta", "ae_premium", "ae_super", "ae_onda", "ae_dourado")
+        val ids = listOf("ae_verde", "ae_violeta", "ae_oldtv", "ae_dourado")
         val times = longArrayOf(60, 300, 700, 1150, 1600, 2300)
         val W = 270; val H = 480
         val sheet = android.graphics.Bitmap.createBitmap(W * times.size, H * ids.size, android.graphics.Bitmap.Config.ARGB_8888)

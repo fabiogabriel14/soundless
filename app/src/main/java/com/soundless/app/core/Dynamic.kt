@@ -43,30 +43,42 @@ object DynamicThemes {
         DynamicTheme("ae_violeta", "Aesthetic Violeta", "Itálico violeta com brilho, linhas encavaladas.",
             aesthetic(), "playfair_italic", listOf(0xFFA855F7.toInt(), 0xFFC084FC.toInt()), 2.2f, SubAnimation.BlurIn,
             accentUpper = false, transIn = SubTransition.Blur),
-        DynamicTheme("ae_premium", "Aesthetic Premium", "Itálico laranja-vermelho que sobe acendendo.",
-            aesthetic(), "playfair_italic", listOf(0xFFFF5A1F.toInt(), 0xFFFF2D2D.toInt()), 2.4f, SubAnimation.Rise,
-            accentUpper = false, transIn = SubTransition.Blur),
-        DynamicTheme("ae_super", "Aesthetic Super", "Display pesada verde-água em caixa-alta + frase fina.",
-            aesthetic(), "abril", listOf(0xFF2EE6B5.toInt(), W), 2.0f, SubAnimation.Zoom,
-            accentUpper = true, transIn = SubTransition.Blur),
-        DynamicTheme("ae_onda", "Aesthetic Onda", "Itálico lima que ondula sem parar.",
-            aesthetic(), "instrument_italic", listOf(0xFFD9F23A.toInt(), 0xFF4ADE80.toInt()), 2.4f, SubAnimation.Wave,
-            accentUpper = false, transIn = SubTransition.Blur),
-        DynamicTheme("ae_rosa", "Aesthetic Rosa", "Serifa clássica rosa neon + frase fina.",
-            aesthetic(), "dm_serif", listOf(0xFFE879F9.toInt(), 0xFFF0ABFC.toInt()), 2.1f, SubAnimation.BlurIn,
-            accentUpper = false, transIn = SubTransition.Blur),
         DynamicTheme("ae_oldtv", "Aesthetic TV antiga", "Itálico branco que acende piscando como TV velha.",
             aesthetic(), "playfair_italic", listOf(W), 2.3f, SubAnimation.Flicker,
             accentUpper = false, transIn = SubTransition.Blur),
         DynamicTheme("ae_dourado", "Aesthetic Dourado", "Serifa clássica + Cinzel dourada brilhante.",
             aesthetic("garamond", 5.3f), "cinzel", listOf(0xFFF5C542.toInt()), 1.9f, SubAnimation.BlurIn,
             accentUpper = true, transIn = SubTransition.Blur),
-        DynamicTheme("ae_azul", "Aesthetic Clean Blue", "Sem serifa limpa + palavra azul com brilho.",
-            aesthetic("inter", 5.0f), "inter", listOf(0xFF38BDF8.toInt(), 0xFF7DD3FC.toInt()), 1.7f, SubAnimation.BlurIn,
-            accentUpper = false, transIn = SubTransition.Blur),
-        DynamicTheme("ae_vermelho", "Aesthetic Título", "Serifa vermelha forte + frase fina por baixo.",
-            aesthetic(), "dm_serif", listOf(0xFFFF2D2D.toInt()), 2.2f, SubAnimation.Glitch,
-            accentUpper = false, transIn = SubTransition.Blur),
+    )
+
+    /**
+     * Letreiro: composição em camadas. O destaque fica grande ATRÁS e a frase, em outra fonte,
+     * cruza por cima dele; sombra dura e uma leve inclinação dão o ar de arte feita à mão.
+     */
+    private fun letter(font: String, size: Float, color: Int = W, upper: Boolean = false, depth: Float = 0f, overlap: Float, hollow: Boolean = false, tilt: Float = 0f, anim: SubAnimation = SubAnimation.Pop) =
+        SubtitleStyle(fontId = font, sizePct = size, uppercase = upper, strokePct = 0f, shadow = true, color = color, activeColor = color,
+            animation = anim, positionY = 0.58f, depthPct = depth, depthColor = 0xFF0B0B0B.toInt(),
+            overlapPct = overlap, accentHollow = hollow, accentTilt = tilt)
+
+    val letteringThemes = listOf(
+        DynamicTheme("lt_carimbo", "Carimbo", "Palavra amarela gigante e frase manuscrita por cima.",
+            letter("kaushan", 4.8f, depth = 5f, overlap = 62f, tilt = -4f), "anton", listOf(YELLOW, W), 2.8f, SubAnimation.Slam,
+            accentUpper = true, transIn = SubTransition.Pop),
+        DynamicTheme("lt_fantasma", "Fantasma", "Destaque vazado ao fundo, frase firme na frente.",
+            letter("montserrat_bold", 4.4f, upper = true, overlap = 70f, hollow = true), "anton", listOf(W, YELLOW), 3.3f, SubAnimation.ZoomOut,
+            accentUpper = true, transIn = SubTransition.Fade),
+        DynamicTheme("lt_capa", "Capa", "Serifa de capa de revista com caligrafia rosa cruzando.",
+            letter("great_vibes", 5.6f, color = 0xFFF9A8D4.toInt(), overlap = 55f, anim = SubAnimation.Rise), "abril", listOf(0xFFFFF4E6.toInt()), 2.6f, SubAnimation.Rise,
+            accentUpper = true, transIn = SubTransition.Blur),
+        DynamicTheme("lt_rua", "Rua", "Pincel branco sobre letra alta laranja com sombra dura.",
+            letter("marker", 4.6f, depth = 7f, overlap = 50f, tilt = 3f), "big_shoulders", listOf(0xFFFF8A3D.toInt(), YELLOW), 2.9f, SubAnimation.Slam,
+            accentUpper = true, transIn = SubTransition.Up),
+        DynamicTheme("lt_poster", "Pôster", "Contorno vermelho enorme atrás do texto branco.",
+            letter("anton", 4.6f, upper = true, depth = 4f, overlap = 66f, hollow = true), "bebas", listOf(0xFFEF4444.toInt()), 3.5f, SubAnimation.Zoom,
+            accentUpper = true, transIn = SubTransition.ZoomOut),
+        DynamicTheme("lt_assinatura", "Assinatura", "Dourado clássico com a frase escrita à mão por cima.",
+            letter("great_vibes", 5.8f, overlap = 45f, anim = SubAnimation.Fade), "cinzel", listOf(0xFFE8C66A.toInt()), 2.3f, SubAnimation.BlurIn,
+            accentUpper = true, transIn = SubTransition.Blur),
     )
 
     /** Temas 3D: palavras que entram em perspectiva; "Parede 3D" cola a legenda no cenário. */
@@ -106,13 +118,22 @@ object DynamicThemes {
             clean(), "inter", listOf(0xFFFF3B3B.toInt()), 2.0f, SubAnimation.Echo, accentUpper = false, transIn = SubTransition.Blur),
         DynamicTheme("verde", "Verde suave", "Palavra verde em caixa-alta com brilho; frase branca embaixo.",
             clean(size = 4.6f), "anton", listOf(0xFF4ADE80.toInt()), 2.0f, SubAnimation.BlurIn, accentUpper = true, transIn = SubTransition.Blur),
-        DynamicTheme("camadas", "Duas camadas", "Frase fina em itálico sobre o destaque roxo pesado.",
-            clean(size = 4.4f, font = "instrument_italic"), "anton", listOf(0xFFA78BFA.toInt(), 0xFF8B5CF6.toInt()), 2.4f, SubAnimation.Flicker, accentUpper = false, transIn = SubTransition.Fade),
         DynamicTheme("ouro", "Itálico dourado", "Itálico clássico dourado que entra desfocado.",
             clean(), "playfair_italic", listOf(0xFFF5B63B.toInt()), 2.1f, SubAnimation.BlurIn, accentUpper = true, transIn = SubTransition.Blur),
     )
 
-    val all = threeDThemes + markThemes + aestheticThemes + listOf(
+    val all get() = groups.flatMap { it.second }
+
+    /** Temas por grupo, na ordem em que aparecem na tela. */
+    val groups by lazy { listOf(
+        "Letreiro" to letteringThemes,
+        "3D" to threeDThemes,
+        "Destaque com efeito" to markThemes,
+        "Por assunto" to classicThemes,
+        "Aesthetic" to aestheticThemes,
+    ) }
+
+    val classicThemes = listOf(
         DynamicTheme(
             "maloca", "Maloca", "Texto forte + palavra tônica na fonte do logo da Maloca, em vermelho.",
             SubtitleStyle(fontId = "anton", sizePct = 4.8f, strokePct = 12f, strokeColor = 0xFF1A0705.toInt(), color = W, activeColor = W,
@@ -278,7 +299,7 @@ object DynamicThemes {
         ),
     )
 
-    fun byId(id: String) = all.firstOrNull { it.id == id } ?: all.first()
+    fun byId(id: String) = all.firstOrNull { it.id == id } ?: classicThemes.first()
 }
 
 /**
@@ -368,7 +389,7 @@ object DynamicLayout {
 
         // cada tema entra do seu jeito; na energia alta, cada bloco entra diferente
         // (índice só entre os temas clássicos: a família Aesthetic tem a entrada própria)
-        val ti = (DynamicThemes.all - DynamicThemes.aestheticThemes.toSet() - DynamicThemes.threeDThemes.toSet() - DynamicThemes.markThemes.toSet()).indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
+        val ti = DynamicThemes.classicThemes.indexOfFirst { it.id == theme.id }.coerceAtLeast(0)
         val own = theme.transIn ?: THEME_IN[ti % THEME_IN.size]
         val style = theme.base.copy(
             accentFont = theme.accentFont, accentColor = theme.accentColors.first(), accentColor2 = theme.accentColors.getOrNull(1),

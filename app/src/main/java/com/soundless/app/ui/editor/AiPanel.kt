@@ -105,7 +105,7 @@ fun AiAudioPanel(vm: EditorViewModel, durationMs: Long) {
             )
         }
         s.active && ai.file != null -> {
-            Text("✓ Áudio da IA ativo na prévia e na exportação.", style = Type.Small.copy(color = Palette.Ok))
+            Text("Voz refeita pela IA ligada na prévia e no vídeo final.", style = Type.Small.copy(color = Palette.Ok))
         }
     }
     ai.error?.let {

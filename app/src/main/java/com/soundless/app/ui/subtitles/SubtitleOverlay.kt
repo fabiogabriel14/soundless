@@ -2,6 +2,10 @@ package com.soundless.app.ui.subtitles
 
 import android.graphics.RectF
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -147,12 +151,13 @@ fun SubtitleOverlay(
                         zoomAcc *= zoom
                         rotAcc += turn
                         val twoFingers = pressed >= 2 && (edit?.onPinch != null && abs(zoomAcc - 1f) > 0.04f || edit?.onRotate != null && abs(rotAcc) > 6f)
-                        val dragOk = (onText || overWord) && panAcc.getDistance() > viewConfiguration.touchSlop
+                        // arrastar em QUALQUER lugar da prévia move a legenda da tela: não precisa
+                        // acertar o dedo nela (no 3D ela pode até estar fora da tela)
+                        val dragOk = panAcc.getDistance() > viewConfiguration.touchSlop
                         if (twoFingers || dragOk) {
                             started = true
                             // segurou parado em cima da palavra antes de arrastar: modo palavra
                             onWord = overWord && pressed == 1 && ev.changes.first().uptimeMillis - down.uptimeMillis > 380
-                            if (overWord && !onWord && !onText) break
                             val (x, y) = latestDoc.cuePosition(c)
                             cx = x; cy = y
                             union(boxes[0])?.let { b ->
@@ -191,6 +196,13 @@ fun SubtitleOverlay(
                     if (onWord) continue
                     cx += pan.x / size.width
                     cy += pan.y / size.height
+                    if (latestDoc.style.wall3d) {
+                        // 3D: sem trava. A legenda segue o dedo 1 para 1, inclusive para fora da tela.
+                        cx = cx.coerceIn(-1.5f, 2.5f); cy = cy.coerceIn(-1.5f, 2.5f)
+                        edit?.onMove?.invoke(c.wordIdx.first(), cx, cy)
+                        showPct = pinching
+                        continue
+                    }
                     // trava na borda DE VERDADE: o centro pedido não passa do que cabe na tela.
                     // Antes ele seguia o dedo para fora enquanto o texto parava; para voltar era
                     // preciso desfazer o excesso (parecia que não mexia).
@@ -214,11 +226,19 @@ fun SubtitleOverlay(
             }
         }
 
-    Canvas(modifier.then(gestures)) {
+    // legenda 3D fora da tela (câmera virou ou foi arrastada para fora): botão para trazer de volta
+    var offScreen by remember { mutableStateOf(false) }
+    val canvasSize = remember { FloatArray(2) }
+    androidx.compose.foundation.layout.Box(modifier) {
+    Canvas(Modifier.fillMaxSize().then(gestures)) {
+        canvasSize[0] = size.width; canvasSize[1] = size.height
         drawIntoCanvas { c ->
             val behind = if (doc.anyBehind || doc.hook?.behind == true) behindAt?.invoke(positionMs, size.width.toInt(), size.height.toInt()) else null
             boxes[0] = renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), doc, cues, positionMs, selected, outputMs, behind, hold = hold, scene = if (doc.style.wall3d) sceneAt else null)
         }
+        val off = editing != null && doc.style.wall3d && (doc.cueAt(positionMs, cues) ?: (if (hold) cues.lastOrNull { it.startMs <= positionMs } else null)) != null &&
+            union(boxes[0]).let { r -> r == null || r.right < size.width * 0.06f || r.left > size.width * 0.94f || r.bottom < size.height * 0.04f || r.top > size.height * 0.96f }
+        if (off != offScreen) offScreen = off
         if (dragging) {
             val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
             // área segura: o que fica fora pode ser coberto pelos botões do Reels/TikTok/Shorts
@@ -266,6 +286,33 @@ fun SubtitleOverlay(
                 }
             }
         }
+    }
+    if (offScreen) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 12.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f))
+                .clickable {
+                    val d = latestDoc
+                    val c = d.cueAt(latestPos, latestCues) ?: latestCues.lastOrNull { it.startMs <= latestPos } ?: return@clickable
+                    val (x, y) = d.cuePosition(c)
+                    // leva o centro DESENHADO para o meio da tela (descontando o quanto o cenário andou)
+                    val r = union(boxes[0])
+                    val w = canvasSize[0]; val h = canvasSize[1]
+                    val nx = if (r != null && w > 0) x + (0.5f - r.centerX() / w) else 0.5f
+                    val ny = if (r != null && h > 0) y + (0.5f - r.centerY() / h) else 0.5f
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    edit?.onMove?.invoke(c.wordIdx.first(), nx, ny)
+                    edit?.onMoveEnd?.invoke()
+                }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Text("Legenda fora da tela", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f), style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(horizontal = 5.dp))
+            androidx.compose.material3.Text("Trazer", color = Palette.Signal, style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+        }
+    }
     }
 }
 

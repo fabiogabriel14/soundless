@@ -165,7 +165,7 @@ class SubtitleStore(context: Context) {
             put("sfx", s.sfx.name); put("sfxDb", s.sfxDb.toDouble()); put("sfxEvery", s.sfxEvery); put("behind", s.behind); put("wall", s.wall3d); put("wallA", s.wallAngle)
             s.accentFont?.let { put("acF", it) }; s.accentColor?.let { put("acC", it) }; s.accentColor2?.let { put("acC2", it) }
             put("acS", s.accentScale.toDouble()); s.accentAnim?.let { put("acA", it.name) }; s.accentUpper?.let { put("acU", it) }
-            put("acB", s.accentBehind); put("wsh", s.wallShadow); s.templateId?.let { put("tpl", it) }
+            put("acB", s.accentBehind); put("ovl", s.overlapPct.toDouble()); put("acH", s.accentHollow); put("acT", s.accentTilt.toDouble()); put("wsh", s.wallShadow); s.templateId?.let { put("tpl", it) }
         }
 
         fun styleFrom(o: JSONObject): SubtitleStyle {
@@ -219,6 +219,9 @@ class SubtitleStore(context: Context) {
                 accentAnim = if (o.has("acA")) runCatching { SubAnimation.valueOf(o.getString("acA")) }.getOrNull() else null,
                 accentUpper = if (o.has("acU")) o.getBoolean("acU") else null,
                 accentBehind = o.optBoolean("acB", false),
+                overlapPct = o.optDouble("ovl", 0.0).toFloat(),
+                accentHollow = o.optBoolean("acH", false),
+                accentTilt = o.optDouble("acT", 0.0).toFloat(),
                 wallShadow = o.optBoolean("wsh", true),
                 templateId = o.optString("tpl").ifBlank { null },
             )
