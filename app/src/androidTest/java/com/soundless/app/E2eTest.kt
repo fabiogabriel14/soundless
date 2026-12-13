@@ -476,6 +476,29 @@ class E2eTest {
         assertTrue("fonte Maloca não carregou", fonts.typeface("maloca") != android.graphics.Typeface.DEFAULT_BOLD)
     }
 
+    /** Zoom vai e volta: entra rápido, segura, volta rápido; um trecho sim, outro não. Ênfases espaçadas. */
+    @Test
+    fun f8z_zoomInOut() {
+        val segs = listOf(0L..3000L, 3000L..6000L, 6000L..9000L, 9000L..12000L)
+        val plan = com.soundless.app.core.MotionPlan(segs, com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.InOut, intensity = 0.5f), emptyList(), null)
+        val st = com.soundless.app.core.MotionState()
+        fun z(ms: Long): Float { plan.at(ms, st); return st.scale }
+        assertEquals(1f, z(1500), 0.001f)              // trecho 0: sem zoom
+        assertTrue(z(3100) in 1.02f..1.25f)           // entrando, acelerando
+        assertTrue(z(3600) > 1.25f)                   // segurando perto
+        assertTrue(z(4000) > 1.25f)
+        assertEquals(1f, z(5500), 0.001f)             // já voltou antes do fim do trecho
+        assertEquals(1f, z(7000), 0.001f)             // trecho 2: descansa
+        assertTrue(z(9600) > 1.25f)                   // trecho 3: de novo
+        // ênfase: palavras fortes a cada 1 s geram zoom só a cada ~3,5 s
+        val imp = (0 until 10).map { (it * 1000L)..(it * 1000L + 300) }
+        val p2 = com.soundless.app.core.MotionPlan(listOf(0L..12000L), com.soundless.app.core.VideoEdit(emphasisZoom = true), imp, null)
+        fun z2(ms: Long): Float { p2.at(ms, st); return st.scale }
+        assertTrue(z2(250) > 1.03f)
+        assertEquals(1f, z2(1250), 0.001f)
+        assertTrue(z2(4250) > 1.03f)
+    }
+
     /** Letreiro: o destaque fica atrás e a frase cruza por cima dele (linhas sobrepostas). */
     @Test
     fun f6l_letteringThemes() {

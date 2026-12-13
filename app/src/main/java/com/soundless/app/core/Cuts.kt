@@ -7,6 +7,7 @@ enum class Transition(val label: String, val detail: String) {
     None("Corte seco", "Sem efeito no corte"),
     PunchIn("Zoom alternado", "Um trecho normal, o seguinte mais perto do rosto"),
     Impact("Zoom de impacto", "Entra mais perto e assenta rápido"),
+    InOut("Zoom vai e volta", "Entra rápido no rosto, segura um pouco e volta rápido"),
     Flash("Flash", "Clarão branco curtinho no corte"),
     Shake("Tremida", "A câmera treme por um instante"),
     Whip("Chicote", "Deslize rápido, como se a câmera virasse"),

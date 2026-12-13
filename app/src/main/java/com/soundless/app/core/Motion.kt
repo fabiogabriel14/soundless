@@ -106,11 +106,21 @@ class MotionPlan(
     private val kinds: List<Transition> = segments.indices.map { i ->
         when (edit.transition) {
             Transition.Mix -> {
-                val cycle = listOf(Transition.PunchIn, Transition.Impact, Transition.PunchIn, Transition.Flash, Transition.Whip, Transition.PunchIn, Transition.Shake)
+                val cycle = listOf(Transition.PunchIn, Transition.Impact, Transition.InOut, Transition.Flash, Transition.Whip, Transition.PunchIn, Transition.Shake)
                 cycle[(i * 5 + i / 7) % cycle.size]
             }
             else -> edit.transition
         }
+    }
+
+    /**
+     * Ênfases espaçadas: no máximo um zoom a cada ~3,5 s. Antes cada palavra forte dava zoom
+     * e a câmera ficava indo e vindo o tempo todo.
+     */
+    private val spacedImpacts: List<LongRange> = run {
+        val out = mutableListOf<LongRange>()
+        for (r in impacts.sortedBy { it.first }) if (out.isEmpty() || r.first - out.last().first >= 3500) out += r
+        out
     }
 
     /**
@@ -177,6 +187,27 @@ class MotionPlan(
         val alternate = edit.transition == Transition.PunchIn || edit.transition == Transition.Mix
         if (alternate && i % 2 == 1) z *= 1f + 0.08f + 0.16f * k
 
+        // Zoom vai e volta: entrada rápida (efeito de velocidade), segura e volta rápido.
+        // Um trecho sim, outro não, para não virar zoom o tempo todo.
+        if (kinds[i] == Transition.InOut && (edit.transition != Transition.InOut || i % 2 == 1)) {
+            val len = (seg.last - seg.first).toFloat()
+            val ramp = 200f
+            val hold = min(900f + 700f * k, len - 2 * ramp - 120f)
+            if (hold > 150f) {
+                fun speed(x: Float): Float { // começa e termina devagar, acelera muito no meio
+                    val c = x.coerceIn(0f, 1f)
+                    return if (c < 0.5f) 16f * c * c * c * c * c else 1f - 16f * (1f - c).let { it * it * it * it * it }
+                }
+                val env = when {
+                    t < ramp -> speed(t / ramp)
+                    t < ramp + hold -> 1f
+                    t < 2 * ramp + hold -> 1f - speed((t - ramp - hold) / ramp)
+                    else -> 0f
+                }
+                z *= 1f + (0.16f + 0.26f * k) * env
+            }
+        }
+
         if (i > 0) when (kinds[i]) {
             Transition.Impact -> {
                 val e = (t / 280f).coerceIn(0f, 1f)
@@ -210,9 +241,9 @@ class MotionPlan(
 
         if (edit.slowZoom) z *= 1f + (0.03f + 0.05f * k) * (t / 6000f).coerceIn(0f, 1f)
 
-        if (edit.emphasisZoom && impacts.isNotEmpty()) {
+        if (edit.emphasisZoom && spacedImpacts.isNotEmpty()) {
             var env = 0f
-            for (r in impacts) {
+            for (r in spacedImpacts) {
                 if (r.first > srcMs + 50) break
                 if (r.first < seg.first) continue
                 val since = (srcMs - r.first).toFloat()
