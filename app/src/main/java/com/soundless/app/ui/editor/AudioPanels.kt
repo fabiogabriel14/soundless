@@ -72,7 +72,7 @@ private val Ambients = listOf(
     Triple("street", "Rua e vento", "Trânsito, vento, rua"),
     Triple("room", "Sala com eco", "Cômodos vazios"),
     Triple("nt_fan", "Ventilador e chiado", "Ar, ventilador, chuva"),
-    Triple("nt_crowd", "Restaurante", "Conversas ao fundo"),
+    Triple("nt_crowd", "Bar e restaurante", "Gente falando atrás"),
     Triple("nt_drill", "Barulho alto", "Obra, latidos, buzina"),
     Triple("nt_hum", "Zumbido elétrico", "Hum e chiado de cabo"),
     Triple("nt_keys", "Cliques", "Teclado e mouse"),
@@ -117,7 +117,7 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
 
                     Overline("Quanto tirar", Modifier.padding(top = 18.dp))
                     ParamFader(
-                        "Intensidade", s.reductionDb, 6f..100f, 100f, ::fmtReduction, { v -> vm.update { it.copy(engine = if (it.engine == Engine.Off) Engine.DeepFilter else it.engine, reductionDb = v) } },
+                        "Intensidade", s.reductionDb, 6f..100f, 40f, ::fmtReduction, { v -> vm.update { it.copy(engine = if (it.engine == Engine.Off) Engine.DeepFilter else it.engine, reductionDb = v) } },
                         hint = "Menos = mais natural.", step = 1f,
                     )
 

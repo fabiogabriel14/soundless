@@ -129,7 +129,7 @@ object BuiltInPresets {
         Preset(
             "studio", "Estúdio", "Voz de podcast: ruído zerado, presença e volume nivelado.",
             CleanSettings(
-                reductionDb = 100f, postFilter = 0.02f, highPassHz = 85f, deEss = 30f,
+                reductionDb = 40f, highPassHz = 85f, deEss = 30f,
                 lowDb = 1.5f, mudDb = -3f, presenceDb = 3f, airDb = 2f,
                 leveling = 60f, outputGainDb = 1f,
             ),
@@ -148,22 +148,21 @@ object BuiltInPresets {
         Preset(
             "max", "Máximo", "Para áudio muito sujo. Pode soar mais seco.",
             CleanSettings(
-                reductionDb = 100f, postFilter = 0.04f, noiseFloorDb = -10f,
-                highPassHz = 100f, gateDb = -52f, presenceDb = 2f, leveling = 40f,
+                reductionDb = 100f, highPassHz = 100f, gateDb = -52f, presenceDb = 2f, leveling = 40f,
             ),
             true,
         ),
         Preset(
             "street", "Rua e vento", "Corte forte de graves para vento, trânsito e manuseio.",
             CleanSettings(
-                reductionDb = 100f, postFilter = 0.02f, highPassHz = 150f,
+                reductionDb = 40f, highPassHz = 150f,
                 mudDb = -2f, presenceDb = 2.5f, leveling = 35f,
             ),
             true,
         ),
         Preset(
             "room", "Sala com eco", "Ambientes vazios: reduz a cauda de reverberação.",
-            CleanSettings(reductionDb = 100f, dereverb = 0.4f, roomT60 = 0.8f, highPassHz = 80f, mudDb = -2.5f, presenceDb = 2f, leveling = 30f),
+            CleanSettings(reductionDb = 40f, dereverb = 0.4f, roomT60 = 0.8f, highPassHz = 80f, mudDb = -2.5f, presenceDb = 2f, leveling = 30f),
             true,
         ),
         Preset(
@@ -179,26 +178,26 @@ object BuiltInPresets {
      * Para tirar SÓ um barulho e manter o resto do ambiente, use "Aprender este ruído".
      */
     val noiseTypes = listOf(
-        Preset("nt_drill", "Furadeira e obra", "Barulho alto e agudo: IA forte e pós-filtro.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.04f, noiseFloorDb = -9f, highPassHz = 90f, gateDb = -55f, deEss = 20f, presenceDb = 2f, leveling = 40f), true),
-        Preset("nt_fan", "Ventilador e ar", "Chiado constante: IA forte sem estragar a voz.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.02f, highPassHz = 80f, airDb = -1f, presenceDb = 1.5f, leveling = 25f), true),
+        Preset("nt_drill", "Furadeira e obra", "Barulho alto e agudo de máquinas.",
+            CleanSettings(reductionDb = 40f, highPassHz = 90f, gateDb = -55f, deEss = 20f, presenceDb = 2f, leveling = 40f), true),
+        Preset("nt_fan", "Ventilador e ar", "Chiado constante de ventilador e ar-condicionado.",
+            CleanSettings(reductionDb = 40f, highPassHz = 80f, airDb = -1f, presenceDb = 1.5f, leveling = 25f), true),
         Preset("nt_traffic", "Trânsito e motor", "Ronco grave de carros, ônibus e motor.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.02f, highPassHz = 120f, lowDb = -2f, mudDb = -2.5f, presenceDb = 2f, leveling = 35f), true),
+            CleanSettings(reductionDb = 40f, highPassHz = 120f, lowDb = -2f, mudDb = -2.5f, presenceDb = 2f, leveling = 35f), true),
         Preset("nt_wind", "Vento", "Estouros graves de vento no microfone.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.03f, highPassHz = 170f, lowDb = -4f, mudDb = -2f, presenceDb = 2.5f, leveling = 35f), true),
+            CleanSettings(reductionDb = 40f, highPassHz = 170f, lowDb = -4f, mudDb = -2f, presenceDb = 2.5f, leveling = 35f), true),
         Preset("nt_rain", "Chuva", "Chiado de chuva e água.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.03f, highPassHz = 80f, deEss = 25f, airDb = -2.5f, presenceDb = 1.5f, leveling = 25f), true),
+            CleanSettings(reductionDb = 40f, highPassHz = 80f, deEss = 25f, airDb = -2.5f, presenceDb = 1.5f, leveling = 25f), true),
         Preset("nt_keys", "Teclado e cliques", "Cliques curtos entre as palavras.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.045f, noiseFloorDb = -10f, highPassHz = 80f, gateDb = -50f, deEss = 30f, leveling = 25f), true),
+            CleanSettings(reductionDb = 40f, highPassHz = 80f, gateDb = -50f, deEss = 30f, leveling = 25f), true),
         Preset("nt_dog", "Cachorro e sons altos", "Latidos, buzinas e batidas.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.05f, noiseFloorDb = -8f, highPassHz = 90f, gateDb = -50f, leveling = 40f), true),
-        Preset("nt_crowd", "Multidão e restaurante", "Conversas e pratos ao fundo.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.035f, noiseFloorDb = -10f, preserveDb = 25f, highPassHz = 100f, mudDb = -2f, presenceDb = 3f, leveling = 35f), true),
+            CleanSettings(reductionDb = 40f, highPassHz = 90f, gateDb = -50f, leveling = 40f), true),
+        Preset("nt_crowd", "Conversa ao fundo", "Bar, restaurante, gente falando atrás: abaixa o burburinho sem engolir sua voz.",
+            CleanSettings(reductionDb = 15f, highPassHz = 100f, mudDb = -2f, presenceDb = 3f, leveling = 45f), true),
         Preset("nt_music", "Música ao fundo", "Tira música ambiente atrás da voz.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.05f, noiseFloorDb = -8f, highPassHz = 100f, presenceDb = 2f, leveling = 35f), true),
+            CleanSettings(reductionDb = 40f, highPassHz = 100f, presenceDb = 2f, leveling = 35f), true),
         Preset("nt_hum", "Zumbido elétrico", "Hum de 50/60 Hz e chiado de cabo.",
-            CleanSettings(reductionDb = 100f, postFilter = 0.02f, highPassHz = 130f, lowDb = -3f, leveling = 25f), true),
+            CleanSettings(reductionDb = 40f, highPassHz = 130f, lowDb = -3f, leveling = 25f), true),
     )
 }
 
