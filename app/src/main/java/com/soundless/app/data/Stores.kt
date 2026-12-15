@@ -125,6 +125,7 @@ object EditCodec {
     fun musicToJson(m: com.soundless.app.core.MusicSettings) = JSONObject().apply {
         put("uri", m.uri ?: ""); put("name", m.name); put("vol", m.volumeDb.toDouble()); put("duck", m.duckDb.toDouble())
         put("fi", m.fadeInMs); put("fo", m.fadeOutMs); put("start", m.startMs)
+        put("in", m.inMs); put("out", m.outMs); put("loop", m.loop); put("len", m.lengthMs); put("fx", m.effect.name)
     }
 
     fun musicFromJson(o: JSONObject?): com.soundless.app.core.MusicSettings {
@@ -134,6 +135,8 @@ object EditCodec {
             uri = o.optString("uri").ifBlank { null }, name = o.optString("name"),
             volumeDb = o.optDouble("vol", d.volumeDb.toDouble()).toFloat(), duckDb = o.optDouble("duck", d.duckDb.toDouble()).toFloat(),
             fadeInMs = o.optInt("fi", d.fadeInMs), fadeOutMs = o.optInt("fo", d.fadeOutMs), startMs = o.optLong("start", 0),
+            inMs = o.optLong("in", 0), outMs = o.optLong("out", -1), loop = o.optBoolean("loop", true), lengthMs = o.optLong("len", 0),
+            effect = runCatching { com.soundless.app.core.MusicFx.valueOf(o.optString("fx")) }.getOrDefault(com.soundless.app.core.MusicFx.None),
         )
     }
 }

@@ -69,6 +69,10 @@ import kotlin.math.sqrt
 val WaveIdle = Color(0x70F0EEE8)
 
 private val YellowFx = Color(0xFFFFD43B)
+private val MusicGreen = Color(0xFF34D399)
+
+/** Música na linha do tempo: entra em [start], fica cheia de [fullFrom] a [fullTo], sai em [end]. */
+data class MusicSpan(val start: Long, val fullFrom: Long, val fullTo: Long, val end: Long)
 
 @Composable
 fun Timeline(
@@ -91,6 +95,8 @@ fun Timeline(
     fxSelected: Int = -1,
     /** Toque perto do losango de um efeito: abre o ajuste dele. */
     onFxTap: ((Int) -> Unit)? = null,
+    /** Faixa da música (tempo do arquivo), com o fim da entrada suave e o começo da saída suave. */
+    music: MusicSpan? = null,
 ) {
     val fxNow by rememberUpdatedState(fxMarks)
     val fxTap by rememberUpdatedState(onFxTap)
@@ -276,6 +282,19 @@ fun Timeline(
                 val d = if (sel) 6.dp.toPx() else 4.5.dp.toPx()
                 val p = androidx.compose.ui.graphics.Path().apply { moveTo(a, 0f); lineTo(a + d, d); lineTo(a, 2 * d); lineTo(a - d, d); close() }
                 drawPath(p, col)
+            }
+
+            // música: faixa verde embaixo, com rampas nas entradas e saídas suaves
+            music?.let { ms ->
+                val y0 = h - 7.dp.toPx(); val th = 5.dp.toPx()
+                val a = x(ms.start); val b = x(ms.fullFrom); val c = x(ms.fullTo); val d = x(ms.end)
+                if (d > 0f && a < w) {
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(a, y0 + th); lineTo(b, y0); lineTo(c, y0); lineTo(d, y0 + th); close()
+                    }
+                    drawPath(p, MusicGreen.copy(alpha = 0.85f))
+                    drawRect(MusicGreen.copy(alpha = 0.08f), Offset(a, 0f), Size(max(d - a, 1f), h))
+                }
             }
 
             // fora do corte: véu

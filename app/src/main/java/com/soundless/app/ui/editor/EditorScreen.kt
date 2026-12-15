@@ -219,6 +219,12 @@ fun EditorScreen(
                     showZoomButtons = cutting,
                     fxMarks = if (cutting && media.hasVideo) u.cuts.fx.map { it.atMs..it.endMs } else emptyList(),
                     fxSelected = vm.fxSel.intValue,
+                    music = if (tab == 3 && u.music.enabled) u.music.let { m ->
+                        val total = u.cuts.finalMs.takeIf { it > 0 } ?: (u.trim.end(media.durationMs) - u.trim.startMs)
+                        val end = m.endIn(total)
+                        val fi = minOf(m.inMs + m.fadeInMs, end); val fo = maxOf(end - m.fadeOutMs, fi)
+                        com.soundless.app.ui.components.MusicSpan(vm.sourceTime(m.inMs), vm.sourceTime(fi), vm.sourceTime(fo), vm.sourceTime(end))
+                    } else null,
                     onFxTap = if (cutting && media.hasVideo) { k -> vm.fxSel.intValue = k } else null,
                 )
                 // medidor do Áudio fica DENTRO da linha do play (espaço que sobrava): a prévia ganha a altura

@@ -321,7 +321,7 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
                 .build()
             val edited = EditedMediaItem.Builder(musicItem)
                 .setRemoveVideo(true)
-                .setEffects(Effects(com.soundless.app.engine.DuckProcessor.chain(env), emptyList()))
+                .setEffects(Effects(com.soundless.app.engine.DuckProcessor.chain(env, music.inMs, music.effect), emptyList()))
                 .build()
             sequences += EditedMediaItemSequence(listOf(edited), /* isLooping= */ true)
         }

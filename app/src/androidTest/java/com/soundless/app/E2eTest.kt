@@ -533,6 +533,59 @@ class E2eTest {
         assertTrue(auto.effects.isNotEmpty())
     }
 
+    /** Música na linha do tempo: entra e sai no ponto escolhido, com fades; efeito filtra de verdade. */
+    @Test
+    fun f8u_musicWindow() {
+        val m = com.soundless.app.core.MusicSettings(uri = "x", volumeDb = 0f, duckDb = 0f, fadeInMs = 1000, fadeOutMs = 1000, inMs = 2000, outMs = 8000)
+        val env = com.soundless.app.core.DuckEnvelope.build(m, 10_000, BooleanArray(1000))
+        assertEquals(0f, env.at(1500), 0.001f)        // antes de entrar
+        assertEquals(0.5f, env.at(2500), 0.05f)       // subindo
+        assertEquals(1f, env.at(5000), 0.01f)         // cheia
+        assertEquals(0.5f, env.at(7500), 0.05f)       // descendo
+        assertEquals(0f, env.at(8500), 0.001f)        // já saiu
+        // sem repetir: para no fim da música (20 s de arquivo, começando em 15 s → 5 s tocando)
+        val m2 = m.copy(outMs = -1, loop = false, lengthMs = 20_000, startMs = 15_000)
+        assertEquals(7000L, m2.endIn(30_000))
+        assertEquals(30_000L, m2.copy(loop = true).endIn(30_000))
+        // efeito "Abafada" corta agudo (5 kHz) e deixa grave (200 Hz)
+        fun rms(fx: com.soundless.app.core.MusicFx, hz: Double): Double {
+            val p = com.soundless.app.engine.MusicFxProcessor().also { it.effect = fx }
+            p.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(48000, 1, androidx.media3.common.C.ENCODING_PCM_16BIT))
+            p.flush()
+            val n = 48000
+            val bb = java.nio.ByteBuffer.allocateDirect(n * 2).order(java.nio.ByteOrder.nativeOrder())
+            for (i in 0 until n) bb.putShort((Math.sin(2 * Math.PI * hz * i / 48000) * 12000).toInt().toShort())
+            bb.flip(); p.queueInput(bb)
+            val out = p.output.order(java.nio.ByteOrder.nativeOrder())
+            var acc = 0.0; var k = 0
+            while (out.remaining() >= 2) { val v = out.short.toDouble(); if (k > 4800) acc += v * v; k++ }
+            return Math.sqrt(acc / (k - 4800))
+        }
+        val hiOrig = rms(com.soundless.app.core.MusicFx.None, 5000.0)
+        val hiMuf = rms(com.soundless.app.core.MusicFx.Muffled, 5000.0)
+        val loMuf = rms(com.soundless.app.core.MusicFx.Muffled, 200.0)
+        log("abafada: 5 kHz ${hiMuf / hiOrig}, 200 Hz ${loMuf / hiOrig}")
+        assertTrue(hiMuf < hiOrig * 0.05)
+        assertTrue(loMuf > hiOrig * 0.8)
+        // atraso: a música começa a soar só depois de inMs (aqui 100 ms = 4800 amostras)
+        run {
+            val flat = com.soundless.app.core.DuckEnvelope.build(com.soundless.app.core.MusicSettings(uri = "x", volumeDb = 0f, duckDb = 0f, fadeInMs = 0, fadeOutMs = 0), 2000, BooleanArray(200))
+            val d = com.soundless.app.engine.DuckProcessor(flat, 100)
+            d.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(48000, 1, androidx.media3.common.C.ENCODING_PCM_16BIT))
+            d.flush()
+            val bb = java.nio.ByteBuffer.allocateDirect(9600 * 2).order(java.nio.ByteOrder.nativeOrder())
+            repeat(9600) { bb.putShort(10000) }
+            bb.flip(); d.queueInput(bb)
+            val o = d.output.order(java.nio.ByteOrder.nativeOrder())
+            val v = ShortArray(9600) { o.short }
+            assertEquals(0, v[4790].toInt())
+            assertTrue(v[4900] > 9000)
+        }
+        // salvar e abrir de novo
+        val back = com.soundless.app.data.EditCodec.musicFromJson(org.json.JSONObject(com.soundless.app.data.EditCodec.musicToJson(m2.copy(effect = com.soundless.app.core.MusicFx.Radio)).toString()))
+        assertEquals(m2.copy(effect = com.soundless.app.core.MusicFx.Radio), back)
+    }
+
     /** Letreiro: o destaque fica atrás e a frase cruza por cima dele (linhas sobrepostas). */
     @Test
     fun f6l_letteringThemes() {

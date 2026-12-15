@@ -1013,6 +1013,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     var musicPlayer: ExoPlayer? = null
         private set
+    private val musicFx = com.soundless.app.engine.MusicFxProcessor()
     private var musicDurationMs = 0L
 
     private fun canRead(uri: String): Boolean = runCatching {
@@ -1023,7 +1024,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         runCatching {
             getApplication<Application>().contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        _ui.update { it.copy(music = it.music.copy(uri = uri.toString(), name = name, startMs = 0)) }
+        _ui.update { it.copy(music = it.music.copy(uri = uri.toString(), name = name, startMs = 0, lengthMs = 0)) }
         saveProject()
         loadMusicPreview()
         scheduleRecompute(0)
@@ -1043,21 +1044,60 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(music = next) }
         saveProject()
         if (next.startMs != before.startMs) musicPlayer?.seekTo(next.startMs)
+        musicFx.effect = next.effect
         scheduleRecompute(60)
+    }
+
+    /** Música entra no ponto do cursor (tempo do vídeo final). */
+    fun musicInHere() {
+        val o = outputTime(player.currentPosition).coerceAtLeast(0)
+        updateMusic { m -> m.copy(inMs = o, outMs = if (m.outMs in 0..o) -1 else m.outMs) }
+    }
+
+    /** Música sai no ponto do cursor. */
+    fun musicOutHere() {
+        val o = outputTime(player.currentPosition).coerceAtLeast(0)
+        updateMusic { m -> if (o <= m.inMs + 300) m else m.copy(outMs = o) }
+    }
+
+    /** Converte um tempo do vídeo final para o tempo do arquivo (para desenhar na linha do tempo). */
+    fun sourceTime(outMs: Long): Long {
+        val u = _ui.value
+        val k = keepNow ?: return u.trim.startMs + outMs
+        var acc = 0L
+        for (s in k) {
+            val len = s.last - s.first
+            if (outMs <= acc + len) return s.first + (outMs - acc)
+            acc += len
+        }
+        return k.lastOrNull()?.last ?: outMs
     }
 
     private fun loadMusicPreview() {
         val m = _ui.value.music
         val uri = m.uri ?: return
-        val p = musicPlayer ?: ExoPlayer.Builder(getApplication()).build().also { mp ->
+        // efeito da música também na prévia: processador no caminho de áudio do player
+        val rf = object : androidx.media3.exoplayer.DefaultRenderersFactory(getApplication()) {
+            override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink =
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(musicFx)).build()
+        }
+        val p = musicPlayer ?: ExoPlayer.Builder(getApplication(), rf).build().also { mp ->
             mp.repeatMode = Player.REPEAT_MODE_ONE
             mp.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_READY) musicDurationMs = mp.duration.coerceAtLeast(0)
+                    if (state == Player.STATE_READY) {
+                        musicDurationMs = mp.duration.coerceAtLeast(0)
+                        val m0 = _ui.value.music
+                        if (musicDurationMs > 0 && m0.lengthMs != musicDurationMs) {
+                            _ui.update { it.copy(music = it.music.copy(lengthMs = musicDurationMs)) }
+                            scheduleRecompute(0)
+                        }
+                    }
                 }
             })
             musicPlayer = mp
         }
+        musicFx.effect = m.effect
         musicDurationMs = 0
         p.setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.parse(uri)))
         p.prepare()
@@ -1072,8 +1112,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (!u.music.enabled || env == null) { if (mp.isPlaying) mp.pause(); return }
         if (!player.isPlaying) { if (mp.isPlaying) mp.pause(); return }
         val out = outputTime(player.currentPosition).coerceAtLeast(0)
-        val len = (musicDurationMs - u.music.startMs).coerceAtLeast(1)
-        val expected = u.music.startMs + if (musicDurationMs > 0) out % len else out
+        val m = u.music
+        val rel = out - m.inMs
+        // fora da janela da música: fica parada no ponto de entrada
+        if (rel < 0 || out >= m.endIn(u.cuts.finalMs.takeIf { it > 0 } ?: Long.MAX_VALUE / 4)) {
+            if (mp.isPlaying) mp.pause()
+            if (kotlin.math.abs(mp.currentPosition - m.startMs) > 220) mp.seekTo(m.startMs)
+            return
+        }
+        val len = (musicDurationMs - m.startMs).coerceAtLeast(1)
+        val expected = m.startMs + if (musicDurationMs > 0 && m.loop) rel % len else rel
         if (kotlin.math.abs(mp.currentPosition - expected) > 220) mp.seekTo(expected)
         mp.volume = env.at(out).coerceIn(0f, 1f)
         if (!mp.isPlaying) mp.play()

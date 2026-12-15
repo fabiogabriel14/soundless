@@ -15,8 +15,33 @@ data class MusicSettings(
     val fadeOutMs: Int = 1800,
     /** De onde a música começa (pular a introdução). */
     val startMs: Long = 0,
+    /** Onde a música entra no vídeo final (ms). */
+    val inMs: Long = 0,
+    /** Onde a música sai do vídeo final (ms); −1 = até o fim do vídeo. */
+    val outMs: Long = -1,
+    /** Recomeça quando acaba (senão, para no fim da música). */
+    val loop: Boolean = true,
+    /** Duração do arquivo de música (ms), 0 = ainda não sabida. */
+    val lengthMs: Long = 0,
+    val effect: MusicFx = MusicFx.None,
 ) {
     val enabled get() = uri != null
+
+    /** Fim da música no vídeo final, dado o tamanho do vídeo. */
+    fun endIn(totalMs: Long): Long {
+        var e = if (outMs >= 0) minOf(outMs, totalMs) else totalMs
+        if (!loop && lengthMs > 0) e = minOf(e, inMs + (lengthMs - startMs).coerceAtLeast(0))
+        return e.coerceAtLeast(inMs)
+    }
+}
+
+/** Efeito de cor na música. */
+enum class MusicFx(val label: String, val detail: String) {
+    None("Original", "Sem efeito"),
+    Muffled("Abafada", "Como se tocasse na sala ao lado"),
+    Radio("Rádio", "Som fino de rádio ou celular"),
+    Bass("Mais grave", "Reforça o grave e a batida"),
+    Bright("Mais brilho", "Realça os agudos"),
 }
 
 /**
@@ -58,12 +83,16 @@ class DuckEnvelope(private val gains: FloatArray) {
                 cur += (t - cur) * if (t < cur) attack else release
                 g[i] = cur
             }
+            // janela da música no vídeo: entra em inMs, sai no fim escolhido; fades nas bordas
+            val a = (m.inMs / 10).toInt()
+            val b = (m.endIn(totalMs) / 10).toInt()
             val fi = max(1, m.fadeInMs / 10)
             val fo = max(1, m.fadeOutMs / 10)
             for (i in 0 until n) {
+                if (i < a || i >= b) { g[i] = 0f; continue }
                 var f = 1f
-                if (i < fi) f = i / fi.toFloat()
-                if (i > n - fo) f = minOf(f, (n - i) / fo.toFloat())
+                if (i - a < fi) f = (i - a) / fi.toFloat()
+                if (b - i < fo) f = minOf(f, (b - i) / fo.toFloat())
                 g[i] *= f.coerceIn(0f, 1f)
             }
             return DuckEnvelope(g)
