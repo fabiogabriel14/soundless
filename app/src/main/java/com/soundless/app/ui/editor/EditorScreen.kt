@@ -217,6 +217,9 @@ fun EditorScreen(
                     onToggleCut = if (cutting) vm::toggleCut else null,
                     playing = playing,
                     showZoomButtons = cutting,
+                    fxMarks = if (cutting && media.hasVideo) u.cuts.fx.map { it.atMs..it.endMs } else emptyList(),
+                    fxSelected = vm.fxSel.intValue,
+                    onFxTap = if (cutting && media.hasVideo) { k -> vm.fxSel.intValue = k } else null,
                 )
                 // medidor do Áudio fica DENTRO da linha do play (espaço que sobrava): a prévia ganha a altura
                 Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor) {

@@ -68,6 +68,8 @@ import kotlin.math.sqrt
 /** Cor da onda ainda não tocada (igual em todas as linhas do tempo). */
 val WaveIdle = Color(0x70F0EEE8)
 
+private val YellowFx = Color(0xFFFFD43B)
+
 @Composable
 fun Timeline(
     peaks: FloatArray?,
@@ -84,7 +86,14 @@ fun Timeline(
     playing: Boolean = false,
     /** Mostra os botões de zoom (embaixo, fora das alças de corte). A pinça funciona sempre. */
     showZoomButtons: Boolean = false,
+    /** Efeitos de câmera (início..fim); o selecionado fica destacado. */
+    fxMarks: List<LongRange> = emptyList(),
+    fxSelected: Int = -1,
+    /** Toque perto do losango de um efeito: abre o ajuste dele. */
+    onFxTap: ((Int) -> Unit)? = null,
 ) {
+    val fxNow by rememberUpdatedState(fxMarks)
+    val fxTap by rememberUpdatedState(onFxTap)
     val seek by rememberUpdatedState(onSeek)
     val trim by rememberUpdatedState(onTrim)
     val tStart by rememberUpdatedState(trimStartMs)
@@ -145,6 +154,18 @@ fun Timeline(
                     detectTapGestures { o ->
                         val vis = visible()
                         fun msAt(x: Float) = viewStart + (x / size.width * vis).toLong()
+                        // toque no losango de um efeito: abre o ajuste dele
+                        val ft = fxTap
+                        if (ft != null) {
+                            val tol = 14.dp.toPx() / size.width * vis
+                            val k = fxNow.indices.minByOrNull { kotlin.math.abs(fxNow[it].first - msAt(o.x)) }
+                            if (k != null && o.y < 22.dp.toPx() && kotlin.math.abs(fxNow[k].first - msAt(o.x)) <= tol) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                ft(k)
+                                seek(fxNow[k].first)
+                                return@detectTapGestures
+                            }
+                        }
                         // toque num corte: manter / voltar a cortar
                         val t = toggle
                         if (t != null) {
@@ -242,6 +263,19 @@ fun Timeline(
                     drawRect(Palette.Danger.copy(alpha = 0.16f), Offset(a, 0f), Size(bw, h))
                     drawLine(Palette.Danger.copy(alpha = 0.75f), Offset(a, h - 1.5.dp.toPx()), Offset(a + bw, h - 1.5.dp.toPx()), 3.dp.toPx())
                 }
+            }
+
+            // efeitos de câmera: faixa amarela no topo com um losango no começo
+            fxMarks.forEachIndexed { k, r ->
+                val a = x(r.first); val b = x(r.last)
+                if (b < 0f || a > w) return@forEachIndexed
+                val sel = k == fxSelected
+                val col = if (sel) Palette.Signal else YellowFx
+                drawRect(col.copy(alpha = if (sel) 0.22f else 0.12f), Offset(a, 0f), Size(max(b - a, 2.dp.toPx()), h))
+                drawLine(col, Offset(a, 1.5.dp.toPx()), Offset(max(b, a + 2.dp.toPx()), 1.5.dp.toPx()), 3.dp.toPx())
+                val d = if (sel) 6.dp.toPx() else 4.5.dp.toPx()
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(a, 0f); lineTo(a + d, d); lineTo(a, 2 * d); lineTo(a - d, d); close() }
+                drawPath(p, col)
             }
 
             // fora do corte: véu

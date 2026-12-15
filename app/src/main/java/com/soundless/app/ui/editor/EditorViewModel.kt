@@ -59,6 +59,8 @@ data class CutsState(
     val gaps: List<LongRange> = emptyList(),
     /** Cortes automáticos na linha do tempo, com os que o usuário manteve. */
     val marks: List<com.soundless.app.core.CutMark> = emptyList(),
+    /** Efeitos de câmera que valem agora (automáticos ou marcados à mão), em ordem. */
+    val fx: List<com.soundless.app.core.CamFx> = emptyList(),
     /** Vícios, repetições e sons encontrados (cortados ou mantidos). */
     val found: List<com.soundless.app.core.Disfluency> = emptyList(),
     val removedMs: Long = 0,
@@ -825,7 +827,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update {
             it.copy(
                 cuts = it.cuts.copy(
-                    keep = keep, gaps = gaps, marks = marks, found = found, removedMs = (trimR.last - trimR.first) - finalMs, finalMs = finalMs,
+                    keep = keep, gaps = gaps, marks = marks, fx = plan?.effects ?: (if (edit.fxManual) edit.fx.sortedBy { f -> f.atMs } else emptyList()), found = found, removedMs = (trimR.last - trimR.first) - finalMs, finalMs = finalMs,
                     waitingAnalysis = waiting, needsTranscript = (edit.fillers || edit.repeats || edit.sounds || edit.retakes) && (d == null || d.words.isEmpty()),
                 ),
             )
@@ -888,6 +890,47 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var motionSegs: List<LongRange> = emptyList()
 
     /** Toca o próximo ponto com efeito, para ver na hora o efeito escolhido. */
+    // ---------- efeitos de câmera marcados na linha do tempo ----------
+
+    /** Efeito aberto para ajuste (destacado na linha do tempo); −1 = nenhum. */
+    val fxSel = androidx.compose.runtime.mutableIntStateOf(-1)
+
+    /** Muda a lista de efeitos: a partir daqui vale a lista (o automático vira ponto de partida). */
+    private fun setFx(list: List<com.soundless.app.core.CamFx>) {
+        updateEdit { it.copy(fx = list.sortedBy { f -> f.atMs }, fxManual = true) }
+    }
+
+    fun changeFx(index: Int, f: (com.soundless.app.core.CamFx) -> com.soundless.app.core.CamFx) {
+        val cur = _ui.value.cuts.fx
+        if (index !in cur.indices) return
+        setFx(cur.mapIndexed { k, x -> if (k == index) f(x) else x })
+    }
+
+    /** Novo efeito onde está o cursor. Retorna a posição dele na lista. */
+    fun addFxHere(): Int {
+        val at = player.currentPosition
+        val cur = _ui.value.cuts.fx
+        val n = com.soundless.app.core.CamFx(at)
+        setFx(cur + n)
+        return (cur + n).sortedBy { it.atMs }.indexOf(n)
+    }
+
+    fun removeFx(index: Int) {
+        val cur = _ui.value.cuts.fx
+        if (index in cur.indices) setFx(cur.filterIndexed { k, _ -> k != index })
+    }
+
+    fun clearFx() = setFx(emptyList())
+
+    /** Volta para a lista automática (perde os ajustes à mão). */
+    fun fxBackToAuto() = updateEdit { it.copy(fx = emptyList(), fxManual = false) }
+
+    /** Toca um pouco antes do efeito para ver como ficou. */
+    fun playFx(f: com.soundless.app.core.CamFx) {
+        player.seekTo((f.atMs - 700).coerceAtLeast(0))
+        if (!player.isPlaying) player.play()
+    }
+
     fun previewEffect() {
         val segs = motionSegs
         if (segs.size < 2) return

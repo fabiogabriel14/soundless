@@ -14,6 +14,53 @@ enum class Transition(val label: String, val detail: String) {
     Mix("Automático", "Combina vários: zoom alternado com impacto, flash, chicote e tremida variando"),
 }
 
+/** Movimento de câmera de um efeito marcado na linha do tempo. */
+enum class CamMove(val label: String, val detail: String, val hasHold: Boolean, val hasOut: Boolean) {
+    PushBack("Aproximar e voltar", "Chega perto, fica um pouco e volta ao normal", true, true),
+    PushStay("Aproximar e ficar", "Chega perto e fica assim até o próximo efeito", false, false),
+    Impact("Impacto", "Começa perto e assenta de uma vez", false, false),
+    Flash("Flash", "Clarão branco rápido", false, false),
+    Shake("Tremida", "A câmera treme por um instante", false, false),
+    Whip("Chicote", "Deslize rápido, como se a câmera virasse", false, false),
+}
+
+/** Curva de velocidade do movimento. */
+enum class Ease(val label: String) {
+    Smooth("Suave"),
+    Speed("Velocidade"),
+    Linear("Constante"),
+    SlowStart("Arranca devagar"),
+    SlowEnd("Freia no fim");
+
+    /** x 0..1 → 0..1 */
+    fun of(x0: Float): Float {
+        val x = x0.coerceIn(0f, 1f)
+        return when (this) {
+            Linear -> x
+            Smooth -> x * x * (3f - 2f * x)
+            Speed -> if (x < 0.5f) 16f * x * x * x * x * x else { val y = 1f - x; 1f - 16f * y * y * y * y * y }
+            SlowStart -> x * x * x
+            SlowEnd -> { val y = 1f - x; 1f - y * y * y }
+        }
+    }
+}
+
+/**
+ * Efeito marcado num ponto do vídeo (tempo do ORIGINAL). Entrada, tempo parado e volta em ms;
+ * [amount] 0..1 é a força.
+ */
+data class CamFx(
+    val atMs: Long,
+    val move: CamMove = CamMove.PushBack,
+    val amount: Float = 0.5f,
+    val inMs: Int = 350,
+    val holdMs: Int = 1000,
+    val outMs: Int = 350,
+    val ease: Ease = Ease.Smooth,
+) {
+    val endMs get() = atMs + inMs + (if (move.hasHold) holdMs else 0) + (if (move.hasOut) outMs else 0)
+}
+
 /** Formato do vídeo final. O corte acompanha o rosto quando [VideoEdit.followFace] está ligado. */
 enum class Frame(val label: String, val detail: String, val aspect: Float?) {
     Original("Original", "Mantém o formato", null),
@@ -62,9 +109,15 @@ data class VideoEdit(
     val followZoom: Float = 1.35f,
     /** 0 = acompanha colado · 1 = firme como tripé. */
     val followSmooth: Float = 0.5f,
+    /**
+     * Efeitos marcados à mão na linha do tempo. Com [fxManual], valem SÓ eles (o automático
+     * vira ponto de partida: ao mexer num efeito, a lista automática é copiada para cá).
+     */
+    val fx: List<CamFx> = emptyList(),
+    val fxManual: Boolean = false,
 ) {
     val cutsAnything get() = pauses || fillers || repeats || sounds || retakes || textCuts.isNotEmpty()
-    val movesVideo get() = transition != Transition.None || slowZoom || emphasisZoom || frame != Frame.Original || followCam
+    val movesVideo get() = (if (fxManual) fx.isNotEmpty() else transition != Transition.None || slowZoom || emphasisZoom) || frame != Frame.Original || followCam
     fun silenceCut() = SilenceCut(pauses, minPauseMs, breathMs, thresholdDb)
 }
 

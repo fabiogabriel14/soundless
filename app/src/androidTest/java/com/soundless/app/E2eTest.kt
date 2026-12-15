@@ -499,6 +499,40 @@ class E2eTest {
         assertTrue(z2(4250) > 1.03f)
     }
 
+    /** Efeitos marcados à mão: só valem eles, com entrada/parado/volta e curva de velocidade. */
+    @Test
+    fun f8m_manualCameraFx() {
+        val fx = listOf(
+            com.soundless.app.core.CamFx(1000, com.soundless.app.core.CamMove.PushBack, 0.5f, 1000, 1000, 500, com.soundless.app.core.Ease.Linear),
+            com.soundless.app.core.CamFx(5000, com.soundless.app.core.CamMove.PushStay, 0.4f, 400, 0, 0, com.soundless.app.core.Ease.Smooth),
+            com.soundless.app.core.CamFx(8000, com.soundless.app.core.CamMove.Flash, 0.8f, 200, 0, 0, com.soundless.app.core.Ease.Linear),
+        )
+        // estilo automático ligado, mas com a lista à mão ele não vale
+        val edit = com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.PunchIn, emphasisZoom = true, fx = fx, fxManual = true)
+        val plan = com.soundless.app.core.MotionPlan(listOf(0L..4000L, 4000L..12000L), edit, listOf(4500L..4700L), null)
+        val st = com.soundless.app.core.MotionState()
+        fun z(ms: Long): Float { plan.at(ms, st); return st.scale }
+        assertEquals(1f, z(500), 0.001f)
+        assertEquals(1f + 0.31f * 0.5f, z(1500), 0.01f)   // metade da entrada constante
+        assertEquals(1.31f, z(2500), 0.01f)                // parado perto
+        assertEquals(1f + 0.31f * 0.5f, z(3250), 0.01f)    // metade da volta
+        assertEquals(1f, z(4600), 0.001f)                  // ênfase automática NÃO vale
+        assertEquals(1.26f, z(7000), 0.01f)                // aproximou e ficou
+        assertTrue(z(8100) < 1.26f)                        // volta junto com a entrada do próximo
+        plan.at(8050, st); assertTrue(st.flash > 0.2f)
+        // curva "Velocidade": lenta no começo, rápida no meio
+        val sp = com.soundless.app.core.Ease.Speed
+        assertTrue(sp.of(0.2f) < 0.02f && sp.of(0.5f) in 0.45f..0.55f && sp.of(0.8f) > 0.98f)
+        // salvar e abrir de novo
+        val js = com.soundless.app.data.EditCodec.editToJson(edit)
+        val back = com.soundless.app.data.EditCodec.editFromJson(org.json.JSONObject(js.toString()))
+        assertEquals(edit.fx, back.fx)
+        assertTrue(back.fxManual)
+        // lista automática aparece para a tela (ponto de partida)
+        val auto = com.soundless.app.core.MotionPlan(listOf(0L..3000L, 3000L..6000L, 6000L..9000L), com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.InOut), emptyList(), null)
+        assertTrue(auto.effects.isNotEmpty())
+    }
+
     /** Letreiro: o destaque fica atrás e a frase cruza por cima dele (linhas sobrepostas). */
     @Test
     fun f6l_letteringThemes() {

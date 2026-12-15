@@ -84,6 +84,8 @@ object EditCodec {
         put("transition", e.transition.name); put("intensity", e.intensity.toDouble())
         put("slowZoom", e.slowZoom); put("emphZoom", e.emphasisZoom); put("face", e.followFace); put("frame", e.frame.name)
         put("fcam", e.followCam); put("fzoom", e.followZoom.toDouble()); put("fsmooth", e.followSmooth.toDouble())
+        put("fxm", e.fxManual)
+        put("fx", JSONArray().apply { e.fx.forEach { f -> put(JSONObject().put("t", f.atMs).put("m", f.move.name).put("a", f.amount.toDouble()).put("i", f.inMs).put("h", f.holdMs).put("o", f.outMs).put("e", f.ease.name)) } })
     }
 
     fun editFromJson(o: JSONObject?): com.soundless.app.core.VideoEdit {
@@ -106,6 +108,13 @@ object EditCodec {
             intensity = o.optDouble("intensity", d.intensity.toDouble()).toFloat(),
             slowZoom = o.optBoolean("slowZoom", d.slowZoom), emphasisZoom = o.optBoolean("emphZoom", d.emphasisZoom),
             followFace = o.optBoolean("face", d.followFace),
+            fxManual = o.optBoolean("fxm", false),
+            fx = o.optJSONArray("fx")?.let { a -> (0 until a.length()).mapNotNull { k -> a.optJSONObject(k)?.let { f ->
+                com.soundless.app.core.CamFx(
+                    f.optLong("t"), runCatching { com.soundless.app.core.CamMove.valueOf(f.optString("m")) }.getOrDefault(com.soundless.app.core.CamMove.PushBack),
+                    f.optDouble("a", 0.5).toFloat(), f.optInt("i", 350), f.optInt("h", 1000), f.optInt("o", 350),
+                    runCatching { com.soundless.app.core.Ease.valueOf(f.optString("e")) }.getOrDefault(com.soundless.app.core.Ease.Smooth),
+                ) } } } ?: emptyList(),
             frame = runCatching { com.soundless.app.core.Frame.valueOf(o.optString("frame")) }.getOrDefault(d.frame),
             followCam = o.optBoolean("fcam", false),
             followZoom = o.optDouble("fzoom", d.followZoom.toDouble()).toFloat(),
