@@ -1300,7 +1300,15 @@ class E2eTest {
         }
         repeat(6) { dismiss(); if (dev.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.text("Legendas")), 5000)) return@repeat }
         shot("01_audio")
-        if (tap("Cortes")) shot("02_cortes")
+        if (tap("Cortes")) {
+            shot("02_cortes")
+            if (tap("Câmera")) {
+                shot("02b_camera")
+                if (tap("Efeito aqui")) { Thread.sleep(500); shot("02c_efeito_aberto") }
+                dev.swipe(dev.displayWidth / 2, dev.displayHeight * 9 / 10, dev.displayWidth / 2, dev.displayHeight * 6 / 10, 30)
+                shot("02d_efeito_baixo")
+            }
+        }
         if (tap("Música")) shot("03_musica")
         if (tap("Legendas")) {
             shot("04_legendas")
