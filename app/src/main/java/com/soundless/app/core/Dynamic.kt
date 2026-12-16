@@ -95,7 +95,7 @@ object DynamicThemes {
         DynamicTheme("lt_colagem", "Colagem", "Palavra recortada sobre fita adesiva, letras batendo.",
             model("dm_sans", 4.4f, deco = "tape", decoColor = 0xFFFFE066.toInt(), exit = true, tilt = -3f),
             "abril", listOf(0xFF111111.toInt()), 2.2f, SubAnimation.LetterSlam, accentUpper = true, transIn = SubTransition.Left),
-        DynamicTheme("lt_profundo", "Profundo", "Destaque com volume, letras girando em 3D atrás da frase.",
+        DynamicTheme("lt_profundo", "Profundo", "Destaque laranja com volume, letras virando em 3D uma a uma.",
             model("inter", 4.4f, depth = 6f, overlap = 30f, exit = true),
             "anton", listOf(0xFFFF6B2C.toInt(), YELLOW), 3.0f, SubAnimation.LetterFlip, accentUpper = true, transIn = SubTransition.FlipX),
     )
