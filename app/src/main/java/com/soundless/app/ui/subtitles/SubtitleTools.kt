@@ -1556,9 +1556,8 @@ private fun secs(ms: Long) = String.format(java.util.Locale.US, "%.1f s", ms / 1
 @UnstableApi
 @Composable
 private fun SoundsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, host: SubtitleHost) {
-    val S = com.soundless.app.core.SubSfx
     val sel = vm.soundSel.intValue.takeIf { it in doc.sounds.indices }
-    var lastKind by rememberSaveable { mutableStateOf(S.Whoosh) }
+    var lastKind by rememberSaveable { mutableStateOf(com.soundless.app.core.SubSfx.Whoosh) }
     if (sel != null) {
         val s = doc.sounds[sel]
         Column(
@@ -1584,7 +1583,7 @@ private fun SoundsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?,
             ParamFader("Volume", s.db, -30f..0f, -12f, { "${it.toInt()} dB" }, { v -> vm.changeSound(sel) { it.copy(db = v) } }, step = 1f)
             Text("Trocar por", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
             FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                S.entries.filter { it != S.None }.forEach { k ->
+                com.soundless.app.core.SubSfx.entries.filter { it != com.soundless.app.core.SubSfx.None }.forEach { k ->
                     Chip(k.label, s.kind == k, { vm.changeSound(sel) { it.copy(kind = k, durMs = 0) }; vm.previewSfx(k, s.db); lastKind = k })
                 }
             }
@@ -1597,7 +1596,7 @@ private fun SoundsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?,
         if (target != null) "Toque num som para colocar na palavra “$target”. Depois, na faixa de sons embaixo do vídeo, arraste o bloco para mudar o lugar e a alça para mudar até onde vai."
         else "Toque num som para colocar no ponto do vídeo (${secs(positionMs)}), ou toque numa palavra no vídeo antes. Na faixa de sons, arraste o bloco e as alças para ajustar.",
     )
-    S.entries.filter { it != S.None }.groupBy { it.group }.forEach { (group, list) ->
+    com.soundless.app.core.SubSfx.entries.filter { it != com.soundless.app.core.SubSfx.None }.groupBy { it.group }.forEach { (group, list) ->
         Overline(group, Modifier.padding(top = 8.dp))
         FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             list.forEach { k ->
