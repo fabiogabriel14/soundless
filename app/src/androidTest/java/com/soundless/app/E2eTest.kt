@@ -1436,7 +1436,7 @@ class E2eTest {
             // sons à mão: colocar um no ponto do vídeo e ver o bloco na faixa de sons
             if (runCatching { tapTool("Sons") }.getOrDefault(false)) {
                 shot("16b_sons")
-                if (runCatching { tap("Whoosh") }.getOrDefault(false)) { Thread.sleep(800); shot("16c_som_colocado") }
+                if (runCatching { tap("Whoosh grave") }.getOrDefault(false)) { Thread.sleep(800); shot("16c_som_colocado") }
             }
         }
         // deitado: vídeo fixo de um lado, ferramentas do outro; o vídeo não pode ficar minúsculo
