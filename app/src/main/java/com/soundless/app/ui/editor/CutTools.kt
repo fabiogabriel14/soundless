@@ -54,9 +54,8 @@ import com.soundless.app.ui.theme.Type
 import java.util.Locale
 
 private enum class CutTool(val label: String, val icon: ImageVector, val videoOnly: Boolean = false) {
-    Text("Pela fala", Ph.TextAa),
+    Text("Pelo texto", Ph.TextAa),
     Auto("Automático", Ph.MagicWand),
-    Trim("Início e fim", Ph.Scissors),
     Effects("Câmera", Ph.Sparkle, videoOnly = true),
     Frame("Formato", Ph.FrameCorners, videoOnly = true),
 }
@@ -92,7 +91,6 @@ fun CutTools(
                         CutTool.Auto -> e.pauses || e.fillers || e.repeats || e.sounds || e.retakes
                         CutTool.Effects -> e.transition != Transition.None || e.slowZoom || e.emphasisZoom || e.followCam
                         CutTool.Frame -> e.frame != Frame.Original
-                        CutTool.Trim -> !u.trim.isFull(media.durationMs)
                         else -> false
                     },
                 )
@@ -125,7 +123,6 @@ fun CutTools(
                 CutTool.Text -> Unit
                 CutTool.Effects -> EffectsTool(vm, u)
                 CutTool.Frame -> FrameTool(vm, u)
-                CutTool.Trim -> TrimTool(vm, u)
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -384,10 +381,11 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
     if (list.size > 80) Text("+${list.size - 80} efeitos", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
 
     Overline("Câmera que segue você", Modifier.padding(top = 16.dp))
-    Toggle("Seguir o rosto com zoom", e.followCam, { on -> vm.updateEdit { it.copy(followCam = on, followFace = true) } },
-        hint = "Aproxima e mantém você no centro, mesmo andando.")
-    if (e.followCam) {
-        ParamFader("Zoom", e.followZoom, 1.1f..2f, 1.35f, { String.format(Locale.US, "%.2f×", it) },
+    val following = e.followCam || e.followFace
+    Toggle("Seguir o rosto", following, { on -> vm.updateEdit { it.copy(followCam = on, followFace = on) } },
+        hint = "Mantém você no centro do quadro, dos cortes e dos zooms, mesmo andando.")
+    if (following) {
+        ParamFader("Zoom", e.followZoom, 1f..2f, 1.35f, { if (it < 1.02f) "sem zoom (só enquadra)" else String.format(Locale.US, "%.2f×", it).replace('.', ',') },
             { v -> vm.updateEdit { it.copy(followZoom = v) } }, step = 0.05f)
         ParamFader("Movimento", e.followSmooth, 0f..1f, 0.5f,
             { if (it < 0.25f) "colado" else if (it < 0.7f) "suave" else "firme (tripé)" },
@@ -482,6 +480,5 @@ private fun FrameTool(vm: EditorViewModel, u: EditorUi) {
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    Toggle("Seguir o rosto", e.followFace, { on -> vm.updateEdit { it.copy(followFace = on) } },
-        hint = "Mantém o rosto no centro do corte e dos zooms.")
+    Text("Para manter o rosto no centro do corte, ligue Seguir o rosto em Câmera.", style = Type.Small, modifier = Modifier.padding(top = 10.dp))
 }

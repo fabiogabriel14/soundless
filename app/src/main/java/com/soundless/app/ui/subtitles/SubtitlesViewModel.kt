@@ -35,6 +35,13 @@ sealed interface SubPhase {
 }
 
 /** O que o arrasto na prévia move. */
+/** Áudio usado só para transcrever (a exportação não muda). */
+enum class SubSource(val key: String, val label: String, val detail: String) {
+    Original("original", "Áudio original", "Exatamente o som do vídeo enviado, sem a limpeza."),
+    Treated("tratado", "Áudio tratado", "O som depois da limpeza e dos ajustes do projeto."),
+    Voice("voz", "Só a voz", "Separa a voz da música antes de escrever. Para clipes e músicas."),
+}
+
 enum class MoveScope(val label: String, val short: String, val hint: String) {
     Block("Legenda desta tela", "Desta tela", "Posição, tamanho, inclinação, fonte, cor e 3D mudam só a legenda que está na tela."),
     All("Todas as legendas do vídeo", "Do vídeo todo", "O que você muda vale para todas as legendas do vídeo."),
@@ -51,7 +58,9 @@ data class SubtitlesUi(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     /** Arrastar/pinçar mexe só na legenda tocada (o padrão), ou em todas. */
-    val moveScope: MoveScope = MoveScope.Block,
+    val moveScope: MoveScope = MoveScope.All,
+    /** Áudio escolhido para gerar (null = ainda não escolhido: o botão Gerar fica desativado). */
+    val audioSource: SubSource? = null,
     /** Tema e energia do modo dinâmico; [dynamicApplied] = layout dinâmico em uso. */
     val dynamicTheme: String = "editorial",
     val energy: com.soundless.app.core.Energy = com.soundless.app.core.Energy.Mid,
@@ -293,9 +302,13 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- geração ----------
 
+    fun setAudioSource(s: SubSource?) = _ui.update { it.copy(audioSource = s) }
+
     fun generate(media: MediaInfo, settings: CleanSettings, trim: TrimRange) {
-        job?.cancel()
         val u = _ui.value
+        val source = u.audioSource ?: return   // a escolha é obrigatória
+        _ui.update { it.copy(audioSource = null) }   // na próxima vez, pergunta de novo
+        job?.cancel()
         job = viewModelScope.launch {
             try {
                 // o Parakeet cobre 25 línguas europeias; nas outras (ex.: japonês) usa o Whisper
@@ -307,7 +320,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                 // música: separa a voz da música primeiro (a IA não "inventa" letra nos solos)
                 var srcMedia = media
                 var srcSettings = settings
-                if (u.musicMode ?: !media.hasVideo) {
+                if (source == SubSource.Voice) {
                     val sep = com.soundless.app.ai.AiSettings(separate = true, voice = 1f, music = 0f)
                     for (m in aiEngine.needed(sep)) if (!aiEngine.isReady(m)) {
                         _ui.update { it.copy(phase = SubPhase.Working("Baixando o separador de voz (${m.sizeMb} MB, só uma vez)", 0f)) }
@@ -318,8 +331,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     // voz já isolada: sem redução de ruído (estragaria o canto)
                     srcSettings = CleanSettings().copy(engine = com.soundless.app.core.Engine.Off)
                 }
-                val musicOn = u.musicMode ?: !media.hasVideo
-                val res = transcriber.run(srcMedia, srcSettings, trim, model, models.file(model), u.language, if (model.isParakeet) com.soundless.app.subtitles.Translation.None else u.translation, music = musicOn) { label, p ->
+                val musicOn = source == SubSource.Voice
+                val res = transcriber.run(srcMedia, srcSettings, trim, model, models.file(model), u.language, if (model.isParakeet) com.soundless.app.subtitles.Translation.None else u.translation, music = musicOn, original = source == SubSource.Original) { label, p ->
                     _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
                 }
                 if (res.words.isEmpty()) {
@@ -333,7 +346,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                         com.soundless.app.subtitles.SubTranslator.detectLanguage(res.words.joinToString(" ") { it.text.trim() })
                     } ?: "auto"
                 val lang = if (u.translation == com.soundless.app.subtitles.Translation.English && !model.isParakeet) "en" else spoken
-                var doc = SubtitleDoc(res.words, style, lang, res.translation, res.vocalizations, _ui.value.doc?.hook)
+                var doc = SubtitleDoc(res.words, style, lang, res.translation, res.vocalizations, _ui.value.doc?.hook, audioSource = source.key)
                 val cur = _ui.value
                 if (cur.autoDynamic) {
                     doc = com.soundless.app.core.DynamicLayout.generate(doc, com.soundless.app.core.DynamicThemes.byId(cur.dynamicTheme), cur.energy)

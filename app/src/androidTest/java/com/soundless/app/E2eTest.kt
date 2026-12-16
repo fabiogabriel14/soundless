@@ -1365,7 +1365,7 @@ class E2eTest {
         if (tap("Música")) shot("03_musica")
         if (tap("Legendas")) {
             shot("04_legendas")
-            for ((i, t) in listOf("Tempo", "Estilo", "Texto", "Posição", "Cor", "Fonte", "Título", "Modelos", "Efeitos").withIndex()) {
+            for ((i, t) in listOf("Tempo", "Estilo", "Corrigir", "Posição", "Cor", "Fonte", "Título", "Estilos", "Efeitos").withIndex()) {
                 if (runCatching { tapTool(t) }.getOrDefault(false)) shot("%02d_%s".format(5 + i, t.lowercase().replace("í", "i").replace("ç", "c").replace("ã", "a").replace("é", "e")))
             }
             // ferramentas rolam: captura também a parte de baixo de Efeitos

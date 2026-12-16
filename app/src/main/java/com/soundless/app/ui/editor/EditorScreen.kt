@@ -206,6 +206,8 @@ fun EditorScreen(
             if (!keyboard) {
                 Spacer(Modifier.height(6.dp))
                 val cutting = tab == 1
+                var handleOpen by remember { mutableStateOf<Boolean?>(null) }
+                handleOpen?.let { isStart -> TrimFineBar(vm, u, media.durationMs, isStart) { handleOpen = null } }
                 Timeline(
                     u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
                     // tocado em branco; no "Antes" da limpeza, no azul do original
@@ -226,10 +228,12 @@ fun EditorScreen(
                         com.soundless.app.ui.components.MusicSpan(vm.sourceTime(m.inMs), vm.sourceTime(fi), vm.sourceTime(fo), vm.sourceTime(end))
                     } else null,
                     onFxTap = if (cutting && media.hasVideo) { k -> vm.fxSel.intValue = k } else null,
+                    onHandleTap = { isStart -> handleOpen = isStart },
                 )
-                // medidor do Áudio fica DENTRO da linha do play (espaço que sobrava): a prévia ganha a altura
+                // na linha do play só aparece o que pede uma ação: o aviso de som estourando.
+                // Os números (ruído tirado, LUFS, nível) ficam em Áudio → Limpeza → Detalhes técnicos.
                 Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor) {
-                    if (tab == 0) MeterStrip(vm, u.monitor, playing)
+                    ClipWarning(vm, playing)
                 }
             }
         }
@@ -265,7 +269,7 @@ fun EditorScreen(
                 Box(Modifier.fillMaxSize()) {
                     when (t) {
                         0 -> AudioTools(vm, u, playing, Modifier.fillMaxSize())
-                        1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2; subHost.generate() }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position)
+                        1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2 }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position)
                         2 -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks)
                         else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
                     }
@@ -523,7 +527,7 @@ private fun Transport(
 /** Linha compacta de medição sempre visível na aba Áudio. */
 @OptIn(UnstableApi::class)
 @Composable
-private fun MeterStrip(vm: EditorViewModel, monitor: Monitor, playing: Boolean) {
+internal fun MeterStrip(vm: EditorViewModel, monitor: Monitor, playing: Boolean) {
     val m = vm.live.meters
     var red by remember { mutableFloatStateOf(0f) }
     var out by remember { mutableFloatStateOf(-90f) }
@@ -560,40 +564,6 @@ private fun MeterStrip(vm: EditorViewModel, monitor: Monitor, playing: Boolean) 
     }
 }
 
-/** Ferramenta Corte: marcar início/fim no ponto atual, pular, limpar. */
-@OptIn(UnstableApi::class)
-@Composable
-fun TrimTool(vm: EditorViewModel, u: EditorUi) {
-    val media = u.media ?: return
-    val end = u.trim.end(media.durationMs)
-    Text(
-        "Arraste as alças nas pontas da linha do tempo, ou use os botões no ponto em que o vídeo está.",
-        style = Type.Small, modifier = Modifier.padding(vertical = 6.dp),
-    )
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Overline("Início")
-            Text(fmtTime(u.trim.startMs, tenths = true), style = Type.Value)
-        }
-        Column(Modifier.weight(1f)) {
-            Overline("Fim")
-            Text(fmtTime(end, tenths = true), style = Type.Value)
-        }
-        Column(Modifier.weight(1f)) {
-            Overline("Duração")
-            Text(fmtTime(end - u.trim.startMs, tenths = true), style = Type.Value.copy(color = Palette.Signal))
-        }
-    }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SecondaryButton(Ph.ArrowLineLeft, "Início aqui", Modifier.weight(1f), onClick = vm::markIn)
-        SecondaryButton(Ph.ArrowLineRight, "Fim aqui", Modifier.weight(1f), onClick = vm::markOut)
-    }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SecondaryButton(null, "−5 s", Modifier.weight(1f)) { vm.nudge(-5000) }
-        SecondaryButton(null, "+5 s", Modifier.weight(1f)) { vm.nudge(5000) }
-        SecondaryButton(Ph.X, "Sem corte", Modifier.weight(1f), enabled = !u.trim.isFull(media.durationMs), onClick = vm::clearTrim)
-    }
-}
 
 /** Ferramenta Medidores: valores completos e espectrograma. */
 @OptIn(UnstableApi::class)
@@ -669,5 +639,64 @@ private fun StageHandle(onDrag: (Float) -> Unit, onToggle: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.width(40.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x47FFFFFF)))
+    }
+}
+
+/**
+ * Aviso de som estourando: só aparece quando o nível de saída fica perto do máximo enquanto
+ * toca (e some 2 s depois). Tocar explica o que fazer.
+ */
+@Composable
+private fun ClipWarning(vm: EditorViewModel, playing: Boolean) {
+    val m = vm.live.meters
+    var lastHot by remember { mutableStateOf(0L) }
+    var now by remember { mutableStateOf(0L) }
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(playing) {
+        while (playing) {
+            withFrameNanos { }
+            now = System.currentTimeMillis()
+            if (m.outputDb > -3f) lastHot = now
+        }
+    }
+    val show = playing && now - lastHot < 2000 && lastHot > 0
+    if (show || open) {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(Palette.Danger.copy(alpha = 0.16f))
+                .clickable { open = !open }.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.Danger))
+            Spacer(Modifier.width(6.dp))
+            Text(if (open) "Abaixe o volume ou ligue Evitar som estourado" else "Som estourando",
+                style = Type.Small.copy(color = Palette.Text), maxLines = 2)
+        }
+    }
+}
+
+/**
+ * Ajuste fino da alça de corte tocada na linha do tempo: o tempo dela, passos de 0,1 s,
+ * marcar no cursor e voltar ao vídeo inteiro. Substitui a antiga ferramenta "Início e fim".
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun TrimFineBar(vm: EditorViewModel, u: EditorUi, durationMs: Long, isStart: Boolean, onClose: () -> Unit) {
+    val end = u.trim.end(durationMs)
+    val at = if (isStart) u.trim.startMs else end
+    fun move(d: Long) = if (isStart) vm.setTrim(u.trim.startMs + d, u.trim.endMs) else vm.setTrim(u.trim.startMs, end + d)
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Raised)
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(if (isStart) "Início" else "Fim", style = Type.Small)
+            Text(fmtTime(at, tenths = true), style = Type.Value.copy(fontSize = Type.Label.fontSize))
+        }
+        IconBtn(Ph.CaretLeft, "Voltar 0,1 s", { move(-100) }, size = 36.dp)
+        IconBtn(Ph.CaretRight, "Avançar 0,1 s", { move(100) }, size = 36.dp)
+        IconBtn(if (isStart) Ph.ArrowLineLeft else Ph.ArrowLineRight, "Marcar no cursor", { if (isStart) vm.markIn() else vm.markOut() }, size = 36.dp)
+        IconBtn(Ph.ArrowCounterClockwise, "Vídeo inteiro", { vm.clearTrim(); onClose() }, size = 36.dp)
+        IconBtn(Ph.X, "Fechar", onClose, size = 36.dp)
     }
 }

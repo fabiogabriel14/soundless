@@ -71,6 +71,7 @@ class SubtitleStore(context: Context) {
                 put("src", JSONArray().apply { d.sourceWords.forEach { w -> put(JSONObject().put("t", w.text).put("s", w.startMs).put("e", w.endMs).put("c", w.confidence.toDouble())) } })
                 put("srcLang", d.sourceLanguage ?: "auto")
             }
+            d.audioSource?.let { put("asrc", it) }
             d.hook?.let { h ->
                 put("hook", JSONObject().put("t", h.text).put("st", h.styleId).put("d", h.durationMs).put("y", h.positionY.toDouble()).put("b", h.behind)
                     .put("s", h.startMs).put("ia", h.inAnim.name).put("oa", h.outAnim.name).put("img", h.image ?: "").put("is", h.imageScale.toDouble()))
@@ -125,7 +126,7 @@ class SubtitleStore(context: Context) {
             }
             return SubtitleDoc(
                 words, styleFrom(o.optJSONObject("style") ?: JSONObject()), o.optString("lang", "auto"),
-                translation, vocalizations, hook, sourceWords, o.optString("srcLang").ifBlank { null },
+                translation, vocalizations, hook, sourceWords, o.optString("srcLang").ifBlank { null }, o.optString("asrc").ifBlank { null },
             )
         }
 

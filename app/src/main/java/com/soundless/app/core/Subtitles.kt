@@ -342,6 +342,8 @@ data class SubtitleDoc(
     /** Palavras no idioma original (antes de "Trocar" o idioma): retraduzir sempre parte delas. */
     val sourceWords: List<SubWord> = emptyList(),
     val sourceLanguage: String? = null,
+    /** Áudio que gerou as legendas: "original", "tratado" ou "voz" (separada da música). */
+    val audioSource: String? = null,
 ) {
     val isEmpty get() = words.isEmpty() && hook == null
 

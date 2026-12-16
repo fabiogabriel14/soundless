@@ -97,7 +97,11 @@ fun Timeline(
     onFxTap: ((Int) -> Unit)? = null,
     /** Faixa da música (tempo do arquivo), com o fim da entrada suave e o começo da saída suave. */
     music: MusicSpan? = null,
+    /** Toque numa alça de corte (true = início): abre o ajuste fino. */
+    onHandleTap: ((Boolean) -> Unit)? = null,
 ) {
+    val handleTap by rememberUpdatedState(onHandleTap)
+    val trimNow by rememberUpdatedState(trimStartMs to trimEndMs)
     val fxNow by rememberUpdatedState(fxMarks)
     val fxTap by rememberUpdatedState(onFxTap)
     val seek by rememberUpdatedState(onSeek)
@@ -160,6 +164,14 @@ fun Timeline(
                     detectTapGestures { o ->
                         val vis = visible()
                         fun msAt(x: Float) = viewStart + (x / size.width * vis).toLong()
+                        // toque numa alça de corte: ajuste fino
+                        handleTap?.let { ht ->
+                            val tolH = 18.dp.toPx() / size.width * vis
+                            val (ts, te) = trimNow
+                            val at = msAt(o.x)
+                            if (kotlin.math.abs(at - ts) <= tolH) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); ht(true); return@detectTapGestures }
+                            if (kotlin.math.abs(at - te) <= tolH) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); ht(false); return@detectTapGestures }
+                        }
                         // toque no losango de um efeito: abre o ajuste dele
                         val ft = fxTap
                         if (ft != null) {

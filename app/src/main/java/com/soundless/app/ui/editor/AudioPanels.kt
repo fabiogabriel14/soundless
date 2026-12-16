@@ -133,15 +133,17 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                     }
                     if (advanced) {
                         ParamFader(
-                            "Eco da sala", s.dereverb, 0f..1f, 0f, { if (it <= 0f) "desl." else pct(it) },
+                            "Tirar eco da sala", s.dereverb, 0f..1f, 0f, { if (it <= 0f) "desl." else pct(it) },
                             { v -> vm.update { it.copy(dereverb = v) } }, hint = "Salas vazias e banheiros. Use pouco.", step = 0.01f,
                         )
                         Spacer(Modifier.height(8.dp))
                         LearnNoiseCard(vm, u)
                         Overline("Meus ajustes", Modifier.padding(top = 16.dp))
                         PresetRow(vm, u.presetId, userPresets)
-                        Overline("Técnico", Modifier.padding(top = 16.dp))
-                        Spacer(Modifier.height(6.dp))
+                        Overline("Detalhes técnicos", Modifier.padding(top = 16.dp))
+                        Text("Com o vídeo tocando: quanto ruído sai, volume percebido (LUFS) e nível.", style = Type.Small, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                        MeterStrip(vm, u.monitor, playing)
+                        Spacer(Modifier.height(10.dp))
                         Segmented(
                             Engine.entries.toList(), s.engine, label = { it.short },
                             onSelect = { e -> vm.update { it.copy(engine = e) } }, modifier = Modifier.fillMaxWidth(),
@@ -208,7 +210,7 @@ private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean,
     ParamFader("Presença", s.presenceDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(presenceDb = v) } }, bipolar = true, step = 0.5f, hint = "A voz vem para frente.")
     ParamFader("Brilho", s.airDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(airDb = v) } }, bipolar = true, step = 0.5f)
     ParamFader("Calor", s.warmth, 0f..100f, 0f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(warmth = v) } }, step = 1f, hint = "Som mais cheio e analógico.")
-    ParamFader("Ambiente (reverb)", s.reverb, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(reverb = v) } }, step = 1f)
+    ParamFader("Adicionar ambiente", s.reverb, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(reverb = v) } }, step = 1f)
 
     Row(
         Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(10.dp)).clickable { setAdvanced(!advanced) }.padding(vertical = 10.dp),
@@ -229,7 +231,7 @@ private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean,
         )
         ParamFader("Largura estéreo", s.width, 0f..200f, 100f, { "${it.roundToInt()}%" }, { v -> vm.update { it.copy(width = v) } }, step = 1f)
         ParamFader("De-esser", s.deEss, 0f..100f, 0f, { if (it < 1) "desl." else "${it.roundToInt()}%" }, { v -> vm.update { it.copy(deEss = v) } }, hint = "Suaviza \"s\" e \"x\" estridentes.", step = 1f)
-        ParamFader("Volume final", s.outputGainDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(outputGainDb = v) } }, bipolar = true, step = 0.5f)
+        ParamFader("Ganho de saída", s.outputGainDb, -12f..12f, 0f, ::db, { v -> vm.update { it.copy(outputGainDb = v) } }, bipolar = true, step = 0.5f)
         Toggle("Evitar som estourado", s.limiter, { on -> vm.update { it.copy(limiter = on) } }, hint = "Impede distorção nos picos.")
     }
 }

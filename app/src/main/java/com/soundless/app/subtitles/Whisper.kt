@@ -221,13 +221,15 @@ class Transcriber(private val context: Context) {
         translation: Translation = Translation.None,
         /** Música (letra): mantém repetições, que no canto são reais. */
         music: Boolean = false,
+        /** true = áudio do arquivo sem a limpeza (só a transcrição; a exportação não muda). */
+        original: Boolean = false,
         onPhase: (String, Float) -> Unit,
     ): Result = withContext(Dispatchers.Default) {
         // 1) áudio limpo em mono 16 kHz
         val pcm = Pcm16k()
-        val state = LiveState(settings.copy(stereo = false), live = false).apply { monitor = Monitor.Processed }
+        val state = LiveState(settings.copy(stereo = false), live = false).apply { monitor = if (original) Monitor.Original else Monitor.Processed }
         com.soundless.app.media.HeavyWork.mutex.withLock {
-            OfflineRenderer.render(context, media, trim, state, { onPhase("Limpando o áudio", it) }) { buf, frames, ch, _ ->
+            OfflineRenderer.render(context, media, trim, state, { onPhase(if (original) "Lendo o áudio original" else "Limpando o áudio", it) }) { buf, frames, ch, _ ->
                 for (f in 0 until frames) {
                     var m = 0f
                     for (c in 0 until ch) m += buf[f * ch + c]

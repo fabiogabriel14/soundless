@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,13 +98,12 @@ class SubtitleHost(
 )
 
 private enum class SubTool(val label: String, val icon: ImageVector) {
-    Dynamic("Dinâmico", Ph.Lightning),
-    Templates("Modelos", Ph.Stack),
+    Dynamic("Estilos", Ph.Lightning),
     Effects("Efeitos", Ph.Sparkle),
     Hook("Título", Ph.TextT),
     Translate("Traduzir", Ph.Translate),
     Emoji("Emojis", Ph.Smiley),
-    Text("Texto", Ph.PencilSimple),
+    Text("Corrigir", Ph.PencilSimple),
     Font("Fonte", Ph.TextAa),
     Color("Cor", Ph.Palette),
     Style("Estilo", Ph.PaintBucket),
@@ -185,8 +186,12 @@ fun SubtitleTools(
             // alvo "Legenda desta tela" (sem palavra escolhida): as ferramentas mexem só nela
             val blockFirst = if (selected == null && u.moveScope == MoveScope.Block) vm.blockStart(null, positionMs) else null
             when (tool) {
-                SubTool.Dynamic -> DynamicTool(vm, doc, u.dynamicTheme, u.energy, u.dynamicApplied)
-                SubTool.Templates -> TemplatesTool(vm, doc)
+                SubTool.Dynamic -> {
+                    // uma só biblioteca de visuais: com destaque dinâmico ou simples
+                    var simple by rememberSaveable { mutableStateOf(!u.dynamicApplied && doc.style.templateId != null) }
+                    Segmented(listOf(false, true), simple, { if (it) "Simples" else "Com destaque" }, { simple = it }, Modifier.fillMaxWidth().padding(bottom = 10.dp))
+                    if (simple) TemplatesTool(vm, doc) else DynamicTool(vm, doc, u.dynamicTheme, u.energy, u.dynamicApplied)
+                }
                 SubTool.Effects -> EffectsTool(vm, doc, selected)
                 SubTool.Hook -> HookTool(vm, doc)
                 SubTool.Translate -> TranslateTool(vm, doc, u, host)
@@ -288,7 +293,7 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
     if (menu) {
         com.soundless.app.ui.components.AppDialog({ menu = false }) {
             Text("Legendas", style = Type.Title)
-            Text("${doc.words.size} palavras · ${doc.cues().size} blocos", style = Type.Small)
+            Text("${doc.words.size} palavras · ${doc.cues().size} blocos" + (SubSource.entries.firstOrNull { it.key == doc.audioSource }?.let { " · geradas com: ${it.label.lowercase()}" } ?: ""), style = Type.Small)
             Spacer(Modifier.height(10.dp))
             MenuItem(Ph.MagnifyingGlass, "Substituir palavra em todo o texto") { menu = false; replacing = true }
             MenuItem(Ph.ArrowCounterClockwise, "Remover estilos de todas as palavras") { menu = false; vm.resetAllWordStyles() }
@@ -298,8 +303,17 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
     }
     if (confirmClear) ConfirmDialog("Apagar as legendas?", "Texto e estilos deste arquivo serão removidos.", "Apagar", danger = true,
         onConfirm = { vm.clearAll(); confirmClear = false }, onDismiss = { confirmClear = false })
-    if (confirmRegen) ConfirmDialog("Gerar de novo?", "As edições de texto e de palavras serão substituídas. O estilo geral é mantido.", "Gerar",
-        onConfirm = { confirmRegen = false; host.generate() }, onDismiss = { confirmRegen = false })
+    if (confirmRegen) {
+        val su by vm.ui.collectAsState()
+        com.soundless.app.ui.components.AppDialog({ confirmRegen = false; vm.setAudioSource(null) }) {
+            Text("Gerar de novo?", style = Type.Title)
+            Text("As edições de texto e de palavras serão substituídas. O estilo geral é mantido.", style = Type.Small, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            SourcePicker(su.audioSource, music = su.audioOnly, onPick = vm::setAudioSource)
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton(Ph.ArrowsClockwise, "Gerar", enabled = su.audioSource != null) { confirmRegen = false; host.generate() }
+            SecondaryButton(null, "Cancelar", Modifier.fillMaxWidth().padding(top = 8.dp)) { confirmRegen = false; vm.setAudioSource(null) }
+        }
+    }
     if (replacing) TextInputDialog("Substituir palavra", "", "Próximo", { replaceFrom = it; replacing = false }, { replacing = false },
         hint = "Ex.: um nome que saiu errado.")
     replaceFrom?.let { from ->
@@ -477,17 +491,35 @@ private fun TextWordBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int)
  * A transcrição como ela vai aparecer: cada cartão é UMA legenda na tela, com as linhas dela.
  * ✂ entre duas palavras separa a legenda ali; "Juntar" une com a de baixo.
  */
-@kotlin.OptIn(ExperimentalLayoutApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @UnstableApi
 @Composable
 private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, host: SubtitleHost) {
     val cues = remember(doc) { doc.cues() }
-    Hint("Cada cartão é uma legenda na tela. Toque em ✂ entre duas palavras para separar ali; “Juntar” une com a de baixo. Toque numa palavra para editar.")
+    Hint("Todas as legendas do vídeo, na ordem. Aqui você corrige o texto; para cortar o vídeo apagando falas, use Cortes → Pelo texto. ✂ separa, “Juntar” une com a de baixo.")
+    // navegação: qual legenda está tocando (ou a da palavra escolhida) e as vizinhas
+    var follow by rememberSaveable { mutableStateOf(true) }
+    val cur = cues.indexOfFirst { selected != null && selected in it.wordIdx }.takeIf { it >= 0 }
+        ?: cues.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn(Ph.CaretLeft, "Legenda anterior", { cues.getOrNull(cur - 1)?.let { host.seek(it.startMs + 10) } }, size = 36.dp)
+        Text("${cur + 1} de ${cues.size}", style = Type.Label, modifier = Modifier.padding(horizontal = 4.dp))
+        IconBtn(Ph.CaretRight, "Próxima legenda", { cues.getOrNull(cur + 1)?.let { host.seek(it.startMs + 10) } }, size = 36.dp)
+        Spacer(Modifier.weight(1f))
+        Chip("Seguir o vídeo", follow, { follow = !follow })
+    }
     cues.forEachIndexed { k, cue ->
         val playing = positionMs >= cue.startMs && positionMs < cue.endMs
+        val chosen = k == cur
+        val req = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+        LaunchedEffect(chosen, follow) { if (chosen && follow) runCatching { req.bringIntoView() } }
         Column(
-            Modifier.fillMaxWidth().padding(top = 8.dp).card(RoundedCornerShape(12.dp))
-                .border(1.dp, if (playing) Palette.Signal.copy(alpha = 0.6f) else Palette.Line, RoundedCornerShape(12.dp)).padding(10.dp),
+            Modifier.fillMaxWidth().padding(top = 8.dp)
+                .bringIntoViewRequester(req)
+                .card(RoundedCornerShape(12.dp), selected = chosen)
+                .border(1.dp, if (playing || chosen) Palette.Signal.copy(alpha = 0.6f) else Palette.Line, RoundedCornerShape(12.dp))
+                .clickable { host.seek(cue.startMs + 10) }
+                .padding(10.dp),
         ) {
             Text(
                 fmtTime(cue.startMs), style = Type.Value.copy(color = if (playing) Palette.Signal else Palette.TextFaint, fontSize = Type.Small.fontSize),
@@ -1374,11 +1406,8 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
         }
         Spacer(Modifier.height(12.dp))
         val auto by vm.ui.collectAsState()
-        Toggle(
-            "É música (letra)", auto.musicMode ?: auto.audioOnly, { on -> vm.setMusicMode(on) },
-            hint = "Separa a voz antes de transcrever.",
-        )
-        Spacer(Modifier.height(8.dp))
+        SourcePicker(auto.audioSource, music = auto.audioOnly, onPick = vm::setAudioSource)
+        Spacer(Modifier.height(12.dp))
         Overline("Língua da legenda")
         Segmented(
             com.soundless.app.subtitles.Translation.entries.toList(), auto.translation, { it.label }, vm::setTranslation,
@@ -1391,7 +1420,8 @@ private fun GenerateCard(vm: SubtitlesViewModel, model: WhisperModel, language: 
             hint = "Ênfases com outra fonte e posição.")
         Toggle("Emojis automáticos", auto.autoEmoji, { on -> vm.setAutoEmoji(on) })
         Spacer(Modifier.height(8.dp))
-        PrimaryButton(Ph.Subtitles, if (vm.models.isReady(model)) "Gerar legendas" else "Baixar modelo e gerar", onClick = onGenerate)
+        PrimaryButton(Ph.Subtitles, if (vm.models.isReady(model)) "Gerar legendas" else "Baixar modelo e gerar", enabled = auto.audioSource != null, onClick = onGenerate)
+        if (auto.audioSource == null) Text("Escolha acima qual áudio usar.", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
         Text("O modelo é baixado uma vez (precisa de internet só nessa hora).", style = Type.Small, modifier = Modifier.padding(top = 8.dp))
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val accel = remember { com.soundless.app.subtitles.Whisper.acceleration(ctx) }
@@ -1454,4 +1484,36 @@ private fun LyricTool(vm: SubtitlesViewModel, v: com.soundless.app.core.LyricVid
         Chip("Tirar a imagem", false, { vm.setLyric(v.copy(imageUri = null)) }, icon = Ph.X)
     }
     
+}
+
+/**
+ * Qual áudio vira legenda. Nenhum vem marcado: o usuário decide antes de gerar.
+ * Vale só para a transcrição; o vídeo exportado não muda.
+ */
+@Composable
+internal fun SourcePicker(selected: SubSource?, music: Boolean, onPick: (SubSource) -> Unit) {
+    Overline("Qual áudio usar para escrever as legendas?")
+    val opts = if (music) SubSource.entries.toList() else listOf(SubSource.Original, SubSource.Treated, SubSource.Voice)
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        opts.forEach { o ->
+            val on = selected == o
+            Row(
+                Modifier.fillMaxWidth().card(RoundedCornerShape(14.dp), selected = on)
+                    .clickable { onPick(o) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(18.dp).clip(CircleShape)
+                        .border(2.dp, if (on) Palette.Signal else Palette.TextFaint, CircleShape)
+                        .padding(4.dp).clip(CircleShape).background(if (on) Palette.Signal else androidx.compose.ui.graphics.Color.Transparent),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(o.label, style = Type.Label)
+                    Text(o.detail, style = Type.Small)
+                }
+            }
+        }
+    }
+    Text("Isto não muda o som do vídeo exportado.", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
 }
