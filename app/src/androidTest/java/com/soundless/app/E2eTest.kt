@@ -1104,11 +1104,12 @@ class E2eTest {
             assertTrue("${k.name} vazio", x.isNotEmpty() && x.all { it.isFinite() } && x.maxOf { kotlin.math.abs(it) } > 0.5f)
         }
         val doc = SubtitleDoc(words("um dois três quatro cinco seis sete oito", 0, 500)).let { it.copy(style = it.style.copy(maxWordsPerLine = 2, maxLines = 1, sfx = com.soundless.app.core.SubSfx.Pop, sfxEvery = true)) }
-        val times = com.soundless.app.export.SfxTrack.cueTimes(doc, listOf(0L..4000L))
+        val evs = com.soundless.app.export.SfxTrack.events(doc, listOf(0L..4000L))
+        val times = evs.map { it.ms }
         log("sons em: $times")
         assertEquals(4, times.size)
         val f = File(ctx.cacheDir, "e2e_sfx.wav")
-        com.soundless.app.export.SfxTrack.writeTrack(f, com.soundless.app.core.SubSfx.Pop, -6f, times, 4000)
+        com.soundless.app.export.SfxTrack.writeTrack(f, evs, 4000)
         assertEquals(44L + 4000L * 32000 / 1000 * 2, f.length())
         // padrão: só nos destaques, nunca dois sons em menos de 2,5 s
         val long = SubtitleDoc(words((1..40).joinToString(" ") { "palavra$it" }, 0, 300)).let { it.copy(style = it.style.copy(maxWordsPerLine = 2, maxLines = 1, sfx = com.soundless.app.core.SubSfx.Whoosh)) }
@@ -1118,9 +1119,37 @@ class E2eTest {
         assertTrue(ev.size < cs.size / 2)
         for (k in 1 until ev.size) assertTrue(cs[ev[k]].startMs - cs[ev[k - 1]].startMs >= 2500)
         // com corte no meio, os instantes encolhem
-        val cut = com.soundless.app.export.SfxTrack.cueTimes(doc, listOf(0L..1000L, 2000L..4000L))
+        val cut = com.soundless.app.export.SfxTrack.events(doc, listOf(0L..1000L, 2000L..4000L)).map { it.ms }
         log("com corte: $cut")
         assertTrue(cut.last() < times.last())
+
+        // sons colocados à mão: só onde foram postos, com a duração escolhida
+        val S = com.soundless.app.core.SubSfx
+        val manual = SubtitleDoc(words("um dois três quatro", 0, 500)).copy(sounds = listOf(
+            com.soundless.app.core.SubSound(200, S.Riser, 2000, -8f),
+            com.soundless.app.core.SubSound(1500, S.AirHit),
+            com.soundless.app.core.SubSound(2600, S.Glitch, 300),
+        ))
+        val me = com.soundless.app.export.SfxTrack.events(manual, listOf(0L..1000L, 2000L..4000L))
+        log("à mão: $me")
+        // o do meio caiu no trecho cortado; o último vem 1 s antes por causa do corte
+        assertEquals(listOf(200L, 1600L), me.map { it.ms })
+        assertEquals(S.Riser, me[0].kind)
+        assertEquals(2000, com.soundless.app.core.SfxSynth.render(S.Riser, 32_000, 1f, 2000).size * 1000 / 32_000)
+        assertEquals(manual.sounds[0].endMs, 2200L)
+        // não esticável mantém a duração natural
+        assertEquals(S.AirHit.naturalMs.toLong(), com.soundless.app.core.SubSound(0, S.AirHit, 3000).lengthMs)
+        val back = com.soundless.app.subtitles.SubtitleStore.fromJson(org.json.JSONObject(com.soundless.app.subtitles.SubtitleStore.toJson(manual).toString()))
+        assertEquals(manual.sounds, back.sounds)
+        // só sons à mão (automático desligado) também geram trilha
+        val f2 = File(ctx.cacheDir, "e2e_sfx2.wav")
+        com.soundless.app.export.SfxTrack.writeTrack(f2, me, 3000)
+        assertTrue(f2.length() > 44)
+        // todos os sons da biblioteca em sequência (para ouvir): e2e_frames/sons.wav
+        val all = S.entries.filter { it != S.None }
+        var t = 0L
+        val reel = all.map { k -> com.soundless.app.export.SfxTrack.Ev(t, k, 0, -6f).also { t += k.naturalMs + 450 } }
+        com.soundless.app.export.SfxTrack.writeTrack(File(File(ctx.filesDir, "e2e_frames").apply { mkdirs() }, "sons.wav"), reel, t)
     }
 
     /** Projeto que perdeu o acesso: nome legível e reconhecimento do mesmo arquivo aberto de novo. */
@@ -1395,6 +1424,11 @@ class E2eTest {
             if (tapTool("Efeitos")) {
                 dev.swipe(dev.displayWidth / 2, dev.displayHeight * 9 / 10, dev.displayWidth / 2, dev.displayHeight * 6 / 10, 30)
                 shot("16_efeitos_baixo")
+            }
+            // sons à mão: colocar um no ponto do vídeo e ver o bloco na faixa de sons
+            if (runCatching { tapTool("Sons") }.getOrDefault(false)) {
+                shot("16b_sons")
+                if (runCatching { tap("Whoosh") }.getOrDefault(false)) { Thread.sleep(800); shot("16c_som_colocado") }
             }
         }
         // deitado: vídeo fixo de um lado, ferramentas do outro; o vídeo não pode ficar minúsculo

@@ -10,14 +10,42 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.tan
 
-/** Som que toca quando uma legenda entra. Sintetizado no aparelho: nada para baixar. */
-enum class SubSfx(val label: String) {
-    None("Sem som"),
-    Whoosh("Whoosh"),
-    Swoosh("Passagem"),
-    Pop("Pop"),
-    Click("Clique"),
-    Thump("Impacto"),
+/**
+ * Efeitos sonoros das legendas. Sintetizados no aparelho: nada para baixar.
+ * [naturalMs] é a duração normal; os que têm [stretch] esticam até onde você arrastar.
+ */
+enum class SubSfx(val label: String, val naturalMs: Int, val stretch: Boolean = false, val group: String = "Passagem") {
+    None("Sem som", 0),
+    Whoosh("Whoosh", 550, true),
+    Swoosh("Passagem", 300, true),
+    BassWhoosh("Whoosh grave", 650, true),
+    Reverse("Sugada", 700, true, "Passagem"),
+    Riser("Subida", 1200, true, "Passagem"),
+    TapeStop("Fita parando", 700, true, "Passagem"),
+    Thump("Impacto", 450, false, "Impacto"),
+    AirHit("Impacto com ar", 700, false, "Impacto"),
+    Crash("Batida longa", 1100, false, "Impacto"),
+    SubDrop("Grave caindo", 1000, true, "Impacto"),
+    Pop("Pop", 160, false, "Toque"),
+    Click("Clique", 60, false, "Toque"),
+    DoubleClick("Clique duplo", 160, false, "Toque"),
+    Shutter("Foto", 180, false, "Toque"),
+    Blips("Bips", 260, false, "Toque"),
+    Typing("Teclado", 800, true, "Toque"),
+    Ding("Ding", 1200, false, "Brilho"),
+    Sparkle("Brilho", 900, false, "Brilho"),
+    Zap("Zap", 800, true, "Brilho"),
+    Glitch("Glitch", 600, true, "Brilho"),
+    Boing("Boing", 600, false, "Brilho"),
+}
+
+/**
+ * Um som colocado à mão: começa em [atMs] (tempo do vídeo original) e vai até [atMs] + duração.
+ * [durMs] = 0 usa a duração natural do som.
+ */
+data class SubSound(val atMs: Long, val kind: SubSfx, val durMs: Int = 0, val db: Float = -12f) {
+    val lengthMs get() = (if (durMs > 0 && kind.stretch) durMs else kind.naturalMs).toLong()
+    val endMs get() = atMs + lengthMs
 }
 
 /**
@@ -26,15 +54,32 @@ enum class SubSfx(val label: String) {
  */
 object SfxSynth {
     /** Gera o som em [rate] Hz (mono, -1..1). [pitch] varia um pouco a cada vez (0.95..1.05). */
-    fun render(kind: SubSfx, rate: Int, pitch: Float = 1f): FloatArray {
+    fun render(kind: SubSfx, rate: Int, pitch: Float = 1f, durMs: Int = 0): FloatArray {
         val p = pitch.coerceIn(0.85f, 1.15f)
+        val d = (if (durMs > 0 && kind.stretch) durMs else kind.naturalMs).coerceIn(40, 8000) / 1000f
         val out = when (kind) {
             SubSfx.None -> return FloatArray(0)
-            SubSfx.Whoosh -> whoosh(rate, 0.55f, 260f * p, 2600f * p, body = 0.35f)
-            SubSfx.Swoosh -> whoosh(rate, 0.30f, 900f * p, 5200f * p, body = 0.1f)
+            SubSfx.Whoosh -> whoosh(rate, d, 260f * p, 2600f * p, body = 0.35f)
+            SubSfx.Swoosh -> whoosh(rate, d, 900f * p, 5200f * p, body = 0.1f)
+            SubSfx.BassWhoosh -> whoosh(rate, d, 110f * p, 900f * p, body = 0.9f)
+            SubSfx.Reverse -> reverse(rate, d, p)
+            SubSfx.Riser -> riser(rate, d, p)
+            SubSfx.TapeStop -> tapeStop(rate, d, p)
             SubSfx.Pop -> pop(rate, p)
             SubSfx.Click -> click(rate, p)
+            SubSfx.DoubleClick -> overlay(rate, 0.16f, listOf(0f to click(rate, p), 0.085f to click(rate, p * 0.92f)))
+            SubSfx.Shutter -> shutter(rate, p)
+            SubSfx.Blips -> blips(rate, p)
+            SubSfx.Typing -> typing(rate, d, p)
             SubSfx.Thump -> thump(rate, p)
+            SubSfx.AirHit -> airHit(rate, p)
+            SubSfx.Crash -> crash(rate, p)
+            SubSfx.SubDrop -> subDrop(rate, d, p)
+            SubSfx.Ding -> ding(rate, p)
+            SubSfx.Sparkle -> sparkle(rate, p)
+            SubSfx.Zap -> zap(rate, d, p)
+            SubSfx.Glitch -> glitch(rate, d, p)
+            SubSfx.Boing -> boing(rate, p)
         }
         fadeEdges(out, rate)
         normalize(out, 0.8f)
@@ -122,6 +167,241 @@ object SfxSynth {
             out[i] = kotlin.math.tanh(x * 1.6f) / norm
         }
         return out
+    }
+
+    /** Soma clipes em instantes (s) dentro de um som de [dur] s. */
+    private fun overlay(rate: Int, dur: Float, parts: List<Pair<Float, FloatArray>>): FloatArray {
+        val n = max((rate * dur).toInt(), parts.maxOf { (rate * it.first).toInt() + it.second.size })
+        val out = FloatArray(n)
+        for ((at, c) in parts) { val o = (rate * at).toInt(); for (i in c.indices) if (o + i < n) out[o + i] += c[i] }
+        return out
+    }
+
+    /** Sugada: whoosh ao contrário, cresce até o fim e fecha com uma batida curta. */
+    private fun reverse(rate: Int, dur: Float, p: Float): FloatArray {
+        val n = (rate * dur).toInt()
+        val out = FloatArray(n)
+        val noise = pink(n, 0x3C1L)
+        val bp = Svf(); val low = Svf()
+        for (i in 0 until n) {
+            val t = i / n.toFloat()
+            val env = t.pow(2.6f) * (if (t > 0.97f) (1f - t) / 0.03f else 1f)
+            val f = 300f * p * (4200f / 300f).pow(t)
+            out[i] = (bp.band(noise[i], f, 1.2f, rate) + low.low(noise[i], 160f, 0.8f, rate) * 1.5f) * env
+        }
+        val hit = thump(rate, p)
+        val at = (n - rate * 0.02f).toInt().coerceAtLeast(0)
+        val res = FloatArray(at + hit.size)
+        for (i in 0 until n) res[i] += out[i]
+        for (i in hit.indices) res[at + i] += hit[i] * 0.6f
+        return res
+    }
+
+    /** Subida: ruído e um tom que sobem juntos, criando expectativa; corta seco no fim. */
+    private fun riser(rate: Int, dur: Float, p: Float): FloatArray {
+        val n = (rate * dur).toInt()
+        val out = FloatArray(n)
+        val noise = pink(n, 0x5E5L)
+        val bp = Svf()
+        var ph = 0.0; var ph2 = 0.0
+        for (i in 0 until n) {
+            val t = i / n.toFloat()
+            val env = t * t * (if (t > 0.985f) (1f - t) / 0.015f else 1f)
+            val f = 300f * p * (6000f / 300f).pow(t)
+            val tf = 180f * p * (1100f / 180f).pow(t)
+            ph += 2.0 * PI * tf / rate; ph2 += 2.0 * PI * tf * 1.007 / rate
+            val tone = (sin(ph) + sin(ph2)).toFloat() * 0.25f
+            out[i] = (bp.band(noise[i], f, 1.6f, rate) * 1.2f + tone) * env
+        }
+        return out
+    }
+
+    /** Fita parando: o som desacelera e cai de tom até parar. */
+    private fun tapeStop(rate: Int, dur: Float, p: Float): FloatArray {
+        val n = (rate * dur).toInt()
+        val out = FloatArray(n)
+        val lp = Svf()
+        var ph = 0.0
+        for (i in 0 until n) {
+            val t = i / n.toFloat()
+            val sp = (1f - t).pow(1.6f)
+            ph += 2.0 * PI * 330f * p * sp / rate
+            val saw = (2.0 * ((ph / (2 * PI)) % 1.0) - 1.0).toFloat()
+            out[i] = lp.low(saw, 200f + 5000f * sp, 0.9f, rate) * (1f - exp(-t * 80f)) * (0.3f + 0.7f * sp)
+        }
+        return out
+    }
+
+    /** Foto: obturador, dois estalos com um sopro de ruído entre eles. */
+    private fun shutter(rate: Int, p: Float): FloatArray {
+        val n = (rate * 0.18f).toInt()
+        val noise = pink(n, 0xF07L)
+        val bp = Svf()
+        val air = FloatArray(n) { i -> val t = i / rate.toFloat(); bp.band(noise[i], 2600f * p, 1.2f, rate) * exp(-t * 60f) * 0.6f }
+        return overlay(rate, 0.18f, listOf(0f to click(rate, p * 0.8f), 0f to air, 0.075f to click(rate, p * 0.65f)))
+    }
+
+    /** Bips: três toques agudos em sequência, como notificação. */
+    private fun blips(rate: Int, p: Float): FloatArray {
+        fun ping(f: Float): FloatArray {
+            val n = (rate * 0.07f).toInt(); var ph = 0.0
+            return FloatArray(n) { i -> val t = i / rate.toFloat(); ph += 2.0 * PI * f / rate; sin(ph).toFloat() * (1f - exp(-t * 3000f)) * exp(-t * 45f) }
+        }
+        return overlay(rate, 0.26f, listOf(0f to ping(1760f * p), 0.075f to ping(2350f * p), 0.15f to ping(2960f * p)))
+    }
+
+    /** Teclado: teclas batendo em ritmo irregular durante todo o som. */
+    private fun typing(rate: Int, dur: Float, p: Float): FloatArray {
+        val parts = mutableListOf<Pair<Float, FloatArray>>()
+        var t = 0f; var seed = 0xA11L
+        fun rnd(): Float { seed = seed * 6364136223846793005L + 1442695040888963407L; return ((seed ushr 33) and 0xFFFF) / 65535f }
+        while (t < dur - 0.04f) {
+            val n = (rate * 0.04f).toInt()
+            val nz = pink(n, seed)
+            val bp = Svf(); val lp = Svf()
+            val f = (2400f + 1400f * rnd()) * p
+            var ph = 0.0
+            val key = FloatArray(n) { i ->
+                val tt = i / rate.toFloat()
+                ph += 2.0 * PI * 210f * p / rate
+                bp.band(nz[i], f, 2f, rate) * exp(-tt * 220f) + lp.low(sin(ph).toFloat(), 400f, 0.7f, rate) * exp(-tt * 90f) * 0.5f
+            }
+            parts += t to key
+            t += 0.05f + 0.07f * rnd()
+        }
+        return overlay(rate, dur, parts)
+    }
+
+    /** Impacto com ar: o grave do impacto com um sopro brilhante por cima. */
+    private fun airHit(rate: Int, p: Float): FloatArray {
+        val n = (rate * 0.7f).toInt()
+        val noise = pink(n, 0xA1EL)
+        val hp = Svf()
+        val air = FloatArray(n) { i -> val t = i / rate.toFloat(); hp.band(noise[i], 4200f * p, 0.7f, rate) * (1f - exp(-t * 900f)) * exp(-t * 7f) * 0.9f }
+        return overlay(rate, 0.7f, listOf(0f to thump(rate, p), 0f to air))
+    }
+
+    /** Batida longa: estouro de ruído largo que vai escurecendo, com grave por baixo. */
+    private fun crash(rate: Int, p: Float): FloatArray {
+        val n = (rate * 1.1f).toInt()
+        val out = FloatArray(n)
+        val noise = pink(n, 0xC4AL)
+        val lp = Svf()
+        var ph = 0.0
+        for (i in 0 until n) {
+            val t = i / rate.toFloat()
+            val cut = 1800f + 8000f * exp(-t * 4f)
+            ph += 2.0 * PI * (46f + 40f * exp(-t * 20f)) * p / rate
+            val body = lp.low(noise[i], cut, 0.7f, rate) * exp(-t * 3.6f)
+            val sub = sin(ph).toFloat() * exp(-t * 6f) * 0.8f
+            out[i] = (body + sub) * (1f - exp(-t * 1500f))
+        }
+        return out
+    }
+
+    /** Grave caindo: um tom grave que despenca e treme o alto-falante. */
+    private fun subDrop(rate: Int, dur: Float, p: Float): FloatArray {
+        val n = (rate * dur).toInt()
+        val out = FloatArray(n)
+        var ph = 0.0
+        val norm = kotlin.math.tanh(2f)
+        for (i in 0 until n) {
+            val t = i / n.toFloat()
+            ph += 2.0 * PI * (34f + 120f * exp(-t * 4.5f)) * p / rate
+            val env = (1f - exp(-t * dur * 400f)) * (1f - t).pow(1.3f)
+            out[i] = kotlin.math.tanh(sin(ph).toFloat() * 2f * env) / norm
+        }
+        return out
+    }
+
+    /** Ding: sino limpo com parciais de metal, cauda longa. */
+    private fun ding(rate: Int, p: Float): FloatArray {
+        val n = (rate * 1.2f).toInt()
+        val ratios = floatArrayOf(1f, 2.76f, 5.4f, 8.93f)
+        val amps = floatArrayOf(1f, 0.45f, 0.25f, 0.12f)
+        val dec = floatArrayOf(3.2f, 5f, 8f, 12f)
+        val f0 = 1320f * p
+        return FloatArray(n) { i ->
+            val t = i / rate.toFloat()
+            var v = 0f
+            for (k in ratios.indices) v += sin(2.0 * PI * f0 * ratios[k] * t).toFloat() * amps[k] * exp(-t * dec[k])
+            v * (1f - exp(-t * 2500f))
+        }
+    }
+
+    /** Brilho: chuva de toques agudos de cristal, cintilando. */
+    private fun sparkle(rate: Int, p: Float): FloatArray {
+        val parts = mutableListOf<Pair<Float, FloatArray>>()
+        var seed = 0x5A7L
+        fun rnd(): Float { seed = seed * 6364136223846793005L + 1442695040888963407L; return ((seed ushr 33) and 0xFFFF) / 65535f }
+        repeat(11) { k ->
+            val f = (2800f + 6000f * rnd()) * p
+            val at = 0.28f * (k / 10f) + 0.04f * rnd()
+            val n = (rate * 0.6f).toInt()
+            val dec = 7f + 6f * rnd()
+            val c = FloatArray(n) { i -> val t = i / rate.toFloat(); sin(2.0 * PI * f * t).toFloat() * exp(-t * dec) * (1f - exp(-t * 3000f)) * 0.5f }
+            parts += at to c
+        }
+        return overlay(rate, 0.9f, parts)
+    }
+
+    /** Zap: tom zumbido de ficção científica, com vibrato e queda de tom no fim. */
+    private fun zap(rate: Int, dur: Float, p: Float): FloatArray {
+        val n = (rate * dur).toInt()
+        val out = FloatArray(n)
+        val bp = Svf()
+        var ph = 0.0
+        for (i in 0 until n) {
+            val t = i / n.toFloat()
+            val f = 660f * p * (1f + 0.02f * sin(2.0 * PI * 7.0 * t * dur).toFloat()) * (1f - 0.18f * t * t)
+            ph += 2.0 * PI * f / rate
+            val saw = (2.0 * ((ph / (2 * PI)) % 1.0) - 1.0).toFloat()
+            val env = (1f - exp(-t * dur * 60f)) * (if (t > 0.7f) (1f - t) / 0.3f else 1f)
+            out[i] = (bp.band(saw, 1800f * p, 0.8f, rate) + saw * 0.15f) * env
+        }
+        return out
+    }
+
+    /** Glitch: cortes digitais picados (ruído, tons e silêncios em sequência). */
+    private fun glitch(rate: Int, dur: Float, p: Float): FloatArray {
+        val n = (rate * dur).toInt()
+        val out = FloatArray(n)
+        var seed = 0x611L
+        fun rnd(): Float { seed = seed * 6364136223846793005L + 1442695040888963407L; return ((seed ushr 33) and 0xFFFF) / 65535f }
+        val noise = pink(n, 0x9E7L)
+        var i = 0
+        while (i < n) {
+            val len = (rate * (0.02f + 0.035f * rnd())).toInt().coerceAtLeast(1)
+            val mode = (rnd() * 4).toInt()
+            val f = (200f + 2200f * rnd()) * p
+            val hold = 1 + (rnd() * 10).toInt()
+            var held = 0f
+            for (j in 0 until len) {
+                if (i + j >= n) break
+                val t = (i + j) / rate.toFloat()
+                val v = when (mode) {
+                    0 -> noise[i + j] * 1.6f
+                    1 -> if (sin(2.0 * PI * f * t) > 0) 0.5f else -0.5f
+                    2 -> 0f
+                    else -> { if (j % hold == 0) held = noise[i + j] * 2f; held }
+                }
+                out[i + j] = v
+            }
+            i += len
+        }
+        return out
+    }
+
+    /** Boing: mola, um tom que balança e assenta. */
+    private fun boing(rate: Int, p: Float): FloatArray {
+        val n = (rate * 0.6f).toInt()
+        var ph = 0.0
+        return FloatArray(n) { i ->
+            val t = i / rate.toFloat()
+            val f = 210f * p * (1f + 0.55f * sin(2.0 * PI * 13.0 * t).toFloat() * exp(-t * 4f)) * (1f + 0.3f * t)
+            ph += 2.0 * PI * f / rate
+            (sin(ph) + 0.3 * sin(2 * ph)).toFloat() * (1f - exp(-t * 600f)) * exp(-t * 4.5f)
+        }
     }
 
     /** Ruído rosa (Paul Kellet): mais natural ao ouvido que o ruído branco. */

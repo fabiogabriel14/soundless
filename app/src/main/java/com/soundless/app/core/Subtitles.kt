@@ -360,6 +360,8 @@ data class SubtitleDoc(
     val sourceLanguage: String? = null,
     /** Áudio que gerou as legendas: "original", "tratado" ou "voz" (separada da música). */
     val audioSource: String? = null,
+    /** Sons colocados à mão (whoosh, impacto...), cada um no lugar e com a duração escolhidos. */
+    val sounds: List<SubSound> = emptyList(),
 ) {
     val isEmpty get() = words.isEmpty() && hook == null
 
@@ -392,7 +394,10 @@ data class SubtitleDoc(
     /** Sem as palavras que caem em trechos cortados do vídeo. */
     fun without(removed: List<LongRange>): SubtitleDoc {
         if (removed.isEmpty()) return this
-        return copy(words = words.filter { w -> val mid = (w.startMs + w.endMs) / 2; removed.none { mid in it } })
+        return copy(
+            words = words.filter { w -> val mid = (w.startMs + w.endMs) / 2; removed.none { mid in it } },
+            sounds = sounds.filter { s -> removed.none { s.atMs in it } },
+        )
     }
 
     /**

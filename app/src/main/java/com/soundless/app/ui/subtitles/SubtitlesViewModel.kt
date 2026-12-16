@@ -218,25 +218,92 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     private var sfxStarts: LongArray = LongArray(0)
     private var lastHead = -1L
 
-    /** Chamado a cada quadro da prévia: toca o som quando uma legenda entra. */
+    /** Sons da prévia em ordem de tempo: os automáticos (se ligados) e os colocados à mão. */
+    private var sfxEvents: List<com.soundless.app.core.SubSound> = emptyList()
+
+    /** Chamado a cada quadro da prévia: toca cada som quando o cursor passa pelo começo dele. */
     fun onPlayhead(ms: Long, playing: Boolean) {
         val d = _ui.value.doc
-        if (d == null || d.style.sfx == com.soundless.app.core.SubSfx.None) { lastHead = ms; return }
+        if (d == null || (d.style.sfx == com.soundless.app.core.SubSfx.None && d.sounds.isEmpty())) { lastHead = ms; return }
         if (sfxDoc !== d) {
             sfxDoc = d
             val cues = d.cues()
-            sfxStarts = com.soundless.app.core.SfxSynth.events(d, cues).map { cues[it].startMs }.toLongArray()
-            sfx.prepare(d.style.sfx)
+            val auto = if (d.style.sfx == com.soundless.app.core.SubSfx.None) emptyList()
+            else com.soundless.app.core.SfxSynth.events(d, cues).map { com.soundless.app.core.SubSound(cues[it].startMs, d.style.sfx, 0, d.style.sfxDb) }
+            sfxEvents = (auto + d.sounds).sortedBy { it.atMs }
+            sfxStarts = sfxEvents.map { it.atMs }.toLongArray()
+            sfxEvents.distinctBy { it.kind to it.durMs }.forEach { sfx.prepare(it.kind, it.durMs) }
         }
         val prev = lastHead
         lastHead = ms
         if (!playing || prev < 0 || ms <= prev || ms - prev > 400) return
-        val k = java.util.Arrays.binarySearch(sfxStarts, prev + 1).let { if (it < 0) -it - 1 else it }
-        if (k < sfxStarts.size && sfxStarts[k] <= ms) sfx.play(d.style.sfx, d.style.sfxDb, k)
+        var k = java.util.Arrays.binarySearch(sfxStarts, prev + 1).let { if (it < 0) -it - 1 else it }
+        while (k < sfxStarts.size && sfxStarts[k] <= ms) {
+            val e = sfxEvents[k]
+            sfx.play(e.kind, e.db, k, e.durMs)
+            k++
+        }
     }
 
     /** Toca o som escolhido uma vez (ao escolher na lista). */
-    fun previewSfx(kind: com.soundless.app.core.SubSfx, db: Float) = sfx.play(kind, db, 0)
+    fun previewSfx(kind: com.soundless.app.core.SubSfx, db: Float, durMs: Int = 0) = sfx.play(kind, db, 0, durMs)
+
+    // ---------- sons colocados à mão ----------
+    /** Som selecionado na faixa de sons (-1 = nenhum). */
+    val soundSel = androidx.compose.runtime.mutableIntStateOf(-1)
+
+    private fun setSounds(list: List<com.soundless.app.core.SubSound>, select: com.soundless.app.core.SubSound? = null) {
+        val d = _ui.value.doc ?: return
+        // a ordem da lista não muda ao arrastar (o índice do som selecionado fica estável);
+        // a prévia e a exportação ordenam por tempo por conta própria
+        setDoc(d.copy(sounds = list), coalesce = select != null && list.size == d.sounds.size)
+        soundSel.intValue = select?.let { s -> list.indexOf(s) } ?: soundSel.intValue.coerceAtMost(list.lastIndex)
+    }
+
+    /**
+     * Coloca um som: na palavra escolhida (se houver) ou no cursor. Sons de passagem terminam
+     * na palavra, para o "whoosh" chegar junto com ela; impactos e toques começam nela.
+     */
+    fun addSound(kind: com.soundless.app.core.SubSfx, positionMs: Long) {
+        val d = _ui.value.doc ?: return
+        val anchor = _ui.value.selected?.let { d.words.getOrNull(it)?.startMs } ?: positionMs
+        val s = com.soundless.app.core.SubSound(0, kind, 0, -12f)
+        val at = if (kind.group == "Passagem") anchor - s.lengthMs * 7 / 10 else anchor - 20
+        val snd = s.copy(atMs = at.coerceAtLeast(0))
+        setSounds(d.sounds + snd, snd)
+        previewSfx(kind, snd.db)
+    }
+
+    fun changeSound(i: Int, f: (com.soundless.app.core.SubSound) -> com.soundless.app.core.SubSound) {
+        val d = _ui.value.doc ?: return
+        val cur = d.sounds.getOrNull(i) ?: return
+        val next = f(cur)
+        setSounds(d.sounds.toMutableList().also { it[i] = next }, next)
+    }
+
+    fun removeSound(i: Int) {
+        val d = _ui.value.doc ?: return
+        if (i !in d.sounds.indices) return
+        soundSel.intValue = -1
+        setSounds(d.sounds.filterIndexed { k, _ -> k != i })
+    }
+
+    fun clearSounds() { soundSel.intValue = -1; setSounds(emptyList()) }
+
+    /** Um som em cada palavra de destaque (sem repetir em menos de 1,2 s). Depois cada um é editável. */
+    fun soundsOnAccents(kind: com.soundless.app.core.SubSfx) {
+        val d = _ui.value.doc ?: return
+        val base = com.soundless.app.core.SubSound(0, kind, 0, -12f)
+        var last = Long.MIN_VALUE / 2
+        val add = d.words.filter { com.soundless.app.core.DynamicLayout.isAccent(it) }.mapNotNull { w ->
+            if (w.startMs - last < 1200) return@mapNotNull null
+            last = w.startMs
+            val at = if (kind.group == "Passagem") w.startMs - base.lengthMs * 7 / 10 else w.startMs - 20
+            base.copy(atMs = at.coerceAtLeast(0))
+        }
+        // o automático sai: agora cada som está no lugar e pode ser mudado ou apagado
+        setDoc(d.copy(sounds = d.sounds + add, style = d.style.copy(sfx = com.soundless.app.core.SubSfx.None)))
+    }
 
     // ---------- linha do tempo das legendas ----------
     /**

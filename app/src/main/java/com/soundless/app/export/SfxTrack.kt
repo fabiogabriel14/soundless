@@ -11,48 +11,66 @@ import java.nio.ByteOrder
 
 /** Sons de entrada das legendas no vídeo exportado. */
 object SfxTrack {
-    /** Instantes (no vídeo final, ms) em que cada legenda aparece. */
-    fun cueTimes(subs: SubtitleDoc, segments: List<LongRange>): List<Long> {
-        val out = ArrayList<Long>()
-        val cues = subs.cues()
-        for (c in SfxSynth.events(subs, cues).map { cues[it] }) {
-            var offset = 0L
-            var mapped: Long? = null
-            for (seg in segments) {
-                if (c.startMs < seg.first) { mapped = offset; break }
-                if (c.startMs <= seg.last) { mapped = offset + (c.startMs - seg.first); break }
-                offset += seg.last - seg.first
-            }
-            mapped?.let { if (out.isEmpty() || it - out.last() > 60) out += it }
+    /** Um som na trilha final: instante (ms, no vídeo final), tipo, duração e volume. */
+    data class Ev(val ms: Long, val kind: SubSfx, val durMs: Int, val db: Float)
+
+    /** Instante no vídeo final de um tempo do original; null se caiu num trecho cortado. */
+    private fun mapTime(ms: Long, segments: List<LongRange>, snapForward: Boolean): Long? {
+        var offset = 0L
+        for (seg in segments) {
+            if (ms < seg.first) return if (snapForward) offset else null
+            if (ms <= seg.last) return offset + (ms - seg.first)
+            offset += seg.last - seg.first
         }
-        return out
+        return null
     }
 
-    private fun clips(kind: SubSfx, rate: Int, n: Int): List<FloatArray> = (0 until 6).map { SfxSynth.render(kind, rate, SfxSynth.pitchFor(it + n)) }
+    /** Todos os sons: os automáticos (se ligados) e os colocados à mão, já no tempo final. */
+    fun events(subs: SubtitleDoc, segments: List<LongRange>): List<Ev> {
+        val out = ArrayList<Ev>()
+        if (subs.style.sfx != SubSfx.None) {
+            val cues = subs.cues()
+            var last = Long.MIN_VALUE / 2
+            for (c in SfxSynth.events(subs, cues).map { cues[it] }) {
+                val m = mapTime(c.startMs, segments, true) ?: continue
+                if (m - last > 60) { out += Ev(m, subs.style.sfx, 0, subs.style.sfxDb); last = m }
+            }
+        }
+        for (s in subs.sounds) {
+            // som que começa antes do vídeo (ex.: whoosh antes da 1ª palavra) entra no início
+            val m = mapTime(s.atMs, segments, s.atMs < (segments.firstOrNull()?.first ?: 0L)) ?: continue
+            out += Ev(m, s.kind, s.durMs, s.db)
+        }
+        return out.sortedBy { it.ms }
+    }
 
-    /** Trilha só com os sons, do tamanho exato do vídeo final (mono, 22 kHz: leve até em vídeos longos). */
-    fun writeTrack(file: File, kind: SubSfx, db: Float, times: List<Long>, totalMs: Long, rate: Int = 32_000) {
-        val g = SfxSynth.gain(db)
-        val sounds = clips(kind, rate, 0)
+    private val cache = HashMap<String, FloatArray>()
+    private fun clip(e: Ev, rate: Int, k: Int): FloatArray {
+        val d = if (e.kind.stretch) e.durMs else 0
+        val v = k % 6
+        return cache.getOrPut("${e.kind}_${d}_${rate}_$v") { SfxSynth.render(e.kind, rate, SfxSynth.pitchFor(v), d) }
+    }
+
+    /** Trilha só com os sons, do tamanho exato do vídeo final (mono, 32 kHz: leve até em vídeos longos). */
+    fun writeTrack(file: File, events: List<Ev>, totalMs: Long, rate: Int = 32_000) {
         val total = (totalMs * rate / 1000).toInt().coerceAtLeast(1)
-        val starts = times.map { (it * rate / 1000).toInt() }
+        val sounds = events.mapIndexed { k, e -> clip(e, rate, k) }
+        val gains = events.map { SfxSynth.gain(it.db) }
+        val starts = events.map { (it.ms * rate / 1000).toInt() }
         WavWriter(file, rate, 1, bits = 16).use { w ->
             val chunk = FloatArray(rate)
             var pos = 0
-            var first = 0
             while (pos < total) {
                 val len = minOf(chunk.size, total - pos)
                 java.util.Arrays.fill(chunk, 0f)
-                // eventos que tocam neste pedaço
-                while (first < starts.size && starts[first] + sounds[first % sounds.size].size < pos) first++
-                var k = first
-                while (k < starts.size && starts[k] < pos + len) {
-                    val s = sounds[k % sounds.size]
+                for (k in starts.indices) {
+                    val s = sounds[k]
+                    if (starts[k] >= pos + len || starts[k] + s.size <= pos) continue
                     val from = maxOf(pos, starts[k])
                     val to = minOf(pos + len, starts[k] + s.size)
-                    for (i in from until to) chunk[i - pos] += s[i - starts[k]] * g
-                    k++
+                    for (i in from until to) chunk[i - pos] += s[i - starts[k]] * gains[k]
                 }
+                for (i in 0 until len) chunk[i] = chunk[i].coerceIn(-1f, 1f)
                 w.write(chunk, len)
                 pos += len
             }
@@ -60,7 +78,7 @@ object SfxTrack {
     }
 
     /** Mistura os sons dentro de um WAV PCM existente (16 ou 24 bits), no lugar. */
-    fun mixInto(wav: File, kind: SubSfx, db: Float, times: List<Long>) {
+    fun mixInto(wav: File, events: List<Ev>) {
         RandomAccessFile(wav, "rw").use { raf ->
             val hdr = ByteArray(44)
             raf.readFully(hdr)
@@ -72,11 +90,10 @@ object SfxTrack {
             val bps = bits / 8
             val frameBytes = bps * channels
             val dataLen = raf.length() - 44
-            val g = SfxSynth.gain(db)
-            val sounds = clips(kind, rate, 0)
-            times.forEachIndexed { k, ms ->
-                val s = sounds[k % sounds.size]
-                val start = ms * rate / 1000 * frameBytes
+            events.forEachIndexed { k, e ->
+                val s = clip(e, rate, k)
+                val g = SfxSynth.gain(e.db)
+                val start = e.ms * rate / 1000 * frameBytes
                 if (start >= dataLen) return@forEachIndexed
                 val bytes = minOf(s.size.toLong() * frameBytes, dataLen - start).toInt()
                 val buf = ByteArray(bytes)

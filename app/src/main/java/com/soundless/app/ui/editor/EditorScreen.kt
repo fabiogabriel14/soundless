@@ -207,6 +207,9 @@ fun EditorScreen(
                 var handleOpen by remember { mutableStateOf<Boolean?>(null) }
                 val tlView = remember(media.uri) { com.soundless.app.ui.components.TimelineView() }
                 val fxLane = cutting && media.hasVideo
+                // em Legendas, com algum som colocado: faixa de sons embaixo da onda
+                val sounds = su.doc?.sounds.orEmpty()
+                val soundLane = tab == 2 && sounds.isNotEmpty()
                 handleOpen?.let { isStart -> TrimFineBar(vm, u, media.durationMs, isStart) { handleOpen = null } }
                 val track: @Composable () -> Unit = {
                     Timeline(
@@ -216,7 +219,7 @@ fun EditorScreen(
                         vm::seekTo, vm::setTrim,
                         // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
                         // (em Cortes a onda fica mais baixa e a faixa de efeitos ocupa o resto)
-                        Modifier.fillMaxWidth().height(if (!media.hasVideo) (if (compact) 56.dp else 96.dp) else if (fxLane) (if (compact) 20.dp else 26.dp) else if (compact) 34.dp else 52.dp),
+                        Modifier.fillMaxWidth().height(if (!media.hasVideo) (if (compact) 56.dp else 96.dp) else if (fxLane || soundLane) (if (compact) 20.dp else 26.dp) else if (compact) 34.dp else 52.dp),
                         cuts = u.cuts.marks,
                         onToggleCut = if (cutting) vm::toggleCut else null,
                         playing = playing,
@@ -235,6 +238,13 @@ fun EditorScreen(
                         onSelect = { k -> vm.fxSel.intValue = k },
                         onChange = { k, f -> vm.changeFx(k) { f } },
                         onSeek = vm::seekTo,
+                    )
+                    if (soundLane) com.soundless.app.ui.subtitles.SoundLane(
+                        sounds, subs.soundSel.intValue, tlView,
+                        onSelect = { k -> subs.soundSel.intValue = k },
+                        onChange = { k, snd -> subs.changeSound(k) { snd } },
+                        onSeek = vm::seekTo,
+                        height = if (compact) 22.dp else 26.dp,
                     )
                 }
                 if (compact) {
