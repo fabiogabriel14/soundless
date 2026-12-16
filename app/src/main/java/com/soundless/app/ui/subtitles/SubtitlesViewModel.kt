@@ -283,7 +283,6 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                 lyric = lyricStore.get(media.uri), musicMode = null, audioOnly = !media.hasVideo,
             )
         }
-        }
         loadPreviewFrame(media)
     }
 
