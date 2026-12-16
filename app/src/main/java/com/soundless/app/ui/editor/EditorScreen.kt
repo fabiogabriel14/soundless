@@ -340,6 +340,7 @@ fun EditorScreen(
                 }
                 toolsPart(Modifier.weight(if (tallVideo) 0.6f else 0.45f).fillMaxHeight().padding(end = 8.dp), false)
             }
+        }
     }
     }
 }
