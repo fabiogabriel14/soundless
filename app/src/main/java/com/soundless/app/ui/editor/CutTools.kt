@@ -330,8 +330,8 @@ private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit
 private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
     val e = u.edit
     val list = u.cuts.fx
+    // a lista chega um instante depois da mudança: a seleção não é zerada aqui
     var sel by vm.fxSel
-    if (sel >= list.size) sel = -1
     var library by remember { mutableStateOf(false) }
     if (library) FxLibraryDialog(vm, onPick = { tpl -> library = false; vm.addFx(tpl) }, onClose = { library = false })
 

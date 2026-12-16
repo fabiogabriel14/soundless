@@ -51,6 +51,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.soundless.app.core.CamFx
 import com.soundless.app.core.CamMove
 import com.soundless.app.core.Ease
@@ -203,10 +204,10 @@ fun FxNowPill(fx: List<CamFx>, positionMs: Long) {
         Row(
             Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f))
                 .border(1.dp, fxColor(f.move).copy(alpha = 0.8f), RoundedCornerShape(50))
-                .padding(horizontal = 12.dp, vertical = 5.dp),
+                .padding(horizontal = 9.dp, vertical = 3.dp),
         ) {
-            Text("${f.move.label} · ${String.format(java.util.Locale.US, "%.1f s", (f.endMs - f.atMs) / 1000f).replace('.', ',')}",
-                style = Type.Small.copy(color = Color.White))
+            Text("${fxShort(f.move)} · ${String.format(java.util.Locale.US, "%.1f s", (f.endMs - f.atMs) / 1000f).replace('.', ',')}",
+                style = Type.Small.copy(color = Color.White, fontSize = 11.sp), maxLines = 1, softWrap = false)
         }
     }
 }

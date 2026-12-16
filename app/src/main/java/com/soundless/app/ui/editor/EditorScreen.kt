@@ -166,15 +166,8 @@ fun EditorScreen(
     var stageFrac by rememberSaveable { mutableStateOf(if (screenH < 720) 0.27f else 0.32f) }
     val maxStage = (screenH * if (keyboard) 0.22f else stageFrac).dp
 
-    Box(Modifier.fillMaxSize()) {
-    // fundo ambiente: um quadro do próprio vídeo, minúsculo e ampliado (desfoque de graça)
-    AmbientBackdrop(media)
-    Column(Modifier.fillMaxSize()) {
-        // desfazer/refazer do topo são do áudio: só aparecem na aba Áudio (dá espaço ao nome do arquivo)
-        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = tab == 0)
-
-        // ---------- área fixa ----------
-        Column(Modifier.padding(horizontal = 12.dp)) {
+    // ---------- partes do editor (montadas em pé ou deitado) ----------
+    val stagePart: @Composable (Dp) -> Unit = { maxStage ->
             if (media.hasVideo) {
                 VideoStage(vm, media, u.monitor, modeColor, maxStage, (screenH * 0.55f).dp, u.edit.frame.aspect) {
                     overlay()
@@ -206,6 +199,8 @@ fun EditorScreen(
                     Box(Modifier.padding(8.dp)) { ModeBadge(u.monitor, modeColor) }
                 }
             }
+    }
+    val timelinePart: @Composable () -> Unit = {
             if (!keyboard) {
                 Spacer(Modifier.height(6.dp))
                 val cutting = tab == 1
@@ -246,18 +241,12 @@ fun EditorScreen(
                     ClipWarning(vm, playing)
                 }
             }
-        }
-        // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
-        LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
-
-        // ---------- folha de vidro com as ferramentas ----------
+    }
+    val toolsPart: @Composable (Modifier, Boolean) -> Unit = { sheetMod, showHandle ->
         Column(
-            Modifier
-                .weight(1f)
-                .padding(top = 4.dp)
-                .glass(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+            sheetMod.glass(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
         ) {
-            if (!keyboard) StageHandle(
+            if (!keyboard && showHandle) StageHandle(
                 onDrag = { dy -> stageFrac = (stageFrac + dy / screenH).coerceIn(0.16f, 0.55f) },
                 onToggle = { stageFrac = if (stageFrac < 0.38f) 0.48f else 0.3f },
             )
@@ -283,6 +272,55 @@ fun EditorScreen(
                         2 -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks)
                         else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
                     }
+                }
+            }
+        }
+    }
+
+    // Deitado (largura de sobra): vídeo fixo de um lado, ferramentas do outro.
+    val conf = LocalConfiguration.current
+    val landscape = conf.screenWidthDp > conf.screenHeightDp && conf.screenWidthDp >= 560
+    // vídeo em pé numa tela deitada: a linha do tempo vai para o lado das ferramentas
+    val tallVideo = (u.edit.frame.aspect ?: (if (media.displayWidth > 0 && media.displayHeight > 0) media.displayWidth.toFloat() / media.displayHeight else 16f / 9f)) < 0.9f
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    if (!landscape) fullscreen = false
+    Box(Modifier.fillMaxSize()) {
+    // fundo ambiente: um quadro do próprio vídeo, minúsculo e ampliado (desfoque de graça)
+    AmbientBackdrop(media)
+    Column(Modifier.fillMaxSize()) {
+        // desfazer/refazer do topo são do áudio: só aparecem na aba Áudio (dá espaço ao nome do arquivo)
+        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = tab == 0)
+
+        if (fullscreen && media.hasVideo) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {
+                stagePart((screenH - 72).dp)
+                IconBtn(Ph.X, "Sair da tela cheia", { fullscreen = false }, Modifier.align(Alignment.TopEnd), size = 40.dp)
+            }
+        } else if (!landscape) {
+            // ---------- área fixa ----------
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                stagePart(maxStage)
+                timelinePart()
+            }
+            // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
+            LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
+            toolsPart(Modifier.weight(1f).padding(top = 4.dp), true)
+        } else {
+            // altura da tela menos barra de cima, linha do tempo e play
+            val stageH = (screenH - if (tallVideo) 72 else 196).coerceAtLeast(200).dp
+            // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
+            LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.weight(if (tallVideo) 0.42f else 0.6f).fillMaxHeight().padding(horizontal = 12.dp)) {
+                    Box {
+                        stagePart(stageH)
+                        if (media.hasVideo) IconBtn(Ph.FrameCorners, "Tela cheia", { fullscreen = true }, Modifier.align(Alignment.TopEnd).padding(6.dp), size = 36.dp)
+                    }
+                    if (!tallVideo) timelinePart()
+                }
+                Column(Modifier.weight(if (tallVideo) 0.58f else 0.4f).fillMaxHeight().padding(end = 8.dp)) {
+                    if (tallVideo) timelinePart()
+                    toolsPart(Modifier.weight(1f).padding(top = 4.dp), false)
                 }
             }
         }

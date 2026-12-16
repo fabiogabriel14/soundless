@@ -1377,6 +1377,18 @@ class E2eTest {
                 shot("16_efeitos_baixo")
             }
         }
+        // deitado: vídeo fixo de um lado, ferramentas do outro; o vídeo não pode ficar minúsculo
+        runCatching {
+            dev.setOrientationLandscape(); Thread.sleep(2500); dismiss()
+            shot("19_horizontal")
+            val tv = dev.findObject(androidx.test.uiautomator.By.clazz("android.view.TextureView"))
+            val b = tv?.visibleBounds
+            val dens = ctx.resources.displayMetrics.density
+            log("horizontal: vídeo ${b?.width()}x${b?.height()} px (tela ${dev.displayWidth}x${dev.displayHeight})")
+            if (b != null) assertTrue("vídeo pequeno demais na horizontal: ${b.height() / dens} dp", b.height() / dens >= 200f)
+            if (tap("Cortes")) shot("20_horizontal_cortes")
+            if (tap("Legendas")) shot("21_horizontal_legendas")
+        }.also { dev.setOrientationNatural(); Thread.sleep(1500) }.getOrThrow()
         if (tap("Exportar")) {
             shot("17_exportar")
             dev.swipe(dev.displayWidth / 2, dev.displayHeight * 9 / 10, dev.displayWidth / 2, dev.displayHeight * 4 / 10, 30)
