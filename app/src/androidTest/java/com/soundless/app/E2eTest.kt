@@ -1357,9 +1357,12 @@ class E2eTest {
             shot("02_cortes")
             if (tap("Câmera")) {
                 shot("02b_camera")
-                if (tap("Efeito aqui")) { Thread.sleep(500); shot("02c_efeito_aberto") }
+                if (tap("Efeito")) {
+                    Thread.sleep(1500); shot("02c_biblioteca")
+                    if (tap("Aproximar e voltar")) { Thread.sleep(800); shot("02d_efeito_selecionado") } else dev.pressBack()
+                }
                 dev.swipe(dev.displayWidth / 2, dev.displayHeight * 9 / 10, dev.displayWidth / 2, dev.displayHeight * 6 / 10, 30)
-                shot("02d_efeito_baixo")
+                shot("02e_efeito_baixo")
             }
         }
         if (tap("Música")) shot("03_musica")

@@ -176,7 +176,10 @@ fun EditorScreen(
         // ---------- área fixa ----------
         Column(Modifier.padding(horizontal = 12.dp)) {
             if (media.hasVideo) {
-                VideoStage(vm, media, u.monitor, modeColor, maxStage, (screenH * 0.55f).dp, u.edit.frame.aspect, overlay)
+                VideoStage(vm, media, u.monitor, modeColor, maxStage, (screenH * 0.55f).dp, u.edit.frame.aspect) {
+                    overlay()
+                    if (tab == 1) FxNowPill(u.cuts.fx, position)
+                }
             } else if (su.lyric.enabled && doc != null && !doc.isEmpty) {
                 // vídeo com letra: o fundo escolhido, no formato do vídeo, com a letra por cima
                 val lv = su.lyric
@@ -207,6 +210,8 @@ fun EditorScreen(
                 Spacer(Modifier.height(6.dp))
                 val cutting = tab == 1
                 var handleOpen by remember { mutableStateOf<Boolean?>(null) }
+                val tlView = remember(media.uri) { com.soundless.app.ui.components.TimelineView() }
+                val fxLane = cutting && media.hasVideo
                 handleOpen?.let { isStart -> TrimFineBar(vm, u, media.durationMs, isStart) { handleOpen = null } }
                 Timeline(
                     u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
@@ -214,21 +219,26 @@ fun EditorScreen(
                     if (tab == 0 && u.monitor == Monitor.Original) modeColor else Palette.Text,
                     vm::seekTo, vm::setTrim,
                     // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
-                    Modifier.fillMaxWidth().height(if (media.hasVideo) 52.dp else 96.dp),
+                    // (em Cortes a onda fica mais baixa e a faixa de efeitos ocupa o resto)
+                    Modifier.fillMaxWidth().height(if (!media.hasVideo) 96.dp else if (fxLane) 26.dp else 52.dp),
                     cuts = u.cuts.marks,
                     onToggleCut = if (cutting) vm::toggleCut else null,
                     playing = playing,
                     showZoomButtons = cutting,
-                    fxMarks = if (cutting && media.hasVideo) u.cuts.fx.map { it.atMs..it.endMs } else emptyList(),
-                    fxSelected = vm.fxSel.intValue,
+                    view = tlView,
                     music = if (tab == 3 && u.music.enabled) u.music.let { m ->
                         val total = u.cuts.finalMs.takeIf { it > 0 } ?: (u.trim.end(media.durationMs) - u.trim.startMs)
                         val end = m.endIn(total)
                         val fi = minOf(m.inMs + m.fadeInMs, end); val fo = maxOf(end - m.fadeOutMs, fi)
                         com.soundless.app.ui.components.MusicSpan(vm.sourceTime(m.inMs), vm.sourceTime(fi), vm.sourceTime(fo), vm.sourceTime(end))
                     } else null,
-                    onFxTap = if (cutting && media.hasVideo) { k -> vm.fxSel.intValue = k } else null,
                     onHandleTap = { isStart -> handleOpen = isStart },
+                )
+                if (fxLane) FxLane(
+                    u.cuts.fx, vm.fxSel.intValue, tlView,
+                    onSelect = { k -> vm.fxSel.intValue = k },
+                    onChange = { k, f -> vm.changeFx(k) { f } },
+                    onSeek = vm::seekTo,
                 )
                 // na linha do play só aparece o que pede uma ação: o aviso de som estourando.
                 // Os números (ruído tirado, LUFS, nível) ficam em Áudio → Limpeza → Detalhes técnicos.

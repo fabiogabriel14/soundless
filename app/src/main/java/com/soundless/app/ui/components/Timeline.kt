@@ -71,6 +71,16 @@ val WaveIdle = Color(0x70F0EEE8)
 private val YellowFx = Color(0xFFFFD43B)
 private val MusicGreen = Color(0xFF34D399)
 
+/** Zoom e início da janela visível da linha do tempo (compartilhado com a faixa de efeitos). */
+class TimelineView {
+    var zoom by mutableFloatStateOf(1f)
+    var viewStart by mutableLongStateOf(0L)
+    var durationMs by mutableLongStateOf(1L)
+    fun visible() = (durationMs / zoom).toLong().coerceAtLeast(1)
+    fun xOf(ms: Long, width: Float) = (ms - viewStart).toFloat() / visible() * width
+    fun msAt(x: Float, width: Float) = viewStart + (x / width * visible()).toLong()
+}
+
 /** Música na linha do tempo: entra em [start], fica cheia de [fullFrom] a [fullTo], sai em [end]. */
 data class MusicSpan(val start: Long, val fullFrom: Long, val fullTo: Long, val end: Long)
 
@@ -99,6 +109,8 @@ fun Timeline(
     music: MusicSpan? = null,
     /** Toque numa alça de corte (true = início): abre o ajuste fino. */
     onHandleTap: ((Boolean) -> Unit)? = null,
+    /** Janela visível compartilhada (zoom e início), para faixas desenhadas fora daqui ficarem alinhadas. */
+    view: TimelineView? = null,
 ) {
     val handleTap by rememberUpdatedState(onHandleTap)
     val trimNow by rememberUpdatedState(trimStartMs to trimEndMs)
@@ -117,8 +129,10 @@ fun Timeline(
     val phase by pulse.animateFloat(0f, 6.283f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "phase")
 
     // janela visível: [viewStart, viewStart + dur/zoom]
-    var zoom by remember(durationMs) { mutableFloatStateOf(1f) }
-    var viewStart by remember(durationMs) { mutableLongStateOf(0L) }
+    val tv = view ?: remember(durationMs) { TimelineView() }
+    var zoom by tv::zoom
+    var viewStart by tv::viewStart
+    tv.durationMs = durationMs.coerceAtLeast(1)
     val maxZoom = (durationMs / 2500f).coerceIn(1f, 60f) // até ~2,5 s na tela
     fun visible() = (dur / zoom).toLong().coerceAtLeast(1)
     fun clampView(v: Long) = v.coerceIn(0, (dur - visible()).coerceAtLeast(0))

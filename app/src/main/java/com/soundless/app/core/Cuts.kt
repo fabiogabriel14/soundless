@@ -11,7 +11,7 @@ enum class Transition(val label: String, val detail: String) {
     Flash("Flash", "Clarão branco curtinho no corte"),
     Shake("Tremida", "A câmera treme por um instante"),
     Whip("Chicote", "Deslize rápido, como se a câmera virasse"),
-    Mix("Automático", "Combina vários: zoom alternado com impacto, flash, chicote e tremida variando"),
+    Mix("Misturado", "Combina vários: zoom alternado com impacto, flash, chicote e tremida variando"),
 }
 
 /** Movimento de câmera de um efeito marcado na linha do tempo. */

@@ -903,7 +903,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun changeFx(index: Int, f: (com.soundless.app.core.CamFx) -> com.soundless.app.core.CamFx) {
         val cur = _ui.value.cuts.fx
         if (index !in cur.indices) return
-        setFx(cur.mapIndexed { k, x -> if (k == index) f(x) else x })
+        val changed = f(cur[index])
+        val next = cur.mapIndexed { k, x -> if (k == index) changed else x }
+        setFx(next)
+        // a lista é reordenada pelo tempo: a seleção acompanha o efeito mexido
+        if (fxSel.intValue == index) fxSel.intValue = next.sortedBy { it.atMs }.indexOf(changed)
+    }
+
+    /** Efeito da biblioteca no cursor; fica selecionado. */
+    fun addFx(tpl: com.soundless.app.core.CamFx) {
+        val n = tpl.copy(atMs = player.currentPosition)
+        val next = _ui.value.cuts.fx + n
+        setFx(next)
+        fxSel.intValue = next.sortedBy { it.atMs }.indexOf(n)
     }
 
     /** Novo efeito onde está o cursor. Retorna a posição dele na lista. */
