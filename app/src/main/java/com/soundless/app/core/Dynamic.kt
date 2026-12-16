@@ -68,10 +68,98 @@ object DynamicThemes {
      */
     private fun model(font: String, size: Float, color: Int = W, upper: Boolean = false, anim: SubAnimation = SubAnimation.Fade,
                       deco: String? = null, decoColor: Int? = null, exit: Boolean = false, stroke: Float = 0f, glow: Boolean = false,
-                      depth: Float = 0f, overlap: Float = 0f, tilt: Float = 0f, y: Float = 0.6f) =
-        SubtitleStyle(fontId = font, sizePct = size, uppercase = upper, strokePct = stroke, shadow = !glow, glow = glow,
+                      depth: Float = 0f, overlap: Float = 0f, tilt: Float = 0f, y: Float = 0.6f,
+                      exitStyle: Int = 1, loop: Int = 0, strokeColor: Int = 0xFF000000.toInt()) =
+        SubtitleStyle(fontId = font, sizePct = size, uppercase = upper, strokePct = stroke, strokeColor = strokeColor, shadow = !glow, glow = glow,
             color = color, activeColor = color, animation = anim, positionY = y, accentDeco = deco, decoColor = decoColor,
-            wordExit = exit, depthPct = depth, depthColor = 0xFF140A06.toInt(), overlapPct = overlap, accentTilt = tilt, transMs = 360)
+            wordExit = exit, exitStyle = exitStyle, accentLoop = loop, depthPct = depth, depthColor = 0xFF140A06.toInt(), overlapPct = overlap, accentTilt = tilt, transMs = 380)
+
+    private const val INK = 0xFF111111.toInt()
+    private const val GOLD = 0xFFE8C66A.toInt()
+
+    /** Letreiros de impacto: gibi, oferta, estouro, tremor. Chegam batendo e saem espalhando. */
+    val impactThemes = listOf(
+        DynamicTheme("lt_pow", "Pow", "Explosão de gibi atrás do destaque, palavras saem voando.",
+            model("bangers", 4.8f, upper = true, stroke = 10f, deco = "burst", decoColor = YELLOW, exit = true, exitStyle = 6, loop = 3),
+            "bangers", listOf(0xFFE5484D.toInt()), 2.4f, SubAnimation.Slam, accentUpper = true, transIn = SubTransition.Pop),
+        DynamicTheme("lt_estouro", "Estouro", "O destaque bate e solta traços de impacto em volta.",
+            model("montserrat_bold", 4.4f, upper = true, stroke = 8f, deco = "sparks", decoColor = YELLOW, exit = true, exitStyle = 6, loop = 3),
+            "anton", listOf(YELLOW, W), 2.7f, SubAnimation.Slam, accentUpper = true, transIn = SubTransition.Pop),
+        DynamicTheme("lt_oferta", "Oferta", "Faixa vermelha inclinada com o destaque amarelo pulsando.",
+            model("oswald", 4.6f, upper = true, stroke = 6f, deco = "ribbon", decoColor = 0xFFE11D2E.toInt(), exit = true, exitStyle = 2, tilt = -5f, loop = 2),
+            "anton", listOf(YELLOW), 2.6f, SubAnimation.Slam, accentUpper = true, transIn = SubTransition.ZoomOut),
+        DynamicTheme("lt_gibi", "Gibi", "Letras de gibi com volume caindo em cascata.",
+            model("bangers", 4.8f, upper = true, stroke = 12f, depth = 6f, exit = true, exitStyle = 1, loop = 4),
+            "bangers", listOf(YELLOW, 0xFF5CE1E6.toInt()), 2.6f, SubAnimation.Cascade, accentUpper = true, transIn = SubTransition.Bounce),
+        DynamicTheme("lt_tremor", "Tremor", "Destaque amarelo que bate e fica tremendo.",
+            model("montserrat_bold", 4.6f, upper = true, stroke = 10f, exit = true, exitStyle = 6, loop = 3),
+            "montserrat_black", listOf(YELLOW), 2.3f, SubAnimation.Slam, accentUpper = true, transIn = SubTransition.Glitch),
+        DynamicTheme("lt_bloco", "Bloco", "Bloco amarelo chapado com sombra preta, estilo brutalista.",
+            model("archivo_black", 4.2f, upper = true, deco = "brutal", decoColor = YELLOW, exit = true, exitStyle = 1),
+            "archivo_black", listOf(INK), 2.0f, SubAnimation.Drop, accentUpper = true, transIn = SubTransition.Down),
+        DynamicTheme("lt_tabloide", "Tabloide", "Manchete de jornal popular: branco sobre faixa vermelha.",
+            model("alfa_slab", 3.9f, upper = true, deco = "plate", decoColor = 0xFFE11D2E.toInt(), exit = true, exitStyle = 2),
+            "alfa_slab", listOf(W), 2.2f, SubAnimation.ZoomOut, accentUpper = true, transIn = SubTransition.Down),
+        DynamicTheme("lt_faixa", "Faixa", "Fita branca corta a tela inclinada; as palavras deslizam para fora.",
+            model("montserrat_bold", 4.3f, upper = true, deco = "ribbon", decoColor = W, exit = true, exitStyle = 5),
+            "anton", listOf(INK), 2.2f, SubAnimation.Wipe, accentUpper = true, transIn = SubTransition.Left),
+    )
+
+    /** Letreiros gráficos: balão, figurinha, marca-texto, visor, seta, sublinhado, holofote. */
+    val graphicThemes = listOf(
+        DynamicTheme("lt_balao", "Balão", "O destaque aparece num balão de fala que cresce do rabinho.",
+            model("dm_sans", 4.4f, deco = "bubble", decoColor = W, exit = true, exitStyle = 3, loop = 1),
+            "bangers", listOf(INK), 2.2f, SubAnimation.Pop, accentUpper = true, transIn = SubTransition.Pop),
+        DynamicTheme("lt_figurinha", "Figurinha", "Adesivo branco torto com sombra dura, balançando.",
+            model("titan_one", 4.4f, stroke = 10f, deco = "sticker", decoColor = W, exit = true, exitStyle = 3, loop = 4, tilt = -4f),
+            "titan_one", listOf(0xFFFF4FA3.toInt()), 2.1f, SubAnimation.Elastic, accentUpper = false, transIn = SubTransition.Bounce),
+        DynamicTheme("lt_marcador", "Marcador", "Marca-texto rosa passado na hora atrás do itálico.",
+            model("dm_sans", 4.6f, deco = "marker", decoColor = 0xFFFF5A8A.toInt(), exit = true, exitStyle = 4),
+            "dm_serif_italic", listOf(W), 2.2f, SubAnimation.Rise, accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("lt_visor", "Visor", "Cantos de câmera fecham sobre a palavra, que pulsa.",
+            model("space_grotesk", 4.2f, upper = true, deco = "corners", decoColor = W, exit = true, exitStyle = 4, loop = 2),
+            "space_grotesk", listOf(W), 2.2f, SubAnimation.ZoomOut, accentUpper = true, transIn = SubTransition.ZoomIn),
+        DynamicTheme("lt_seta", "Seta", "Uma seta desenhada à mão aponta para o destaque.",
+            model("patrick", 4.8f, deco = "arrow", decoColor = YELLOW, exit = true, exitStyle = 1),
+            "kaushan", listOf(YELLOW), 2.3f, SubAnimation.BlurIn, accentUpper = false, transIn = SubTransition.Fade),
+        DynamicTheme("lt_sublinhado", "Sublinhado", "Dois traços laranja riscam embaixo do itálico.",
+            model("inter", 4.4f, deco = "underline", decoColor = 0xFFFF8A3D.toInt(), exit = true, exitStyle = 4),
+            "playfair_italic", listOf(W), 2.3f, SubAnimation.Rise, accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("lt_holofote", "Holofote", "Luz quente acende atrás da palavra principal.",
+            model("raleway", 4.0f, deco = "spot", decoColor = 0xFFFFE7A0.toInt(), exit = true, exitStyle = 4, loop = 2),
+            "abril", listOf(W), 2.4f, SubAnimation.BlurIn, accentUpper = false, transIn = SubTransition.Blur),
+        DynamicTheme("lt_decodificar", "Decodificar", "Letras embaralhadas viram a palavra certa dentro do visor.",
+            model("space_grotesk", 4.0f, upper = true, deco = "corners", decoColor = 0xFF4ADE80.toInt(), exit = true, exitStyle = 4),
+            "space_grotesk", listOf(0xFF4ADE80.toInt()), 2.2f, SubAnimation.Scramble, accentUpper = true, transIn = SubTransition.Glitch),
+    )
+
+    /** Letreiros letra a letra: onda, montagem, voo, partir, VHS, synthwave, gelatina, joia. */
+    val letterThemes = listOf(
+        DynamicTheme("lt_onda", "Onda", "Letras sobem girando em onda; as palavras saem para cima.",
+            model("poppins_bold", 4.4f, exit = true, exitStyle = 2, loop = 1),
+            "poppins_black", listOf(0xFF5CE1E6.toInt(), 0xFFF472B6.toInt()), 2.3f, SubAnimation.LetterWave, accentUpper = true, transIn = SubTransition.Up),
+        DynamicTheme("lt_montagem", "Montagem", "Letras espalhadas voam e montam a palavra; saem se espalhando.",
+            model("inter", 4.4f, upper = true, exit = true, exitStyle = 6),
+            "unbounded", listOf(W, YELLOW), 2.0f, SubAnimation.Assemble, accentUpper = true, transIn = SubTransition.Fade),
+        DynamicTheme("lt_voo", "Voo", "Cada letra sobe desfocada e fica nítida.",
+            model("outfit", 4.4f, exit = true, exitStyle = 2),
+            "syne", listOf(W, 0xFFC6F432.toInt()), 2.4f, SubAnimation.LetterFly, accentUpper = true, transIn = SubTransition.Up),
+        DynamicTheme("lt_partir", "Partir", "A palavra chega partida ao meio e as metades se encaixam.",
+            model("inter", 4.4f, upper = true, exit = true, exitStyle = 5),
+            "anton", listOf(W, 0xFFFF6B2C.toInt()), 2.8f, SubAnimation.Split, accentUpper = true, transIn = SubTransition.Fade),
+        DynamicTheme("lt_vhs", "VHS", "Fita antiga: cor separada, tremor e saída que dissolve.",
+            model("vt323", 5.2f, upper = true, exit = true, exitStyle = 4, loop = 3),
+            "vt323", listOf(W), 3.0f, SubAnimation.Glitch, accentUpper = true, transIn = SubTransition.Glitch),
+        DynamicTheme("lt_synth", "Synthwave", "Letras voando com brilho roxo e luz atrás.",
+            model("orbitron", 3.8f, upper = true, glow = true, deco = "spot", decoColor = 0xFFA855F7.toInt(), exit = true, exitStyle = 2),
+            "orbitron", listOf(0xFFFF4FD8.toInt(), 0xFF5CE1E6.toInt()), 2.0f, SubAnimation.LetterFly, accentUpper = true, transIn = SubTransition.Blur),
+        DynamicTheme("lt_gelatina", "Gelatina", "Rosa com contorno grosso, estica e fica pulsando.",
+            model("fredoka", 4.6f, stroke = 12f, strokeColor = 0xFF7A1F4D.toInt(), exit = true, exitStyle = 3, loop = 2),
+            "titan_one", listOf(0xFFFFB3D9.toInt()), 2.3f, SubAnimation.Jelly, accentUpper = false, transIn = SubTransition.Elastic),
+        DynamicTheme("lt_joia", "Joia", "Caligrafia dourada letra a letra com sublinhado fino.",
+            model("cinzel", 3.8f, upper = true, deco = "underline", decoColor = GOLD, exit = true, exitStyle = 4),
+            "great_vibes", listOf(GOLD), 2.6f, SubAnimation.LetterFly, accentUpper = false, transIn = SubTransition.Blur),
+    )
 
     val letteringThemes = listOf(
         DynamicTheme("lt_manchete", "Manchete", "Barra vermelha corre atrás do destaque; as palavras saem uma a uma.",
@@ -168,6 +256,9 @@ object DynamicThemes {
     /** Temas por grupo, na ordem em que aparecem na tela. */
     val groups by lazy { listOf(
         "Letreiro" to letteringThemes,
+        "Letreiro de impacto" to impactThemes,
+        "Letreiro gráfico" to graphicThemes,
+        "Letreiro letra a letra" to letterThemes,
         "3D" to threeDThemes,
         "Destaque com efeito" to markThemes,
         "Por assunto" to classicThemes,

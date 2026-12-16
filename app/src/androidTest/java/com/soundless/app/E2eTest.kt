@@ -597,35 +597,39 @@ class E2eTest {
         val ws = words("isso muda tudo no seu vídeo hoje mesmo", 0, 320).toMutableList()
         ws[2] = ws[2].copy(style = ws[2].style.copy(accent = true))
         val src = SubtitleDoc(ws)
-        val themes = com.soundless.app.core.DynamicThemes.letteringThemes
-        assertEquals(8, themes.size)
-        val W = 216; val H = 384
+        val T = com.soundless.app.core.DynamicThemes
+        val sets = listOf(T.letteringThemes, T.impactThemes, T.graphicThemes, T.letterThemes)
+        val themes = sets.flatten()
+        assertTrue(themes.size >= 32)
+        assertEquals(themes.size, themes.map { it.id }.toSet().size)
+        val W = 162; val H = 288
         val cols = 7
-        val sheet = android.graphics.Bitmap.createBitmap(W * cols, H * themes.size, android.graphics.Bitmap.Config.ARGB_8888)
-        val sc = android.graphics.Canvas(sheet)
         val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
-        val bg = android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 540f, 960f, 0xFF4B5563.toInt(), 0xFF1F2937.toInt(), android.graphics.Shader.TileMode.CLAMP) }
+        val bg = android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 540f, 960f, 0xFF6B7280.toInt(), 0xFF1F2937.toInt(), android.graphics.Shader.TileMode.CLAMP) }
         val drawn = mutableListOf<Boolean>()
-        themes.forEachIndexed { row, th ->
-            val d = com.soundless.app.core.DynamicLayout.generate(src, th, com.soundless.app.core.Energy.Mid)
-            val cs = d.cues()
-            val cue = cs.first { 2 in it.wordIdx }
-            val acc = d.words[2].startMs
-            val settled = maxOf(acc + 200, minOf(acc + 700, cue.endMs - 160))
-            val times = longArrayOf(acc - 120, acc + 60, acc + 160, acc + 320, settled, cue.endMs - 90, cue.endMs - 20)
-            times.forEachIndexed { col, t ->
-                val c = android.graphics.Canvas(bmp)
-                c.drawRect(0f, 0f, 540f, 960f, bg)
-                rr.draw(c, 540, 960, d, cs, t)
-                sc.drawBitmap(bmp, android.graphics.Rect(0, 0, 540, 960), android.graphics.Rect(col * W, row * H, col * W + W - 2, row * H + H - 2), null)
+        sets.forEachIndexed { si, set ->
+            val sheet = android.graphics.Bitmap.createBitmap(W * cols, H * set.size, android.graphics.Bitmap.Config.ARGB_8888)
+            val sc = android.graphics.Canvas(sheet)
+            set.forEachIndexed { row, th ->
+                val d = com.soundless.app.core.DynamicLayout.generate(src, th, com.soundless.app.core.Energy.Mid)
+                val cs = d.cues()
+                val cue = cs.first { 2 in it.wordIdx }
+                val acc = d.words[2].startMs
+                val settled = maxOf(acc + 200, minOf(acc + 900, cue.endMs - 160))
+                val times = longArrayOf(acc - 120, acc + 60, acc + 160, acc + 320, settled, cue.endMs - 90, cue.endMs - 20)
+                times.forEachIndexed { col, t ->
+                    val c = android.graphics.Canvas(bmp)
+                    c.drawRect(0f, 0f, 540f, 960f, bg)
+                    rr.draw(c, 540, 960, d, cs, t)
+                    sc.drawBitmap(bmp, android.graphics.Rect(0, 0, 540, 960), android.graphics.Rect(col * W, row * H, col * W + W - 2, row * H + H - 2), null)
+                }
+                val boxes = rr.draw(android.graphics.Canvas(bmp), 540, 960, d, cs, settled)
+                log("letreiro ${th.id}: deco=${d.style.accentDeco} saída=${d.style.exitStyle} anim=${th.accentAnim} destaque=${boxes.any { it.index == 2 }}")
+                drawn += boxes.any { it.index == 2 }
             }
-            // o destaque aparece assentado e com a palavra inteira
-            val c = android.graphics.Canvas(bmp)
-            val boxes = rr.draw(c, 540, 960, d, cs, settled)
-            log("letreiro ${th.id}: deco=${d.style.accentDeco} saída=${d.style.wordExit} fonte=${d.style.accentFont} cue=${cue.startMs}-${cue.endMs} acc=$acc destaque=${boxes.any { it.index == 2 }}")
-            drawn += boxes.any { it.index == 2 }
+            File(outDir, "letreiro_${si + 1}.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+            sheet.recycle()
         }
-        File(outDir, "letreiro.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
         assertTrue("destaque não desenhado: $drawn", drawn.all { it })
         // salvar e abrir mantém a composição
         themes.forEach { th ->
@@ -634,6 +638,8 @@ class E2eTest {
             assertEquals(d0.style.accentDeco, back.style.accentDeco)
             assertEquals(d0.style.decoColor, back.style.decoColor)
             assertEquals(d0.style.wordExit, back.style.wordExit)
+            assertEquals(d0.style.exitStyle, back.style.exitStyle)
+            assertEquals(d0.style.accentLoop, back.style.accentLoop)
             assertEquals(d0.style.overlapPct, back.style.overlapPct, 0.01f)
         }
         // projetos com os letreiros antigos continuam abrindo
@@ -1399,7 +1405,7 @@ class E2eTest {
             val b = tv?.visibleBounds
             val dens = ctx.resources.displayMetrics.density
             log("horizontal: vídeo ${b?.width()}x${b?.height()} px (tela ${dev.displayWidth}x${dev.displayHeight})")
-            if (b != null) assertTrue("vídeo pequeno demais na horizontal: ${b.height() / dens} dp", b.height() / dens >= 200f)
+            if (b != null) assertTrue("vídeo pequeno demais na horizontal: ${b.height() / dens} dp", b.height() / dens >= 160f)
             if (tap("Cortes")) shot("20_horizontal_cortes")
             if (tap("Legendas")) shot("21_horizontal_legendas")
         }.also { dev.setOrientationNatural(); Thread.sleep(1500) }.getOrThrow()

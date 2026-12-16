@@ -76,8 +76,10 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         var glow = 0f
         /** Letras já resolvidas no "embaralhar" (-1 = palavra normal). */
         var scramble = -1
-        /** 0 palavra inteira, 1 cascata, 2 letras pop, 3 espaçar. */
+        /** 0 palavra inteira, 1 cascata, 2 letras pop, 3 espaçar, 4 virar, 5 bater, 6 onda, 7 montar, 8 voar. */
         var charMode = 0
+        /** Partir: quanto as duas metades já se encaixaram (0..1), -1 = sem. */
+        var split = -1f
     }
 
     /** Transformação do bloco inteiro durante a transição de entrada/saída. */
@@ -451,8 +453,22 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                             val e2 = u * u
                             val wfx = BlockFx().also { f -> f.alpha = 1f - u; f.blur = u * 0.6f }
                             val s5 = canvas.save()
-                            canvas.translate(0f, e2 * base * 1.6f)
-                            canvas.rotate((if (it.pos % 2 == 0) -1f else 1f) * e2 * 14f, rect.centerX(), rect.centerY())
+                            val side = if (it.pos % 2 == 0) -1f else 1f
+                            when (st.exitStyle) {
+                                2 -> { canvas.translate(0f, -e2 * base * 2.4f); canvas.scale(1f + 0.25f * u, 1f + 0.25f * u, rect.centerX(), rect.centerY()) }
+                                3 -> { val sc = 1f - u; canvas.scale(sc, sc, rect.centerX(), rect.centerY()); canvas.rotate(side * u * 40f, rect.centerX(), rect.centerY()); wfx.blur = 0f }
+                                4 -> { wfx.blur = u; canvas.scale(1f + 0.18f * u, 1f + 0.18f * u, rect.centerX(), rect.centerY()) }
+                                5 -> { canvas.translate(-e2 * width * 0.7f, 0f); wfx.blur = u * 0.4f }
+                                6 -> {
+                                    val g2 = it.pos - (items.size - 1) / 2f
+                                    canvas.translate(g2 * e2 * base * 1.4f, -e2 * base * (0.6f + hash(it.pos * 13L) * 1.6f))
+                                    canvas.rotate(side * e2 * 70f, rect.centerX(), rect.centerY())
+                                }
+                                else -> {
+                                    canvas.translate(0f, e2 * base * 1.6f)
+                                    canvas.rotate(side * e2 * 14f, rect.centerX(), rect.centerY())
+                                }
+                            }
                             drawWord(canvas, it, wx, wb, rect, doc, strokeW, base, timeMs, wfx)
                             canvas.restoreToCount(s5)
                         } else drawWord(canvas, it, wx, wb, rect, doc, strokeW, base, timeMs, fx)
@@ -874,6 +890,111 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 decoPath.lineTo(l + w * 0.92f, y + size * 0.1f)
                 canvas.drawPath(decoPath, deco)
             }
+            "bubble" -> {
+                // balão de fala: cresce a partir do rabinho
+                val sc = backOut((since / 300f).coerceIn(0f, 1f)).coerceAtLeast(0f)
+                val p = size * 0.3f
+                val r = RectF(rect.left - p, rect.top - p * 0.35f, rect.right + p, rect.bottom + p * 0.3f)
+                val tx = r.left + r.width() * 0.22f
+                val s2 = canvas.save()
+                canvas.scale(sc, sc, tx, r.bottom + size * 0.35f)
+                decoFill.setShadowLayer(size * 0.12f, 0f, size * 0.05f, withAlpha(0xFF000000.toInt(), a * 0.35f))
+                decoPath.reset()
+                decoPath.addRoundRect(r, r.height() * 0.42f, r.height() * 0.42f, android.graphics.Path.Direction.CW)
+                decoPath.moveTo(tx - size * 0.18f, r.bottom - 2f)
+                decoPath.lineTo(tx - size * 0.3f, r.bottom + size * 0.38f)
+                decoPath.lineTo(tx + size * 0.22f, r.bottom - 2f)
+                decoPath.close()
+                canvas.drawPath(decoPath, decoFill)
+                decoFill.clearShadowLayer()
+                canvas.restoreToCount(s2)
+            }
+            "sticker" -> {
+                // figurinha: placa branca torta com sombra dura
+                val sc = backOut((since / 280f).coerceIn(0f, 1f)).coerceAtLeast(0f)
+                val p = size * 0.22f
+                val r = RectF(rect.left - p, rect.top, rect.right + p, rect.bottom)
+                val s2 = canvas.save()
+                canvas.rotate(-4f, r.centerX(), r.centerY())
+                canvas.scale(sc, sc, r.centerX(), r.centerY())
+                val sh = size * 0.1f
+                decoFill.color = withAlpha(0xFF000000.toInt(), a * 0.85f)
+                canvas.drawRoundRect(RectF(r.left + sh, r.top + sh, r.right + sh, r.bottom + sh), size * 0.14f, size * 0.14f, decoFill)
+                decoFill.color = withAlpha(color, a)
+                canvas.drawRoundRect(r, size * 0.14f, size * 0.14f, decoFill)
+                canvas.restoreToCount(s2)
+            }
+            "brutal" -> {
+                // bloco chapado com sombra preta deslocada (brutalista)
+                val p = size * 0.2f
+                val r = RectF(rect.left - p, rect.top + size * 0.02f, rect.left - p + (rect.width() + 2 * p) * k, rect.bottom - size * 0.02f)
+                val sh = size * 0.13f * k
+                decoFill.color = withAlpha(0xFF000000.toInt(), a)
+                canvas.drawRect(RectF(r.left + sh, r.top + sh, r.right + sh, r.bottom + sh), decoFill)
+                decoFill.color = withAlpha(color, a)
+                canvas.drawRect(r, decoFill)
+            }
+            "ribbon" -> {
+                // faixa inclinada que atravessa a tela inteira atrás da palavra
+                val span = size * 9f
+                val l = rect.centerX() - span
+                val r = RectF(l, rect.top + size * 0.04f, l + span * 2f * k, rect.bottom - size * 0.02f)
+                val s2 = canvas.save()
+                canvas.rotate(-5f, rect.centerX(), rect.centerY())
+                decoFill.setShadowLayer(size * 0.14f, 0f, size * 0.06f, withAlpha(0xFF000000.toInt(), a * 0.4f))
+                canvas.drawRect(r, decoFill)
+                decoFill.clearShadowLayer()
+                canvas.restoreToCount(s2)
+            }
+            "marker" -> {
+                // marca-texto inclinado, um pouco transparente, passado da esquerda para a direita
+                val p = size * 0.16f
+                val l = rect.left - p
+                val w = (rect.width() + 2 * p) * k
+                val t = rect.top + size * 0.24f
+                val b = rect.bottom + size * 0.02f
+                decoFill.color = withAlpha(color, a * 0.85f)
+                decoPath.reset()
+                decoPath.moveTo(l + size * 0.12f, t)
+                decoPath.lineTo(l + w + size * 0.06f, t - size * 0.05f)
+                decoPath.lineTo(l + w - size * 0.08f, b)
+                decoPath.lineTo(l, b + size * 0.04f)
+                decoPath.close()
+                canvas.drawPath(decoPath, decoFill)
+            }
+            "burst" -> {
+                // explosão de gibi atrás da palavra, girando devagar
+                val sc = backOut((since / 300f).coerceIn(0f, 1f)).coerceAtLeast(0f)
+                val cx = rect.centerX(); val cy = rect.centerY()
+                val ro = max(rect.width(), rect.height()) * 0.72f
+                val ri = ro * 0.74f
+                val pts = 14
+                val s2 = canvas.save()
+                canvas.rotate(since / 90f, cx, cy)
+                canvas.scale(sc, sc * 0.78f, cx, cy)
+                decoPath.reset()
+                for (q in 0 until pts * 2) {
+                    val ang = PI * q / pts
+                    val rr = if (q % 2 == 0) ro else ri
+                    val px = cx + (kotlin.math.cos(ang) * rr).toFloat()
+                    val py = cy + (sin(ang) * rr).toFloat()
+                    if (q == 0) decoPath.moveTo(px, py) else decoPath.lineTo(px, py)
+                }
+                decoPath.close()
+                deco.strokeWidth = size * 0.12f
+                deco.color = withAlpha(0xFF111111.toInt(), a)
+                canvas.drawPath(decoPath, deco)
+                canvas.drawPath(decoPath, decoFill)
+                canvas.restoreToCount(s2)
+            }
+            "spot" -> {
+                // holofote: luz redonda e suave atrás da palavra
+                val r = max(rect.width(), rect.height()) * (0.6f + 0.25f * k)
+                decoFill.shader = android.graphics.RadialGradient(rect.centerX(), rect.centerY(), r,
+                    intArrayOf(withAlpha(color, a * 0.7f * k), withAlpha(color, a * 0.25f * k), withAlpha(color, 0f)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                canvas.drawCircle(rect.centerX(), rect.centerY(), r, decoFill)
+                decoFill.shader = null
+            }
         }
     }
 
@@ -924,6 +1045,70 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 val y2 = rect.bottom + size * 0.06f
                 canvas.drawLine(cx - half, y1, cx + half, y1, deco)
                 canvas.drawLine(cx - half, y2, cx + half, y2, deco)
+            }
+            "corners" -> {
+                // cantos de visor que fecham sobre a palavra
+                val k = cubicOut((since / 340f).coerceIn(0f, 1f))
+                val p = size * (0.3f + 0.6f * (1f - k))
+                val r = RectF(rect.left - p, rect.top - p * 0.4f, rect.right + p, rect.bottom + p * 0.4f)
+                val len = size * 0.38f
+                deco.strokeWidth = max(2f, size * 0.06f)
+                deco.color = withAlpha(color, a * k)
+                deco.strokeCap = Paint.Cap.SQUARE
+                canvas.drawLine(r.left, r.top, r.left + len, r.top, deco); canvas.drawLine(r.left, r.top, r.left, r.top + len, deco)
+                canvas.drawLine(r.right, r.top, r.right - len, r.top, deco); canvas.drawLine(r.right, r.top, r.right, r.top + len, deco)
+                canvas.drawLine(r.left, r.bottom, r.left + len, r.bottom, deco); canvas.drawLine(r.left, r.bottom, r.left, r.bottom - len, deco)
+                canvas.drawLine(r.right, r.bottom, r.right - len, r.bottom, deco); canvas.drawLine(r.right, r.bottom, r.right, r.bottom - len, deco)
+                deco.strokeCap = Paint.Cap.ROUND
+            }
+            "underline" -> {
+                // dois traços desenhados à mão por baixo, o segundo um pouco depois
+                val k1 = cubicOut(((since - 80f) / 360f).coerceIn(0f, 1f))
+                val k2 = cubicOut(((since - 260f) / 360f).coerceIn(0f, 1f))
+                deco.strokeWidth = max(2f, size * 0.06f)
+                deco.color = withAlpha(color, a)
+                val l = rect.left - size * 0.08f
+                val w = rect.width() + size * 0.16f
+                val y = rect.bottom + size * 0.02f
+                if (k1 > 0f) { decoPath.reset(); decoPath.moveTo(l, y); decoPath.quadTo(l + w * 0.5f * k1, y + size * 0.05f, l + w * k1, y - size * 0.03f); canvas.drawPath(decoPath, deco) }
+                if (k2 > 0f) { decoPath.reset(); decoPath.moveTo(l + w * 0.12f, y + size * 0.14f); decoPath.quadTo(l + w * 0.5f, y + size * 0.2f, l + w * (0.12f + 0.78f * k2), y + size * 0.12f); canvas.drawPath(decoPath, deco) }
+            }
+            "arrow" -> {
+                // seta desenhada à mão apontando para a palavra
+                val k = cubicOut(((since - 100f) / 480f).coerceIn(0f, 1f))
+                if (k <= 0f) return
+                val sx = rect.left - size * 1.3f; val sy = rect.bottom + size * 0.9f
+                val ex = rect.left - size * 0.2f; val ey = rect.bottom - size * 0.05f
+                decoPath.reset()
+                decoPath.moveTo(sx, sy)
+                decoPath.quadTo(sx + size * 0.1f, ey + size * 0.1f, ex, ey)
+                decoMeasure.setPath(decoPath, false)
+                decoSeg.reset()
+                decoMeasure.getSegment(0f, decoMeasure.length * k, decoSeg, true)
+                deco.strokeWidth = max(2f, size * 0.07f)
+                deco.color = withAlpha(color, a)
+                canvas.drawPath(decoSeg, deco)
+                if (k > 0.95f) {
+                    canvas.drawLine(ex, ey, ex - size * 0.3f, ey - size * 0.04f, deco)
+                    canvas.drawLine(ex, ey, ex - size * 0.12f, ey + size * 0.28f, deco)
+                }
+            }
+            "sparks" -> {
+                // traços de impacto que estouram para fora quando a palavra bate
+                val k = (since / 380f).coerceIn(0f, 1f)
+                if (k >= 1f) return
+                val cx = rect.centerX(); val cy = rect.centerY()
+                val rx = rect.width() / 2f + size * 0.2f
+                val ry = rect.height() / 2f + size * 0.1f
+                deco.strokeWidth = max(2f, size * 0.07f)
+                deco.color = withAlpha(color, a * (1f - k))
+                for (q in 0 until 10) {
+                    val ang = PI * 2 * q / 10 + 0.3
+                    val c = kotlin.math.cos(ang).toFloat(); val sn = sin(ang).toFloat()
+                    val d1 = 1f + 0.5f * cubicOut(k)
+                    val d2 = d1 + 0.45f * (1f - k)
+                    canvas.drawLine(cx + c * rx * d1, cy + sn * ry * d1, cx + c * rx * d2, cy + sn * ry * d2, deco)
+                }
             }
             "cursor" -> {
                 if ((timeMs / 420) % 2L == 1L && since > 500f) return
@@ -1111,6 +1296,10 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             SubAnimation.Tracking -> { it.charMode = 3; it.alpha = cubicOut(k(300f)) }
             SubAnimation.LetterFlip -> it.charMode = 4
             SubAnimation.LetterSlam -> it.charMode = 5
+            SubAnimation.LetterWave -> it.charMode = 6
+            SubAnimation.Assemble -> it.charMode = 7
+            SubAnimation.LetterFly -> it.charMode = 8
+            SubAnimation.Split -> { it.split = cubicOut(k(420f)); it.alpha = min(1f, k(420f) * 4f) }
             SubAnimation.Typewriter -> {
                 val dur = (w.endMs - w.startMs).coerceIn(120, 450).toFloat()
                 it.chars = ceil(text.length * (since / dur).coerceIn(0f, 1f)).toInt().coerceIn(0, text.length)
@@ -1144,6 +1333,19 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         canvas.translate(it.dx, it.dy)
         if (it.rotation != 0f) canvas.rotate(it.rotation, rect.centerX(), if (it.pivotTop) rect.top else rect.centerY())
         val isAccent = com.soundless.app.core.DynamicLayout.isAccent(it.word)
+        if (isAccent && st.accentLoop != 0 && it.since > 0f) {
+            // movimento contínuo do destaque depois de assentado (entra suave, sem tranco)
+            val amp = ((it.since - 420f) / 320f).coerceIn(0f, 1f)
+            if (amp > 0f) when (st.accentLoop) {
+                1 -> canvas.translate(0f, sin(timeMs / 380.0).toFloat() * it.size * 0.05f * amp)
+                2 -> { val sc = 1f + 0.045f * amp * sin(timeMs / 230.0).toFloat(); canvas.scale(sc, sc, rect.centerX(), rect.centerY()) }
+                3 -> {
+                    val f = timeMs / 45
+                    canvas.translate((hash(f) - 0.5f) * it.size * 0.05f * amp, (hash(f + 101) - 0.5f) * it.size * 0.04f * amp)
+                }
+                4 -> canvas.rotate(3f * amp * sin(timeMs / 300.0).toFloat(), rect.centerX(), rect.centerY())
+            }
+        }
         if (isAccent && st.accentTilt != 0f) canvas.rotate(st.accentTilt, rect.centerX(), rect.centerY())
         // letreiro: destaque vazado (só o contorno), camada de fundo
         val hollow = isAccent && st.accentHollow
@@ -1300,19 +1502,40 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                     var cs = 1f
                     var cdx = 0f
                     var crx = 0f
+                    var crot = 0f
+                    var cblur = -1f
                     when (it.charMode) {
                         1 -> { val kk = cubicOut((it.since - idx * 28f) / 220f); am = kk; cdy = (1f - kk) * it.size * 0.55f }
                         2 -> { val kk = ((it.since - idx * 30f) / 240f).coerceIn(0f, 1f); cs = backOut(kk).coerceAtLeast(0f); am = min(1f, kk * 4f) }
                         3 -> { val kk = cubicOut(it.since / 380f); cdx = (idx - (count - 1) / 2f) * (1f - kk) * it.size * 0.35f }
                         4 -> { val kk = ((it.since - idx * 45f) / 340f).coerceIn(0f, 1f); am = min(1f, kk * 3f); crx = (1f - backOut(kk)) * 95f }
                         5 -> { val kk = ((it.since - idx * 55f) / 200f).coerceIn(0f, 1f); am = min(1f, kk * 3f); cs = 1f + 1.6f * (1f - kk) * (1f - kk) }
+                        6 -> {
+                            val kk = ((it.since - idx * 42f) / 380f).coerceIn(0f, 1f)
+                            am = min(1f, kk * 3f); cdy = (1f - backOut(kk)) * it.size * 0.7f; crot = (1f - cubicOut(kk)) * -55f
+                        }
+                        7 -> {
+                            val kk = cubicOut(((it.since - idx * 18f) / 560f).coerceIn(0f, 1f))
+                            val hx = hash(idx * 31L + 7L) - 0.5f
+                            val hy = hash(idx * 17L + 3L) - 0.5f
+                            am = min(1f, kk * 2.5f); cdx = hx * it.size * 3.2f * (1f - kk); cdy = hy * it.size * 2.6f * (1f - kk); crot = hx * 160f * (1f - kk)
+                        }
+                        8 -> {
+                            val kk = ((it.since - idx * 38f) / 320f).coerceIn(0f, 1f)
+                            val e3 = cubicOut(kk)
+                            am = min(1f, kk * 2.5f); cdy = (1f - e3) * it.size * 1.1f; cblur = 1f - e3
+                        }
                     }
                     if (am > 0.01f && cs > 0.01f) {
                         val s3 = canvas.save()
                         canvas.translate(cdx, cdy)
                         if (cs != 1f) canvas.scale(cs, cs, cx0 + cw / 2f, baseline - it.ascent * 0.4f)
                         if (crx != 0f) apply3d(canvas, crx, 0f, cx0 + cw / 2f, baseline - it.ascent * 0.4f, it.size)
+                        if (crot != 0f) canvas.rotate(crot, cx0 + cw / 2f, baseline - it.ascent * 0.4f)
+                        val keepBlur = blur
+                        if (cblur >= 0f) blur = max(blur, cblur)
                         layers(it.text, j, j + cc, cx0, baseline, am)
+                        blur = keepBlur
                         canvas.restoreToCount(s3)
                     }
                     j += cc
@@ -1338,7 +1561,22 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                     blur = keepBlur
                     canvas.restoreToCount(s4)
                 }
-                layers(it.text, 0, n, x, baseline, 1f)
+                if (it.split in 0f..0.999f) {
+                    // partir: metade de cima vem da esquerda, a de baixo da direita
+                    val off = (1f - it.split) * it.size * 2.2f
+                    val mid = baseline - it.ascent * 0.42f
+                    val pad = it.size
+                    val s6 = canvas.save()
+                    canvas.clipRect(rect.left - pad * 4, rect.top - pad, rect.right + pad * 4, mid)
+                    canvas.translate(-off, 0f)
+                    layers(it.text, 0, n, x, baseline, 1f)
+                    canvas.restoreToCount(s6)
+                    val s7 = canvas.save()
+                    canvas.clipRect(rect.left - pad * 4, mid, rect.right + pad * 4, rect.bottom + pad)
+                    canvas.translate(off, 0f)
+                    layers(it.text, 0, n, x, baseline, 1f)
+                    canvas.restoreToCount(s7)
+                } else layers(it.text, 0, n, x, baseline, 1f)
             }
         }
 

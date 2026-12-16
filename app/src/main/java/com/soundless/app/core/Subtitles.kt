@@ -164,6 +164,10 @@ enum class SubAnimation(val label: String, val detail: String, val group: String
     Tracking("Espaçar", "Letras chegam afastadas e se juntam", "Entrada"),
     LetterFlip("Letras 3D", "Cada letra vira em perspectiva, uma depois da outra", "Entrada"),
     LetterSlam("Letras batem", "Cada letra cai grande e bate no lugar", "Entrada"),
+    LetterWave("Onda de letras", "As letras sobem girando em onda até alinhar", "Entrada"),
+    Assemble("Montar", "Letras espalhadas voam e se juntam na palavra", "Entrada"),
+    LetterFly("Letras voando", "Cada letra sobe desfocada e fica nítida", "Entrada"),
+    Split("Partir", "A palavra chega em duas metades que se encaixam", "Entrada"),
     Typewriter("Digitando", "Letra por letra, como digitação", "Entrada"),
     Reveal("Palavra a palavra", "Palavras aparecem no tempo da fala", "Entrada"),
     Ghost("Aparição", "A frase aparece apagada e cada palavra acende ao ser dita", "Entrada"),
@@ -329,6 +333,10 @@ data class SubtitleStyle(
     val decoColor: Int? = null,
     /** Saída coreografada: as palavras saem uma depois da outra em vez do bloco inteiro. */
     val wordExit: Boolean = false,
+    /** Como cada palavra sai: 1 cai, 2 voa para cima, 3 encolhe, 4 dissolve, 5 desliza, 6 espalha. */
+    val exitStyle: Int = 1,
+    /** Movimento do destaque depois de assentado: 0 parado, 1 flutua, 2 pulsa, 3 treme, 4 balança. */
+    val accentLoop: Int = 0,
     /** Modelo escolhido (para marcar o card). */
     val templateId: String? = null,
 ) {

@@ -167,7 +167,7 @@ class SubtitleStore(context: Context) {
             s.accentFont?.let { put("acF", it) }; s.accentColor?.let { put("acC", it) }; s.accentColor2?.let { put("acC2", it) }
             put("acS", s.accentScale.toDouble()); s.accentAnim?.let { put("acA", it.name) }; s.accentUpper?.let { put("acU", it) }
             put("acB", s.accentBehind); put("ovl", s.overlapPct.toDouble()); put("acH", s.accentHollow); put("acT", s.accentTilt.toDouble()); put("wsh", s.wallShadow); s.templateId?.let { put("tpl", it) }
-            s.accentDeco?.let { put("deco", it) }; s.decoColor?.let { put("decoC", it) }; put("wex", s.wordExit)
+            s.accentDeco?.let { put("deco", it) }; s.decoColor?.let { put("decoC", it) }; put("wex", s.wordExit); put("exs", s.exitStyle); put("aloop", s.accentLoop)
         }
 
         fun styleFrom(o: JSONObject): SubtitleStyle {
@@ -229,6 +229,8 @@ class SubtitleStore(context: Context) {
                 accentDeco = o.optString("deco").ifBlank { null },
                 decoColor = if (o.has("decoC")) o.getInt("decoC") else null,
                 wordExit = o.optBoolean("wex", false),
+                exitStyle = o.optInt("exs", 1),
+                accentLoop = o.optInt("aloop", 0),
             )
         }
 

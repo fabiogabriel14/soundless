@@ -281,6 +281,8 @@ private fun TargetBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, 
                 val accent = com.soundless.app.core.DynamicLayout.isAccent(doc.words[selected])
                 IconBtn(if (accent) Ph.StarFill else Ph.Star, if (accent) "Tirar do destaque" else "Colocar em destaque",
                     { vm.toggleAccent(selected) }, size = 34.dp, active = accent)
+                // tira só esta palavra da legenda (o som do vídeo não muda)
+                IconBtn(Ph.Trash, "Apagar esta palavra da legenda", { vm.deleteWord(selected) }, size = 34.dp)
                 IconBtn(Ph.CaretLeft, "Palavra anterior", { vm.selectRelative(-1); doc.words.getOrNull(selected - 1)?.let { host.seek(it.startMs + 10) } }, enabled = selected > 0, size = 34.dp)
                 IconBtn(Ph.CaretRight, "Próxima palavra", { vm.selectRelative(1); doc.words.getOrNull(selected + 1)?.let { host.seek(it.startMs + 10) } }, enabled = selected < doc.words.lastIndex, size = 34.dp)
                 IconBtn(Ph.X, "Voltar a editar todas", { vm.select(null) }, size = 34.dp)
@@ -483,7 +485,7 @@ private fun TextWordBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!first) Chip("Separar daqui", false, { vm.splitBefore(selected) }, icon = Ph.Scissors)
             if (!first) Chip("Descer de linha", prevBreak, { vm.toggleLineBreak(selected - 1) })
-            Chip("Excluir", false, { vm.deleteWord(selected) }, icon = Ph.Trash)
+            Chip("Apagar palavra", false, { vm.deleteWord(selected) }, icon = Ph.Trash)
         }
     }
 }
@@ -497,7 +499,7 @@ private fun TextWordBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int)
 @Composable
 private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, host: SubtitleHost) {
     val cues = remember(doc) { doc.cues() }
-    Hint("Todas as legendas do vídeo, na ordem. Aqui você corrige o texto; para cortar o vídeo apagando falas, use Cortes → Pelo texto. ✂ separa, “Juntar” une com a de baixo.")
+    Hint("Todas as legendas do vídeo, na ordem. Toque numa palavra para corrigir ou apagar só ela da legenda (o som não muda). ✂ separa, “Juntar” une com a de baixo. Para cortar o vídeo apagando falas, use Cortes → Pelo texto.")
     // navegação: qual legenda está tocando (ou a da palavra escolhida) e as vizinhas
     var follow by rememberSaveable { mutableStateOf(true) }
     val cur = cues.indexOfFirst { selected != null && selected in it.wordIdx }.takeIf { it >= 0 }

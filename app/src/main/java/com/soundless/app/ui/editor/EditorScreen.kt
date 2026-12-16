@@ -200,45 +200,65 @@ fun EditorScreen(
                 }
             }
     }
-    val timelinePart: @Composable () -> Unit = {
+    val timelinePart: @Composable (Boolean) -> Unit = { compact ->
             if (!keyboard) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
                 val cutting = tab == 1
                 var handleOpen by remember { mutableStateOf<Boolean?>(null) }
                 val tlView = remember(media.uri) { com.soundless.app.ui.components.TimelineView() }
                 val fxLane = cutting && media.hasVideo
                 handleOpen?.let { isStart -> TrimFineBar(vm, u, media.durationMs, isStart) { handleOpen = null } }
-                Timeline(
-                    u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
-                    // tocado em branco; no "Antes" da limpeza, no azul do original
-                    if (tab == 0 && u.monitor == Monitor.Original) modeColor else Palette.Text,
-                    vm::seekTo, vm::setTrim,
-                    // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
-                    // (em Cortes a onda fica mais baixa e a faixa de efeitos ocupa o resto)
-                    Modifier.fillMaxWidth().height(if (!media.hasVideo) 96.dp else if (fxLane) 26.dp else 52.dp),
-                    cuts = u.cuts.marks,
-                    onToggleCut = if (cutting) vm::toggleCut else null,
-                    playing = playing,
-                    showZoomButtons = cutting,
-                    view = tlView,
-                    music = if (tab == 3 && u.music.enabled) u.music.let { m ->
-                        val total = u.cuts.finalMs.takeIf { it > 0 } ?: (u.trim.end(media.durationMs) - u.trim.startMs)
-                        val end = m.endIn(total)
-                        val fi = minOf(m.inMs + m.fadeInMs, end); val fo = maxOf(end - m.fadeOutMs, fi)
-                        com.soundless.app.ui.components.MusicSpan(vm.sourceTime(m.inMs), vm.sourceTime(fi), vm.sourceTime(fo), vm.sourceTime(end))
-                    } else null,
-                    onHandleTap = { isStart -> handleOpen = isStart },
-                )
-                if (fxLane) FxLane(
-                    u.cuts.fx, vm.fxSel.intValue, tlView,
-                    onSelect = { k -> vm.fxSel.intValue = k },
-                    onChange = { k, f -> vm.changeFx(k) { f } },
-                    onSeek = vm::seekTo,
-                )
-                // na linha do play só aparece o que pede uma ação: o aviso de som estourando.
-                // Os números (ruído tirado, LUFS, nível) ficam em Áudio → Limpeza → Detalhes técnicos.
-                Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor) {
-                    ClipWarning(vm, playing)
+                val track: @Composable () -> Unit = {
+                    Timeline(
+                        u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
+                        // tocado em branco; no "Antes" da limpeza, no azul do original
+                        if (tab == 0 && u.monitor == Monitor.Original) modeColor else Palette.Text,
+                        vm::seekTo, vm::setTrim,
+                        // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
+                        // (em Cortes a onda fica mais baixa e a faixa de efeitos ocupa o resto)
+                        Modifier.fillMaxWidth().height(if (!media.hasVideo) (if (compact) 56.dp else 96.dp) else if (fxLane) (if (compact) 20.dp else 26.dp) else if (compact) 34.dp else 52.dp),
+                        cuts = u.cuts.marks,
+                        onToggleCut = if (cutting) vm::toggleCut else null,
+                        playing = playing,
+                        showZoomButtons = cutting,
+                        view = tlView,
+                        music = if (tab == 3 && u.music.enabled) u.music.let { m ->
+                            val total = u.cuts.finalMs.takeIf { it > 0 } ?: (u.trim.end(media.durationMs) - u.trim.startMs)
+                            val end = m.endIn(total)
+                            val fi = minOf(m.inMs + m.fadeInMs, end); val fo = maxOf(end - m.fadeOutMs, fi)
+                            com.soundless.app.ui.components.MusicSpan(vm.sourceTime(m.inMs), vm.sourceTime(fi), vm.sourceTime(fo), vm.sourceTime(end))
+                        } else null,
+                        onHandleTap = { isStart -> handleOpen = isStart },
+                    )
+                    if (fxLane) FxLane(
+                        u.cuts.fx, vm.fxSel.intValue, tlView,
+                        onSelect = { k -> vm.fxSel.intValue = k },
+                        onChange = { k, f -> vm.changeFx(k) { f } },
+                        onSeek = vm::seekTo,
+                    )
+                }
+                if (compact) {
+                    // deitado: play pequeno ao lado da linha do tempo, para sobrar altura para o vídeo
+                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.size(38.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = vm::togglePlay),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(18.dp))
+                            }
+                            Text(fmtTime(position), style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.padding(top = 2.dp))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) { track() }
+                    }
+                } else {
+                    track()
+                    // na linha do play só aparece o que pede uma ação: o aviso de som estourando.
+                    // Os números (ruído tirado, LUFS, nível) ficam em Áudio → Limpeza → Detalhes técnicos.
+                    Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor) {
+                        ClipWarning(vm, playing)
+                    }
                 }
             }
     }
@@ -300,30 +320,26 @@ fun EditorScreen(
             // ---------- área fixa ----------
             Column(Modifier.padding(horizontal = 12.dp)) {
                 stagePart(maxStage)
-                timelinePart()
+                timelinePart(false)
             }
             // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
             LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
             toolsPart(Modifier.weight(1f).padding(top = 4.dp), true)
         } else {
-            // altura da tela menos barra de cima, linha do tempo e play
-            val stageH = (screenH - if (tallVideo) 72 else 196).coerceAtLeast(200).dp
+            // Deitado: vídeo e linha do tempo (compacta) num lado, ferramentas com a altura toda no
+            // outro. Assim o painel de edição nunca vira uma faixa estreita.
             // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
             LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                Column(Modifier.weight(if (tallVideo) 0.42f else 0.6f).fillMaxHeight().padding(horizontal = 12.dp)) {
-                    Box {
-                        stagePart(stageH)
+                Column(Modifier.weight(if (tallVideo) 0.4f else 0.55f).fillMaxHeight().padding(horizontal = 12.dp)) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        stagePart(maxHeight)
                         if (media.hasVideo) IconBtn(Ph.FrameCorners, "Tela cheia", { fullscreen = true }, Modifier.align(Alignment.TopEnd).padding(6.dp), size = 36.dp)
                     }
-                    if (!tallVideo) timelinePart()
+                    timelinePart(true)
                 }
-                Column(Modifier.weight(if (tallVideo) 0.58f else 0.4f).fillMaxHeight().padding(end = 8.dp)) {
-                    if (tallVideo) timelinePart()
-                    toolsPart(Modifier.weight(1f).padding(top = 4.dp), false)
-                }
+                toolsPart(Modifier.weight(if (tallVideo) 0.6f else 0.45f).fillMaxHeight().padding(end = 8.dp), false)
             }
-        }
     }
     }
 }
