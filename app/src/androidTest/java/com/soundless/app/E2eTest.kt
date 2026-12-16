@@ -1394,7 +1394,16 @@ class E2eTest {
             for (dir in listOf(androidx.test.uiautomator.Direction.RIGHT, androidx.test.uiautomator.Direction.LEFT)) repeat(5) {
                 val hit = runCatching { dev.findObject(androidx.test.uiautomator.By.text(text))?.click() }.getOrNull()
                 if (hit != null) return true
-                runCatching { toolRow()?.scroll(dir, 0.6f) }
+                runCatching {
+                    // arrasta a própria barra de ferramentas (acha a altura dela por um rótulo visível)
+                    val names = listOf("Estilos", "Efeitos", "Sons", "Título", "Traduzir", "Emojis", "Corrigir", "Fonte", "Cor", "Estilo", "Posição", "Tempo")
+                    val any = names.firstNotNullOfOrNull { n -> dev.findObject(androidx.test.uiautomator.By.text(n)) }
+                    if (any != null) {
+                        val y = any.visibleBounds.centerY()
+                        val w = dev.displayWidth
+                        if (dir == androidx.test.uiautomator.Direction.RIGHT) dev.swipe(w * 8 / 10, y, w * 3 / 10, y, 25) else dev.swipe(w * 3 / 10, y, w * 8 / 10, y, 25)
+                    } else toolRow()?.scroll(dir, 0.6f)
+                }
                 Thread.sleep(400)
             }
             log("não achei ferramenta: $text"); return false
