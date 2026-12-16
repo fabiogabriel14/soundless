@@ -605,12 +605,14 @@ class E2eTest {
         val sc = android.graphics.Canvas(sheet)
         val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
         val bg = android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 540f, 960f, 0xFF4B5563.toInt(), 0xFF1F2937.toInt(), android.graphics.Shader.TileMode.CLAMP) }
+        val drawn = mutableListOf<Boolean>()
         themes.forEachIndexed { row, th ->
             val d = com.soundless.app.core.DynamicLayout.generate(src, th, com.soundless.app.core.Energy.Mid)
             val cs = d.cues()
             val cue = cs.first { 2 in it.wordIdx }
             val acc = d.words[2].startMs
-            val times = longArrayOf(acc - 120, acc + 60, acc + 160, acc + 320, acc + 700, cue.endMs - 90, cue.endMs - 20)
+            val settled = maxOf(acc + 200, minOf(acc + 700, cue.endMs - 160))
+            val times = longArrayOf(acc - 120, acc + 60, acc + 160, acc + 320, settled, cue.endMs - 90, cue.endMs - 20)
             times.forEachIndexed { col, t ->
                 val c = android.graphics.Canvas(bmp)
                 c.drawRect(0f, 0f, 540f, 960f, bg)
@@ -619,11 +621,12 @@ class E2eTest {
             }
             // o destaque aparece assentado e com a palavra inteira
             val c = android.graphics.Canvas(bmp)
-            val boxes = rr.draw(c, 540, 960, d, cs, acc + 700)
-            assertTrue("${th.id}: destaque não desenhado", boxes.any { it.index == 2 })
-            log("letreiro ${th.id}: deco=${d.style.accentDeco} saída=${d.style.wordExit} fonte=${d.style.accentFont}")
+            val boxes = rr.draw(c, 540, 960, d, cs, settled)
+            log("letreiro ${th.id}: deco=${d.style.accentDeco} saída=${d.style.wordExit} fonte=${d.style.accentFont} cue=${cue.startMs}-${cue.endMs} acc=$acc destaque=${boxes.any { it.index == 2 }}")
+            drawn += boxes.any { it.index == 2 }
         }
         File(outDir, "letreiro.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        assertTrue("destaque não desenhado: $drawn", drawn.all { it })
         // salvar e abrir mantém a composição
         themes.forEach { th ->
             val d0 = com.soundless.app.core.DynamicLayout.generate(src, th, com.soundless.app.core.Energy.Low)
