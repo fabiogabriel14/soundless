@@ -586,44 +586,55 @@ class E2eTest {
         assertEquals(m2.copy(effect = com.soundless.app.core.MusicFx.Radio), back)
     }
 
-    /** Letreiro: o destaque fica atrás e a frase cruza por cima dele (linhas sobrepostas). */
+    /**
+     * Biblioteca de letreiros: cada modelo em 7 momentos (antes do destaque, a entrada letra a
+     * letra e o elemento gráfico crescendo, assentado e a saída). Folha: letreiro.png.
+     */
     @Test
     fun f6l_letteringThemes() {
         val outDir = File(ctx.filesDir, "e2e_frames").apply { mkdirs() }
         val rr = com.soundless.app.subtitles.SubtitleRenderer((ctx.applicationContext as SoundlessApp).container.fonts)
-        val ws = words("isso muda tudo no seu vídeo", 0, 300).toMutableList()
+        val ws = words("isso muda tudo no seu vídeo hoje mesmo", 0, 320).toMutableList()
         ws[2] = ws[2].copy(style = ws[2].style.copy(accent = true))
         val src = SubtitleDoc(ws)
         val themes = com.soundless.app.core.DynamicThemes.letteringThemes
-        assertTrue(themes.size >= 6)
-        val W = 360; val H = 640
-        val sheet = android.graphics.Bitmap.createBitmap(W * 3, H * 2, android.graphics.Bitmap.Config.ARGB_8888)
+        assertEquals(8, themes.size)
+        val W = 216; val H = 384
+        val cols = 7
+        val sheet = android.graphics.Bitmap.createBitmap(W * cols, H * themes.size, android.graphics.Bitmap.Config.ARGB_8888)
         val sc = android.graphics.Canvas(sheet)
         val bmp = android.graphics.Bitmap.createBitmap(540, 960, android.graphics.Bitmap.Config.ARGB_8888)
-        themes.take(6).forEachIndexed { k, th ->
-            val d = com.soundless.app.core.DynamicLayout.generate(src, th, com.soundless.app.core.Energy.Low)
-            assertTrue(d.style.overlapPct > 0f)
+        val bg = android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 540f, 960f, 0xFF4B5563.toInt(), 0xFF1F2937.toInt(), android.graphics.Shader.TileMode.CLAMP) }
+        themes.forEachIndexed { row, th ->
+            val d = com.soundless.app.core.DynamicLayout.generate(src, th, com.soundless.app.core.Energy.Mid)
             val cs = d.cues()
-            bmp.eraseColor(0xFF3A3F47.toInt())
             val cue = cs.first { 2 in it.wordIdx }
-            val boxes = rr.draw(android.graphics.Canvas(bmp), 540, 960, d, cs, cue.startMs + (cue.endMs - cue.startMs) * 3 / 4)
-            val acc = boxes.first { it.index == 2 }.rect
-            val other = boxes.filter { it.index != 2 }
-            assertTrue("${th.id}: faltou palavra", other.isNotEmpty())
-            // alguma palavra da frase invade a altura do destaque (sobreposição de verdade)
-            val crosses = other.any { it.rect.bottom > acc.top + acc.height() * 0.15f && it.rect.top < acc.bottom - acc.height() * 0.15f }
-            log("letreiro ${th.id}: destaque $acc, cruza=$crosses")
-            assertTrue("${th.id}: frase não cruza o destaque", crosses)
-            sc.drawBitmap(bmp, android.graphics.Rect(0, 0, 540, 960), android.graphics.Rect((k % 3) * W, (k / 3) * H, (k % 3) * W + W - 2, (k / 3) * H + H - 2), null)
+            val acc = d.words[2].startMs
+            val times = longArrayOf(acc - 120, acc + 60, acc + 160, acc + 320, acc + 700, cue.endMs - 90, cue.endMs - 20)
+            times.forEachIndexed { col, t ->
+                val c = android.graphics.Canvas(bmp)
+                c.drawRect(0f, 0f, 540f, 960f, bg)
+                rr.draw(c, 540, 960, d, cs, t)
+                sc.drawBitmap(bmp, android.graphics.Rect(0, 0, 540, 960), android.graphics.Rect(col * W, row * H, col * W + W - 2, row * H + H - 2), null)
+            }
+            // o destaque aparece assentado e com a palavra inteira
+            val c = android.graphics.Canvas(bmp)
+            val boxes = rr.draw(c, 540, 960, d, cs, acc + 700)
+            assertTrue("${th.id}: destaque não desenhado", boxes.any { it.index == 2 })
+            log("letreiro ${th.id}: deco=${d.style.accentDeco} saída=${d.style.wordExit} fonte=${d.style.accentFont}")
         }
         File(outDir, "letreiro.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
         // salvar e abrir mantém a composição
-        val app = ctx.applicationContext as SoundlessApp
-        val d0 = com.soundless.app.core.DynamicLayout.generate(src, themes[1], com.soundless.app.core.Energy.Low)
-        val js = com.soundless.app.subtitles.SubtitleStore.toJson(d0)
-        val back = com.soundless.app.subtitles.SubtitleStore.fromJson(org.json.JSONObject(js.toString()))
-        assertEquals(d0.style.overlapPct, back.style.overlapPct, 0.01f)
-        assertEquals(d0.style.accentHollow, back.style.accentHollow)
+        themes.forEach { th ->
+            val d0 = com.soundless.app.core.DynamicLayout.generate(src, th, com.soundless.app.core.Energy.Low)
+            val back = com.soundless.app.subtitles.SubtitleStore.fromJson(org.json.JSONObject(com.soundless.app.subtitles.SubtitleStore.toJson(d0).toString()))
+            assertEquals(d0.style.accentDeco, back.style.accentDeco)
+            assertEquals(d0.style.decoColor, back.style.decoColor)
+            assertEquals(d0.style.wordExit, back.style.wordExit)
+            assertEquals(d0.style.overlapPct, back.style.overlapPct, 0.01f)
+        }
+        // projetos com os letreiros antigos continuam abrindo
+        assertEquals("lt_fantasma", com.soundless.app.core.DynamicThemes.byId("lt_fantasma").id)
     }
 
     /** Família Aesthetic: frase fantasma que acende, destaque em neon, linhas escalonadas. */

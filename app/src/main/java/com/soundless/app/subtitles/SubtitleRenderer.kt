@@ -96,6 +96,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         var rise = -1f
         var blur = 0f
         var glitch = 0f
+        /** Saída palavra a palavra: quanto do bloco ainda resta (1..0), -1 = sem. */
+        var exitP = -1f
     }
 
     private val noFx = BlockFx()
@@ -185,7 +187,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                     val lastEnd = doc.words[c.wordIdx.last()].endMs
                     val outDur = minOf(transDur(doc, out, false), max(160f, (c.endMs - lastEnd).toFloat()), (c.endMs - c.startMs) * 0.35f)
                     val left = (c.endMs - timeMs).toFloat()
-                    if (outDur >= 60f && left < outDur) fx = blockFx(out, left / outDur, false, width, height, timeMs)
+                    if (outDur >= 60f && left < outDur) fx = exitFx(doc, out, left / outDur, width, height, timeMs)
                 }
             }
         } else if (holdNow) {
@@ -202,7 +204,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                     val tail = min(transDur(doc, tr, false).toLong(), next - c.endMs)
                     if (tail >= 80 && timeMs < c.endMs + tail) {
                         ci = pi
-                        fx = blockFx(tr, 1f - (timeMs - c.endMs) / tail.toFloat(), false, width, height, timeMs)
+                        fx = exitFx(doc, tr, 1f - (timeMs - c.endMs) / tail.toFloat(), width, height, timeMs)
                     }
                 }
             }
@@ -440,7 +442,21 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 if (here) {
                     val wx = x + (off?.get(0) ?: 0f)
                     val wb = baseline + (off?.get(1) ?: 0f)
-                    if (it.visible) drawWord(canvas, it, wx, wb, rect, doc, strokeW, base, timeMs, fx)
+                    if (it.visible) {
+                        if (fx.exitP >= 0f) {
+                            // saída coreografada: as palavras caem e somem uma depois da outra
+                            val g = it.pos.toFloat() / max(1, items.size - 1)
+                            val o = 1f - fx.exitP
+                            val u = ((o * 1.7f - g * 0.7f)).coerceIn(0f, 1f)
+                            val e2 = u * u
+                            val wfx = BlockFx().also { f -> f.alpha = 1f - u; f.blur = u * 0.6f }
+                            val s5 = canvas.save()
+                            canvas.translate(0f, e2 * base * 1.6f)
+                            canvas.rotate((if (it.pos % 2 == 0) -1f else 1f) * e2 * 14f, rect.centerX(), rect.centerY())
+                            drawWord(canvas, it, wx, wb, rect, doc, strokeW, base, timeMs, wfx)
+                            canvas.restoreToCount(s5)
+                        } else drawWord(canvas, it, wx, wb, rect, doc, strokeW, base, timeMs, fx)
+                    }
                     it.word.emoji?.let { e -> if (it.visible || it.spoken) drawEmoji(canvas, e, rect, it, fx.alpha) }
                 }
                 if (selected == it.index && layer != LAYER_BEHIND) {
@@ -794,6 +810,132 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
 
     private val transFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val deco = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val decoFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val decoPath = android.graphics.Path()
+    private val decoSeg = android.graphics.Path()
+    private val decoMeasure = android.graphics.PathMeasure()
+
+    /**
+     * Elemento gráfico do destaque que fica ATRÁS da palavra: barra (manchete), fita adesiva
+     * (colagem) e pincelada. Cresce da esquerda para a direita quando a palavra é dita.
+     */
+    private fun drawDecoUnder(canvas: Canvas, kind: String, rect: RectF, size: Float, color: Int, a: Float, since: Float) {
+        val k = cubicOut((since / 300f).coerceIn(0f, 1f))
+        if (k <= 0f) return
+        decoFill.color = withAlpha(color, a)
+        decoFill.clearShadowLayer()
+        when (kind) {
+            "plate" -> {
+                val px = size * 0.2f
+                val l = rect.left - px
+                val r = RectF(l, rect.top + size * 0.02f, l + (rect.width() + 2 * px) * k, rect.bottom - size * 0.04f)
+                canvas.drawRect(r, decoFill)
+            }
+            "tape" -> {
+                val px = size * 0.28f
+                val l = rect.left - px
+                val w = (rect.width() + 2 * px) * k
+                val t = rect.top + size * 0.06f
+                val b = rect.bottom - size * 0.02f
+                val tooth = size * 0.07f
+                decoPath.reset()
+                decoPath.moveTo(l, t)
+                decoPath.lineTo(l + w, t)
+                // ponta rasgada à direita e à esquerda
+                var y = t; var right = true
+                while (y < b) { val ny = min(b, y + tooth * 1.6f); decoPath.lineTo(l + w + if (right) tooth else -tooth * 0.2f, (y + ny) / 2f); decoPath.lineTo(l + w, ny); y = ny; right = !right }
+                decoPath.lineTo(l, b)
+                y = b; right = true
+                while (y > t) { val ny = max(t, y - tooth * 1.6f); decoPath.lineTo(l - if (right) tooth else -tooth * 0.2f, (y + ny) / 2f); decoPath.lineTo(l, ny); y = ny; right = !right }
+                decoPath.close()
+                val s2 = canvas.save()
+                canvas.rotate(-2.5f, rect.centerX(), rect.centerY())
+                decoFill.color = withAlpha(color, a * 0.92f)
+                decoFill.setShadowLayer(size * 0.08f, 0f, size * 0.04f, withAlpha(0xFF000000.toInt(), a * 0.45f))
+                canvas.drawPath(decoPath, decoFill)
+                decoFill.clearShadowLayer()
+                canvas.restoreToCount(s2)
+            }
+            "brush" -> {
+                val y = rect.bottom - size * 0.16f
+                val l = rect.left - size * 0.12f
+                val w = (rect.width() + size * 0.24f) * k
+                deco.strokeWidth = size * 0.26f
+                deco.color = withAlpha(color, a * 0.95f)
+                decoPath.reset()
+                decoPath.moveTo(l, y + size * 0.03f)
+                decoPath.quadTo(l + w * 0.5f, y - size * 0.07f, l + w, y)
+                canvas.drawPath(decoPath, deco)
+                // rastro mais fino no fim do traço, como pincel seco
+                deco.strokeWidth = size * 0.1f
+                deco.color = withAlpha(color, a * 0.55f)
+                decoPath.reset()
+                decoPath.moveTo(l + w * 0.1f, y + size * 0.14f)
+                decoPath.lineTo(l + w * 0.92f, y + size * 0.1f)
+                canvas.drawPath(decoPath, deco)
+            }
+        }
+    }
+
+    /** Elemento gráfico POR CIMA da palavra: moldura que se desenha, carimbo, régua de cinema, cursor. */
+    private fun drawDecoOver(canvas: Canvas, kind: String, rect: RectF, textRight: Float, size: Float, color: Int, a: Float, since: Float, timeMs: Long, glow: Boolean) {
+        if (since < 0f) return
+        deco.clearShadowLayer()
+        if (glow) deco.setShadowLayer(size * 0.35f, 0f, 0f, withAlpha(color, a))
+        when (kind) {
+            "frame" -> {
+                val k = cubicOut(((since - 60f) / 520f).coerceIn(0f, 1f))
+                if (k <= 0f) return
+                val p = size * 0.3f
+                val r = RectF(rect.left - p, rect.top - p * 0.35f, rect.right + p, rect.bottom + p * 0.35f)
+                decoPath.reset()
+                decoPath.addRoundRect(r, size * 0.18f, size * 0.18f, android.graphics.Path.Direction.CW)
+                decoMeasure.setPath(decoPath, false)
+                decoSeg.reset()
+                decoMeasure.getSegment(0f, decoMeasure.length * k, decoSeg, true)
+                deco.strokeWidth = max(2f, size * 0.055f)
+                deco.color = withAlpha(color, a)
+                canvas.drawPath(decoSeg, deco)
+            }
+            "stamp" -> {
+                val k = (since / 180f).coerceIn(0f, 1f)
+                val sc = 1f + 0.5f * (1f - k) * (1f - k)
+                val p = size * 0.22f
+                val r = RectF(rect.left - p, rect.top - p * 0.2f, rect.right + p, rect.bottom + p * 0.2f)
+                val s2 = canvas.save()
+                canvas.rotate(-5f, r.centerX(), r.centerY())
+                canvas.scale(sc, sc, r.centerX(), r.centerY())
+                deco.color = withAlpha(color, a * min(1f, k * 3f))
+                deco.strokeWidth = max(2f, size * 0.07f)
+                canvas.drawRoundRect(r, size * 0.06f, size * 0.06f, deco)
+                deco.strokeWidth = max(1f, size * 0.025f)
+                val i = size * 0.1f
+                canvas.drawRoundRect(RectF(r.left + i, r.top + i, r.right - i, r.bottom - i), size * 0.04f, size * 0.04f, deco)
+                canvas.restoreToCount(s2)
+            }
+            "rule" -> {
+                val k = cubicOut(((since - 80f) / 600f).coerceIn(0f, 1f))
+                if (k <= 0f) return
+                val half = (rect.width() / 2f + size * 0.6f) * k
+                deco.strokeWidth = max(1.5f, size * 0.025f)
+                deco.color = withAlpha(color, a * 0.9f)
+                val cx = rect.centerX()
+                val y1 = rect.top - size * 0.12f
+                val y2 = rect.bottom + size * 0.06f
+                canvas.drawLine(cx - half, y1, cx + half, y1, deco)
+                canvas.drawLine(cx - half, y2, cx + half, y2, deco)
+            }
+            "cursor" -> {
+                if ((timeMs / 420) % 2L == 1L && since > 500f) return
+                decoFill.color = withAlpha(color, a * 0.9f)
+                if (glow) decoFill.setShadowLayer(size * 0.3f, 0f, 0f, withAlpha(color, a)) else decoFill.clearShadowLayer()
+                val w = size * 0.42f
+                canvas.drawRect(RectF(textRight + size * 0.08f, rect.top + size * 0.12f, textRight + size * 0.08f + w, rect.bottom - size * 0.08f), decoFill)
+                decoFill.clearShadowLayer()
+            }
+        }
+        deco.clearShadowLayer()
+    }
     private val transStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
 
     /** Linha traduzida (modo bilíngue): menor, embaixo do bloco (ou em cima, se não couber). */
@@ -967,6 +1109,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             SubAnimation.Cascade -> it.charMode = 1
             SubAnimation.LetterPop -> it.charMode = 2
             SubAnimation.Tracking -> { it.charMode = 3; it.alpha = cubicOut(k(300f)) }
+            SubAnimation.LetterFlip -> it.charMode = 4
+            SubAnimation.LetterSlam -> it.charMode = 5
             SubAnimation.Typewriter -> {
                 val dur = (w.endMs - w.startMs).coerceIn(120, 450).toFloat()
                 it.chars = ceil(text.length * (since / dur).coerceIn(0f, 1f)).toInt().coerceIn(0, text.length)
@@ -1034,6 +1178,10 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
             canvas.drawRoundRect(r, base * 0.16f, base * 0.16f, boxPaint)
             canvas.restoreToCount(save2)
         }
+
+        val decoKind = if (isAccent) st.accentDeco else null
+        val decoCol = st.decoColor ?: st.accentMain
+        if (decoKind != null) drawDecoUnder(canvas, decoKind, rect, it.size, decoCol, a, it.since)
 
         configure(fill, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
         configure(stroke, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
@@ -1151,15 +1299,19 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                     var cdy = 0f
                     var cs = 1f
                     var cdx = 0f
+                    var crx = 0f
                     when (it.charMode) {
                         1 -> { val kk = cubicOut((it.since - idx * 28f) / 220f); am = kk; cdy = (1f - kk) * it.size * 0.55f }
                         2 -> { val kk = ((it.since - idx * 30f) / 240f).coerceIn(0f, 1f); cs = backOut(kk).coerceAtLeast(0f); am = min(1f, kk * 4f) }
                         3 -> { val kk = cubicOut(it.since / 380f); cdx = (idx - (count - 1) / 2f) * (1f - kk) * it.size * 0.35f }
+                        4 -> { val kk = ((it.since - idx * 45f) / 340f).coerceIn(0f, 1f); am = min(1f, kk * 3f); crx = (1f - backOut(kk)) * 95f }
+                        5 -> { val kk = ((it.since - idx * 55f) / 200f).coerceIn(0f, 1f); am = min(1f, kk * 3f); cs = 1f + 1.6f * (1f - kk) * (1f - kk) }
                     }
                     if (am > 0.01f && cs > 0.01f) {
                         val s3 = canvas.save()
                         canvas.translate(cdx, cdy)
                         if (cs != 1f) canvas.scale(cs, cs, cx0 + cw / 2f, baseline - it.ascent * 0.4f)
+                        if (crx != 0f) apply3d(canvas, crx, 0f, cx0 + cw / 2f, baseline - it.ascent * 0.4f, it.size)
                         layers(it.text, j, j + cc, cx0, baseline, am)
                         canvas.restoreToCount(s3)
                     }
@@ -1189,6 +1341,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 layers(it.text, 0, n, x, baseline, 1f)
             }
         }
+
+        if (decoKind != null) drawDecoOver(canvas, decoKind, rect, x + fill.measureText(it.text, 0, n), it.size, decoCol, a, it.since, timeMs, st.glow || glowAmt > 0f)
 
         // decorações desenhadas à mão por cima da palavra
         if (it.anim == SubAnimation.Circle || it.anim == SubAnimation.Strike) {
@@ -1310,6 +1464,10 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         camMatrix.postTranslate(cx, cy)
         canvas.concat(camMatrix)
     }
+
+    /** Saída do bloco; com a saída coreografada, cada palavra sai na sua vez (ver drawBlock). */
+    private fun exitFx(doc: SubtitleDoc, tr: SubTransition, p: Float, width: Int, height: Int, timeMs: Long): BlockFx =
+        if (doc.style.wordExit) BlockFx().also { it.exitP = p.coerceIn(0f, 1f) } else blockFx(tr, p, false, width, height, timeMs)
 
     private fun transDur(doc: SubtitleDoc, tr: SubTransition, entering: Boolean): Float {
         val ms = doc.style.transMs.coerceIn(80, 1200).toFloat()

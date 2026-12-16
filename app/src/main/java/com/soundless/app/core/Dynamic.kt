@@ -60,7 +60,48 @@ object DynamicThemes {
             animation = anim, positionY = 0.58f, depthPct = depth, depthColor = 0xFF0B0B0B.toInt(),
             overlapPct = overlap, accentHollow = hollow, accentTilt = tilt)
 
+    /**
+     * Biblioteca de letreiros: cada modelo é uma composição completa (fonte da frase, fonte do
+     * destaque, elemento gráfico, entrada letra a letra e saída coreografada), inspirada nos
+     * padrões que mais seguram atenção em vídeos curtos: barra de manchete, placa de placar,
+     * terminal digitando, régua de cinema, carimbo, tubo de neon, colagem com fita e volume 3D.
+     */
+    private fun model(font: String, size: Float, color: Int = W, upper: Boolean = false, anim: SubAnimation = SubAnimation.Fade,
+                      deco: String? = null, decoColor: Int? = null, exit: Boolean = false, stroke: Float = 0f, glow: Boolean = false,
+                      depth: Float = 0f, overlap: Float = 0f, tilt: Float = 0f, y: Float = 0.6f) =
+        SubtitleStyle(fontId = font, sizePct = size, uppercase = upper, strokePct = stroke, shadow = !glow, glow = glow,
+            color = color, activeColor = color, animation = anim, positionY = y, accentDeco = deco, decoColor = decoColor,
+            wordExit = exit, depthPct = depth, depthColor = 0xFF140A06.toInt(), overlapPct = overlap, accentTilt = tilt, transMs = 360)
+
     val letteringThemes = listOf(
+        DynamicTheme("lt_manchete", "Manchete", "Barra vermelha corre atrás do destaque; as palavras saem uma a uma.",
+            model("montserrat_bold", 4.3f, upper = true, deco = "plate", decoColor = 0xFFE11D2E.toInt(), exit = true),
+            "anton", listOf(W), 2.3f, SubAnimation.Wipe, accentUpper = true, transIn = SubTransition.Up),
+        DynamicTheme("lt_placar", "Placar", "Letras viram uma a uma como placa de estádio.",
+            model("barlow_cond", 5.0f, upper = true, stroke = 8f, deco = "plate", decoColor = 0xFF111111.toInt()),
+            "bebas", listOf(YELLOW), 2.6f, SubAnimation.LetterFlip, accentUpper = true, transIn = SubTransition.FlipX),
+        DynamicTheme("lt_terminal", "Terminal", "Texto verde digitado com cursor piscando.",
+            model("plex_mono", 3.9f, color = 0xFF4ADE80.toInt(), anim = SubAnimation.Typewriter, deco = "cursor", glow = true),
+            "vt323", listOf(0xFFB9FBC0.toInt()), 2.8f, SubAnimation.Typewriter, accentUpper = true, transIn = SubTransition.Glitch),
+        DynamicTheme("lt_cinema", "Cinema", "Letras douradas se juntam entre duas linhas finas.",
+            model("garamond", 4.6f, deco = "rule", decoColor = 0xFFE8C66A.toInt()),
+            "cinzel", listOf(0xFFE8C66A.toInt()), 2.1f, SubAnimation.Tracking, accentUpper = true, transIn = SubTransition.Blur),
+        DynamicTheme("lt_carimbo2", "Carimbo", "Destaque vermelho batido com moldura de carimbo.",
+            model("marker", 4.6f, deco = "stamp", exit = true, tilt = -5f),
+            "black_ops", listOf(0xFFE5484D.toInt()), 2.3f, SubAnimation.Slam, accentUpper = true, transIn = SubTransition.Pop),
+        DynamicTheme("lt_neon", "Neon", "Tubo de neon pisca e acende em volta da palavra.",
+            model("outfit", 4.4f, glow = true, deco = "frame", decoColor = 0xFF5CE1E6.toInt()),
+            "monoton", listOf(0xFFFF4FD8.toInt()), 1.7f, SubAnimation.Flicker, accentUpper = true, transIn = SubTransition.Fade),
+        DynamicTheme("lt_colagem", "Colagem", "Palavra recortada sobre fita adesiva, letras batendo.",
+            model("dm_sans", 4.4f, deco = "tape", decoColor = 0xFFFFE066.toInt(), exit = true, tilt = -3f),
+            "abril", listOf(0xFF111111.toInt()), 2.2f, SubAnimation.LetterSlam, accentUpper = true, transIn = SubTransition.Left),
+        DynamicTheme("lt_profundo", "Profundo", "Destaque com volume, letras girando em 3D atrás da frase.",
+            model("inter", 4.4f, depth = 6f, overlap = 30f, exit = true),
+            "anton", listOf(0xFFFF6B2C.toInt(), YELLOW), 3.0f, SubAnimation.LetterFlip, accentUpper = true, transIn = SubTransition.FlipX),
+    )
+
+    /** Letreiros antigos: fora da lista, mas projetos salvos com eles continuam abrindo. */
+    val legacyLettering = listOf(
         DynamicTheme("lt_carimbo", "Carimbo", "Palavra amarela gigante e frase manuscrita por cima.",
             letter("kaushan", 5.4f, depth = 5f, overlap = 62f, tilt = -4f), "anton", listOf(YELLOW, W), 3.2f, SubAnimation.Slam,
             accentUpper = true, transIn = SubTransition.Pop),
@@ -122,7 +163,7 @@ object DynamicThemes {
             clean(), "playfair_italic", listOf(0xFFF5B63B.toInt()), 2.1f, SubAnimation.BlurIn, accentUpper = true, transIn = SubTransition.Blur),
     )
 
-    val all get() = groups.flatMap { it.second }
+    val all get() = groups.flatMap { it.second } + legacyLettering
 
     /** Temas por grupo, na ordem em que aparecem na tela. */
     val groups by lazy { listOf(

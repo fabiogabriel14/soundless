@@ -18,6 +18,7 @@ import com.soundless.app.subtitles.SubtitleRenderer
 import com.soundless.app.subtitles.Transcriber
 import com.soundless.app.subtitles.WhisperModel
 import kotlinx.coroutines.CancellationException
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -281,6 +282,29 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                 doc = doc, selected = null, phase = SubPhase.Idle, canUndo = false, canRedo = false, dynamicApplied = dyn,
                 lyric = lyricStore.get(media.uri), musicMode = null, audioOnly = !media.hasVideo,
             )
+        }
+        }
+        loadPreviewFrame(media)
+    }
+
+    private val _previewFrame = MutableStateFlow<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    /** Um quadro do próprio vídeo: fundo das prévias de estilo, para ver o efeito como vai ficar. */
+    val previewFrame: StateFlow<androidx.compose.ui.graphics.ImageBitmap?> = _previewFrame.asStateFlow()
+
+    private fun loadPreviewFrame(media: MediaInfo) {
+        _previewFrame.value = null
+        if (!media.hasVideo) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val bmp = runCatching {
+                val r = android.media.MediaMetadataRetriever()
+                try {
+                    r.setDataSource(getApplication(), media.uri)
+                    val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    // um terço do vídeo: costuma ter a pessoa enquadrada, longe da abertura escura
+                    r.getScaledFrameAtTime(dur / 3 * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 540, 960)
+                } finally { r.release() }
+            }.getOrNull()
+            if (bmp != null && uri == media.uri) _previewFrame.value = bmp.asImageBitmap()
         }
     }
 

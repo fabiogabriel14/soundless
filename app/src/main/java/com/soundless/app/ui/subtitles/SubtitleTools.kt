@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -353,7 +354,7 @@ private fun DynamicTool(vm: SubtitlesViewModel, doc: SubtitleDoc, themeId: Strin
                         .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
                         .clickable { vm.applyDynamic(th.id, energy) },
                 ) {
-                    Box(Modifier.fillMaxWidth().height(110.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
+                    Box(Modifier.fillMaxWidth().height(110.dp).videoBackdrop(vm)) {
                         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                             drawIntoCanvas { c ->
                                 val scale = 0.5f
@@ -424,7 +425,7 @@ private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundl
             .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
             .clickable { vm.applyTemplate(p) },
     ) {
-        Box(Modifier.fillMaxWidth().height(70.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
+        Box(Modifier.fillMaxWidth().height(70.dp).videoBackdrop(vm)) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 drawIntoCanvas { c ->
                     // desenha como num vídeo vertical "virtual" mais alto e centraliza
@@ -886,7 +887,7 @@ private fun HookTool(vm: SubtitlesViewModel, doc: SubtitleDoc) {
                         .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
                         .clickable { vm.setHook { x -> (x ?: h).copy(styleId = st.id, text = (x?.text ?: text).ifBlank { "Seu título aqui" }) } },
                 ) {
-                    Box(Modifier.fillMaxWidth().height(84.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
+                    Box(Modifier.fillMaxWidth().height(84.dp).videoBackdrop(vm)) {
                         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                             drawIntoCanvas { c ->
                                 val sample = com.soundless.app.core.HookTitle(h.text.ifBlank { "Seu título aqui" }.take(28), st.id, 3000, 0.5f)
@@ -1150,7 +1151,7 @@ private fun MyStylesSection(vm: SubtitlesViewModel, doc: SubtitleDoc) {
                             .border(if (on) 2.dp else 1.dp, if (on) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp))
                             .combinedClickable(onClick = { vm.applyMyStyle(m) }, onLongClick = { menuFor = m }),
                     ) {
-                        Box(Modifier.fillMaxWidth().height(80.dp).background(androidx.compose.ui.graphics.Color(0xFF2A2D33))) {
+                        Box(Modifier.fillMaxWidth().height(80.dp).videoBackdrop(vm)) {
                             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                                 drawIntoCanvas { c ->
                                     val scale = 0.5f
@@ -1242,7 +1243,7 @@ private fun EffectPreview(vm: SubtitlesViewModel, sample: SubtitleDoc) {
     val t by loop.animateFloat(0f, 2600f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "t")
     Box(
         Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(12.dp))
-            .background(androidx.compose.ui.graphics.Color(0xFF2A2D33)),
+            .videoBackdrop(vm),
     ) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             drawIntoCanvas { c ->
@@ -1516,4 +1517,27 @@ internal fun SourcePicker(selected: SubSource?, music: Boolean, onPick: (SubSour
         }
     }
     Text("Isto não muda o som do vídeo exportado.", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+}
+
+/**
+ * Fundo das prévias: um quadro do próprio vídeo (recortado para preencher, levemente escurecido),
+ * para ver o estilo como vai ficar de verdade. Sem vídeo, cinza neutro.
+ */
+@Composable
+private fun Modifier.videoBackdrop(vm: SubtitlesViewModel): Modifier {
+    val frame by vm.previewFrame.collectAsState()
+    val img = frame
+    return this.background(androidx.compose.ui.graphics.Color(0xFF2A2D33)).drawBehind {
+        if (img == null || size.width <= 0f || size.height <= 0f) return@drawBehind
+        val sc = kotlin.math.max(size.width / img.width, size.height / img.height)
+        val sw = (size.width / sc).toInt().coerceIn(1, img.width)
+        val sh = (size.height / sc).toInt().coerceIn(1, img.height)
+        drawImage(
+            img,
+            srcOffset = androidx.compose.ui.unit.IntOffset((img.width - sw) / 2, (img.height - sh) / 2),
+            srcSize = androidx.compose.ui.unit.IntSize(sw, sh),
+            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+        )
+        drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.2f))
+    }
 }
