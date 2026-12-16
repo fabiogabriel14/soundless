@@ -1124,21 +1124,20 @@ class E2eTest {
         assertTrue(cut.last() < times.last())
 
         // sons colocados à mão: só onde foram postos, com a duração escolhida
-        val S = com.soundless.app.core.SubSfx
         val manual = SubtitleDoc(words("um dois três quatro", 0, 500)).copy(sounds = listOf(
-            com.soundless.app.core.SubSound(200, S.Riser, 2000, -8f),
-            com.soundless.app.core.SubSound(1500, S.AirHit),
-            com.soundless.app.core.SubSound(2600, S.Glitch, 300),
+            com.soundless.app.core.SubSound(200, com.soundless.app.core.SubSfx.Riser, 2000, -8f),
+            com.soundless.app.core.SubSound(1500, com.soundless.app.core.SubSfx.AirHit),
+            com.soundless.app.core.SubSound(2600, com.soundless.app.core.SubSfx.Glitch, 300),
         ))
         val me = com.soundless.app.export.SfxTrack.events(manual, listOf(0L..1000L, 2000L..4000L))
         log("à mão: $me")
         // o do meio caiu no trecho cortado; o último vem 1 s antes por causa do corte
         assertEquals(listOf(200L, 1600L), me.map { it.ms })
-        assertEquals(S.Riser, me[0].kind)
-        assertEquals(2000, com.soundless.app.core.SfxSynth.render(S.Riser, 32_000, 1f, 2000).size * 1000 / 32_000)
+        assertEquals(com.soundless.app.core.SubSfx.Riser, me[0].kind)
+        assertEquals(2000, com.soundless.app.core.SfxSynth.render(com.soundless.app.core.SubSfx.Riser, 32_000, 1f, 2000).size * 1000 / 32_000)
         assertEquals(manual.sounds[0].endMs, 2200L)
         // não esticável mantém a duração natural
-        assertEquals(S.AirHit.naturalMs.toLong(), com.soundless.app.core.SubSound(0, S.AirHit, 3000).lengthMs)
+        assertEquals(com.soundless.app.core.SubSfx.AirHit.naturalMs.toLong(), com.soundless.app.core.SubSound(0, com.soundless.app.core.SubSfx.AirHit, 3000).lengthMs)
         val back = com.soundless.app.subtitles.SubtitleStore.fromJson(org.json.JSONObject(com.soundless.app.subtitles.SubtitleStore.toJson(manual).toString()))
         assertEquals(manual.sounds, back.sounds)
         // só sons à mão (automático desligado) também geram trilha
@@ -1146,7 +1145,7 @@ class E2eTest {
         com.soundless.app.export.SfxTrack.writeTrack(f2, me, 3000)
         assertTrue(f2.length() > 44)
         // todos os sons da biblioteca em sequência (para ouvir): e2e_frames/sons.wav
-        val all = S.entries.filter { it != S.None }
+        val all = com.soundless.app.core.SubSfx.entries.filter { it != com.soundless.app.core.SubSfx.None }
         var t = 0L
         val reel = all.map { k -> com.soundless.app.export.SfxTrack.Ev(t, k, 0, -6f).also { t += k.naturalMs + 450 } }
         com.soundless.app.export.SfxTrack.writeTrack(File(File(ctx.filesDir, "e2e_frames").apply { mkdirs() }, "sons.wav"), reel, t)
