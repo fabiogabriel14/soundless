@@ -143,7 +143,7 @@ object DynamicThemes {
             "unbounded", listOf(W, YELLOW), 2.0f, SubAnimation.Assemble, accentUpper = true, transIn = SubTransition.Fade),
         DynamicTheme("lt_voo", "Voo", "Cada letra sobe desfocada e fica nítida.",
             model("outfit", 4.4f, exit = true, exitStyle = 2),
-            "syne", listOf(W, 0xFFC6F432.toInt()), 2.4f, SubAnimation.LetterFly, accentUpper = true, transIn = SubTransition.Up),
+            "syne", listOf(W, 0xFFC6F432.toInt()), 1.7f, SubAnimation.LetterFly, accentUpper = true, transIn = SubTransition.Up),
         DynamicTheme("lt_partir", "Partir", "A palavra chega partida ao meio e as metades se encaixam.",
             model("inter", 4.4f, upper = true, exit = true, exitStyle = 5),
             "anton", listOf(W, 0xFFFF6B2C.toInt()), 2.8f, SubAnimation.Split, accentUpper = true, transIn = SubTransition.Fade),
@@ -157,7 +157,7 @@ object DynamicThemes {
             model("fredoka", 4.6f, stroke = 12f, strokeColor = 0xFF7A1F4D.toInt(), exit = true, exitStyle = 3, loop = 2),
             "titan_one", listOf(0xFFFFB3D9.toInt()), 2.3f, SubAnimation.Jelly, accentUpper = false, transIn = SubTransition.Elastic),
         DynamicTheme("lt_joia", "Joia", "Caligrafia dourada letra a letra com sublinhado fino.",
-            model("cinzel", 3.8f, upper = true, deco = "underline", decoColor = GOLD, exit = true, exitStyle = 4),
+            model("cinzel", 3.8f, deco = "underline", decoColor = GOLD, exit = true, exitStyle = 4),
             "great_vibes", listOf(GOLD), 2.6f, SubAnimation.LetterFly, accentUpper = false, transIn = SubTransition.Blur),
     )
 

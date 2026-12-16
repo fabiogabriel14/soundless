@@ -966,12 +966,12 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
                 // explosão de gibi atrás da palavra, girando devagar
                 val sc = backOut((since / 300f).coerceIn(0f, 1f)).coerceAtLeast(0f)
                 val cx = rect.centerX(); val cy = rect.centerY()
-                val ro = max(rect.width(), rect.height()) * 0.72f
-                val ri = ro * 0.74f
+                val ro = max(rect.width() * 0.62f + size * 0.15f, rect.height() * 0.9f)
+                val ri = ro * 0.76f
                 val pts = 14
                 val s2 = canvas.save()
                 canvas.rotate(since / 90f, cx, cy)
-                canvas.scale(sc, sc * 0.78f, cx, cy)
+                canvas.scale(sc, sc * min(0.78f, rect.height() * 0.82f / ro), cx, cy)
                 decoPath.reset()
                 for (q in 0 until pts * 2) {
                     val ang = PI * q / pts
@@ -1383,6 +1383,8 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
 
         val decoKind = if (isAccent) st.accentDeco else null
         val decoCol = st.decoColor ?: st.accentMain
+        // texto que depende do fundo (escuro sobre balão, faixa, fita...) só aparece junto com ele
+        if (decoKind in DECO_BEHIND_TEXT && it.since < 0f) { canvas.restoreToCount(save); return }
         if (decoKind != null) drawDecoUnder(canvas, decoKind, rect, it.size, decoCol, a, it.since)
 
         configure(fill, fontId, it.size, ws.bold == true, ws.italic == true, st.letterSpacing)
@@ -1779,6 +1781,7 @@ class SubtitleRenderer(private val fonts: FontRegistry) {
         const val LAYER_BEHIND = 1
         const val LAYER_FRONT = 2
         const val SCRAMBLE = "#%&@$*!?<>/=+XZKQ0123456789"
+        val DECO_BEHIND_TEXT = setOf("plate", "tape", "bubble", "sticker", "brutal", "ribbon", "burst")
         val FLICKER = floatArrayOf(0f, 1f, 0f, 0f, 1f, 0.3f, 1f, 0f, 0.7f, 1f)
     }
 
