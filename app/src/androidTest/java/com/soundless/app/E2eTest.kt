@@ -1422,6 +1422,8 @@ class E2eTest {
             shot("02_cortes")
             if (tap("Câmera")) {
                 shot("02b_camera")
+                dev.swipe(dev.displayWidth / 2, dev.displayHeight * 9 / 10, dev.displayWidth / 2, dev.displayHeight * 7 / 10, 30)
+                Thread.sleep(500)
                 if (tap("Zoom")) {
                     Thread.sleep(1500); shot("02c_zoom_colocado")
                     if (tap("Forte 135%")) { Thread.sleep(1200); shot("02d_zoom_forte") }

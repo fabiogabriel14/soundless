@@ -159,7 +159,7 @@ fun FxLane(
         drawRoundRect(Palette.Panel, Offset(0f, 0f), Size(w, h), CornerRadius(8.dp.toPx()))
         if (fx.isEmpty()) {
             label.textSize = 10.5.dp.toPx(); label.color = Palette.TextFaint.toArgb()
-            drawContext.canvas.nativeCanvas.drawText("Efeitos: toque em + Efeito para adicionar", 10.dp.toPx(), h / 2 + 4.dp.toPx(), label)
+            drawContext.canvas.nativeCanvas.drawText("Efeitos: nenhum. Adicione um Zoom abaixo", 10.dp.toPx(), h / 2 + 4.dp.toPx(), label)
             return@Canvas
         }
         fx.forEachIndexed { k, f ->
