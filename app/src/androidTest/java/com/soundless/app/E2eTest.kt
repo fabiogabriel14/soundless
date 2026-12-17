@@ -1424,7 +1424,7 @@ class E2eTest {
                 shot("02b_camera")
                 // o cartão "Zoom" fica logo abaixo do resumo: rola pouco até ele aparecer
                 var found = dev.findObject(androidx.test.uiautomator.By.text("Aproxima e volta"))
-                repeat(4) { if (found == null || found!!.visibleBounds.height() < 10) { dev.swipe(dev.displayWidth / 2, dev.displayHeight * 8 / 10, dev.displayWidth / 2, dev.displayHeight * 7 / 10, 20); Thread.sleep(400); found = dev.findObject(androidx.test.uiautomator.By.text("Aproxima e volta")) } }
+                repeat(4) { if (found == null || found!!.visibleBounds.height() < 10) { dev.swipe(dev.displayWidth / 2, dev.displayHeight * 85 / 100, dev.displayWidth / 2, dev.displayHeight * 75 / 100, 120); Thread.sleep(600); found = dev.findObject(androidx.test.uiautomator.By.text("Aproxima e volta")) } }
                 if (found?.let { it.click(); true } == true) {
                     Thread.sleep(1500); shot("02c_zoom_colocado")
                     if (tap("Forte 135%")) { Thread.sleep(1200); shot("02d_zoom_forte") }
