@@ -433,7 +433,7 @@ private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamF
                 Text(f.move.label, style = Type.Title)
                 Text("${fmtTime(f.atMs, tenths = true)} até ${fmtTime(f.endMs, tenths = true)} · ${fmtSec(f.endMs - f.atMs)}", style = Type.Small)
             }
-            IconBtn(Ph.X, "Fechar", onClose, size = 38.dp)
+            com.soundless.app.ui.components.IconBtn(Ph.X, "Fechar", onClose, size = 38.dp)
         }
         Text("Tipo", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
