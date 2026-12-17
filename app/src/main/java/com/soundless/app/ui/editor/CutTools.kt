@@ -332,7 +332,6 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
     val list = u.cuts.fx
     // a lista chega um instante depois da mudança: a seleção não é zerada aqui
     var sel by vm.fxSel
-    val M = com.soundless.app.core.CamMove
 
     // 1) efeito selecionado na faixa: só o ajuste dele
     val cur = list.getOrNull(sel)
@@ -344,12 +343,12 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
     // 2) adicionar no ponto do cursor
     Section("Adicionar no cursor") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FxAddCard(M.Zoom, "Aproxima e volta", Modifier.weight(1f)) { vm.addFx(M.Zoom) }
-            FxAddCard(M.SlowZoom, "Chega perto aos poucos", Modifier.weight(1f)) { vm.addFx(M.SlowZoom) }
+            FxAddCard(com.soundless.app.core.CamMove.Zoom, "Aproxima e volta", Modifier.weight(1f)) { vm.addFx(com.soundless.app.core.CamMove.Zoom) }
+            FxAddCard(com.soundless.app.core.CamMove.SlowZoom, "Chega perto aos poucos", Modifier.weight(1f)) { vm.addFx(com.soundless.app.core.CamMove.SlowZoom) }
         }
         Text("Impacto", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(M.Shake, M.Flash, M.Whip).forEach { m ->
+            listOf(com.soundless.app.core.CamMove.Shake, com.soundless.app.core.CamMove.Flash, com.soundless.app.core.CamMove.Whip).forEach { m ->
                 Pill(m.label, false, { vm.addFx(m) }, Modifier.weight(1f))
             }
         }
@@ -423,7 +422,6 @@ private fun fmtSec(ms: Long) = String.format(Locale.US, "%.1f s", ms / 1000f).re
 @OptIn(UnstableApi::class)
 @Composable
 private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamFx, onClose: () -> Unit) {
-    val M = com.soundless.app.core.CamMove
     fun change(t: (com.soundless.app.core.CamFx) -> com.soundless.app.core.CamFx) {
         val n = t(f); vm.changeFx(k) { n }; vm.playFx(n)
     }
@@ -439,10 +437,10 @@ private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamF
         }
         Text("Tipo", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(M.Zoom, M.SlowZoom).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
+            listOf(com.soundless.app.core.CamMove.Zoom, com.soundless.app.core.CamMove.SlowZoom).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
         }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(M.Shake, M.Flash, M.Whip).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
+            listOf(com.soundless.app.core.CamMove.Shake, com.soundless.app.core.CamMove.Flash, com.soundless.app.core.CamMove.Whip).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
         }
         Text(if (f.move.impact) "Força" else "Quanto aproxima", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -453,7 +451,7 @@ private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamF
         }
         if (!f.move.impact) {
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (f.move == M.Zoom) Column(Modifier.weight(1f)) {
+                if (f.move == com.soundless.app.core.CamMove.Zoom) Column(Modifier.weight(1f)) {
                     Text("Entrada", style = Type.Small, modifier = Modifier.padding(bottom = 6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Pill("Seca", !f.softIn, { change { it.copy(softIn = false) } }, Modifier.weight(1f))

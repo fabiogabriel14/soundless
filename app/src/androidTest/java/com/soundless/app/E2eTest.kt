@@ -502,12 +502,11 @@ class E2eTest {
     /** Efeitos à mão: blocos com nível (110/120/135%), entrada e saída secas ou suaves. */
     @Test
     fun f8m_manualCameraFx() {
-        val M = com.soundless.app.core.CamMove
         val fx = listOf(
-            com.soundless.app.core.CamFx(1000, M.Zoom, 2000, 1, softIn = true, softOut = true),
-            com.soundless.app.core.CamFx(5000, M.Zoom, 1000, 0, softIn = false, softOut = false),
-            com.soundless.app.core.CamFx(8000, M.Flash, 200, 2),
-            com.soundless.app.core.CamFx(10000, M.SlowZoom, 2000, 2, softOut = false),
+            com.soundless.app.core.CamFx(1000, com.soundless.app.core.CamMove.Zoom, 2000, 1, softIn = true, softOut = true),
+            com.soundless.app.core.CamFx(5000, com.soundless.app.core.CamMove.Zoom, 1000, 0, softIn = false, softOut = false),
+            com.soundless.app.core.CamFx(8000, com.soundless.app.core.CamMove.Flash, 200, 2),
+            com.soundless.app.core.CamFx(10000, com.soundless.app.core.CamMove.SlowZoom, 2000, 2, softOut = false),
         )
         // estilo automático ligado, mas com a lista à mão ele não vale
         val edit = com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.PunchIn, emphasisZoom = true, fx = fx, fxManual = true)
@@ -535,7 +534,7 @@ class E2eTest {
         val old = org.json.JSONObject().put("fxm", true).put("fx", org.json.JSONArray().put(
             org.json.JSONObject().put("t", 1000).put("m", "PushBack").put("a", 0.5).put("i", 1000).put("h", 1000).put("o", 500).put("e", "Linear")))
         val mig = com.soundless.app.data.EditCodec.editFromJson(old).fx.single()
-        assertEquals(com.soundless.app.core.CamFx(1000, M.Zoom, 2500, 1, softIn = true, softOut = true), mig)
+        assertEquals(com.soundless.app.core.CamFx(1000, com.soundless.app.core.CamMove.Zoom, 2500, 1, softIn = true, softOut = true), mig)
         // sugestão: zoom seco de 110% em um corte sim, um não
         val sug = com.soundless.app.core.MotionPlan(listOf(0L..3000L, 3000L..6000L, 6000L..9000L, 9000L..12000L), com.soundless.app.core.VideoEdit(), emptyList(), null).suggested()
         assertEquals(listOf(3000L, 9000L), sug.map { it.atMs })

@@ -90,23 +90,22 @@ object EditCodec {
 
     /** Efeito salvo; os do formato antigo (chegar/ficar/voltar e força) viram o bloco equivalente. */
     private fun fxFromJson(f: JSONObject): com.soundless.app.core.CamFx {
-        val M = com.soundless.app.core.CamMove
         val t = f.optLong("t")
         if (f.has("d")) {
-            val m = runCatching { M.valueOf(f.optString("m")) }.getOrDefault(M.Zoom)
+            val m = runCatching { com.soundless.app.core.CamMove.valueOf(f.optString("m")) }.getOrDefault(com.soundless.app.core.CamMove.Zoom)
             return com.soundless.app.core.CamFx(t, m, f.optInt("d", 1600), f.optInt("l", 1), f.optBoolean("si", false), f.optBoolean("so", true))
         }
         val amt = f.optDouble("a", 0.5)
         val lvl = if (amt < 0.3) 0 else if (amt < 0.6) 1 else 2
         val i = f.optInt("i", 350); val h = f.optInt("h", 1000); val o = f.optInt("o", 350)
         return when (f.optString("m")) {
-            "PushStay" -> com.soundless.app.core.CamFx(t, M.Zoom, i + 2000, lvl, i > 150, true)
-            "Impact" -> com.soundless.app.core.CamFx(t, M.Zoom, i.coerceAtLeast(300), lvl, false, true)
-            "Flash" -> com.soundless.app.core.CamFx(t, M.Flash, i, lvl)
-            "Shake" -> com.soundless.app.core.CamFx(t, M.Shake, i, lvl)
-            "Whip" -> com.soundless.app.core.CamFx(t, M.Whip, i, lvl)
-            else -> if (i > 1500 && h < 600) com.soundless.app.core.CamFx(t, M.SlowZoom, i + h + o, lvl, false, o > 150)
-            else com.soundless.app.core.CamFx(t, M.Zoom, i + h + o, lvl, i > 150, o > 150)
+            "PushStay" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Zoom, i + 2000, lvl, i > 150, true)
+            "Impact" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Zoom, i.coerceAtLeast(300), lvl, false, true)
+            "Flash" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Flash, i, lvl)
+            "Shake" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Shake, i, lvl)
+            "Whip" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Whip, i, lvl)
+            else -> if (i > 1500 && h < 600) com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.SlowZoom, i + h + o, lvl, false, o > 150)
+            else com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Zoom, i + h + o, lvl, i > 150, o > 150)
         }
     }
 
