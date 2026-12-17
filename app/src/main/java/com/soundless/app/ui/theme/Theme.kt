@@ -21,30 +21,37 @@ import androidx.compose.ui.unit.sp
 import com.soundless.app.R
 
 /**
- * Paleta de mesa de som: grafite, um único acento âmbar para o sinal limpo.
- * Painéis e cartões são translúcidos: sobre o fundo ambiente (o próprio vídeo, desfocado)
- * viram vidro; sobre o fundo liso, ficam como cinzas em camadas.
+ * Grafite com cartões escuros bem separados e dois tons claros de destaque: amarelo-claro
+ * (ação principal e item escolhido) e lilás (navegação). O degradê entre os dois marca só a
+ * ação mais importante da tela.
  */
 object Palette {
-    val Bg = Color(0xFF0D0E10)
-    /** Cartão/painel translúcido (vidro). */
-    val Panel = Color(0x12FFFFFF)
-    /** Elemento elevado translúcido (aba ativa, botão secundário). */
-    val Raised = Color(0x24FFFFFF)
+    val Bg = Color(0xFF111112)
+    /** Cartão de seção (quase sólido, separa bem do fundo). */
+    val Panel = Color(0xE81C1C1E)
+    /** Elemento elevado (botão secundário, pílula, aba). */
+    val Raised = Color(0xFF2A2A2D)
     /** Sólidos: diálogos, folhas e menus que ficam por cima de conteúdo. */
-    val PanelSolid = Color(0xFF17191C)
-    val RaisedSolid = Color(0xFF202327)
-    val Line = Color(0xFF272A2F)
-    val LineStrong = Color(0xFF34383E)
-    /** Borda de vidro: mais clara em cima (luz), mais discreta embaixo. */
-    val EdgeTop = Color(0x2EFFFFFF)
-    val EdgeBottom = Color(0x12FFFFFF)
-    val Text = Color(0xFFF0EEE8)
-    val TextDim = Color(0xFFA3A7AE)
-    val TextFaint = Color(0xFF6F747B)
-    val Signal = Color(0xFFF2B84B)      // sinal processado
-    /** Fundo do item escolhido: âmbar translúcido. */
-    val SignalDeep = Color(0x24F2B84B)
+    val PanelSolid = Color(0xFF1C1C1E)
+    val RaisedSolid = Color(0xFF26262A)
+    val Line = Color(0xFF2C2C30)
+    val LineStrong = Color(0xFF3A3A40)
+    val EdgeTop = Color(0x14FFFFFF)
+    val EdgeBottom = Color(0x0AFFFFFF)
+    val Text = Color(0xFFF2F2EE)
+    val TextDim = Color(0xFFA6A6AE)
+    val TextFaint = Color(0xFF7A7A83)
+    /** Amarelo-claro: ação principal e item escolhido. */
+    val Signal = Color(0xFFE9E7B4)
+    /** Texto sobre o amarelo-claro e o lilás. */
+    val OnSignal = Color(0xFF23230F)
+    /** Lilás: navegação (aba escolhida). */
+    val Lilac = Color(0xFFC9CBE8)
+    val OnLilac = Color(0xFF22243A)
+    /** Fundo do item escolhido: amarelo-claro translúcido. */
+    val SignalDeep = Color(0x26E9E7B4)
+    /** Degradê da ação principal (amarelo-claro para lilás). */
+    val Hero get() = Brush.linearGradient(listOf(Color(0xFFEDEBB6), Color(0xFFDADBD2), Color(0xFFC9CBE8)))
     val Raw = Color(0xFF7D93A6)         // sinal original
     val RawDeep = Color(0xFF1D252D)
     val Danger = Color(0xFFE5644E)
@@ -53,10 +60,10 @@ object Palette {
 
 /** Escala única de cantos e espaços (no lugar de 8 valores soltos). */
 object Shapes {
-    val S = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
-    val M = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-    val L = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-    val XL = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    val S = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    val M = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+    val L = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+    val XL = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
 }
 
 /**
@@ -68,7 +75,7 @@ fun Modifier.card(shape: Shape = Shapes.M, selected: Boolean = false): Modifier 
     .background(if (selected) Palette.SignalDeep else Palette.Panel)
     .then(
         if (selected) Modifier.border(1.5.dp, Palette.Signal.copy(alpha = 0.9f), shape)
-        else Modifier.border(1.dp, Brush.verticalGradient(listOf(Palette.EdgeTop, Palette.EdgeBottom)), shape),
+        else Modifier.border(1.dp, Palette.EdgeTop, shape),
     )
 
 /** Vidro de painel grande (folha de ferramentas, barras sobre o vídeo). */
@@ -94,7 +101,7 @@ object Type {
     val Body = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, color = Palette.TextDim)
     val Label = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 16.sp, color = Palette.Text)
     /** Título de seção: frase normal, discreta (sem caixa-alta mono). */
-    val Overline = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.TextDim)
+    val Overline = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = Palette.Text)
     val Value = TextStyle(fontFamily = PlexMono, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Palette.Text)
     val Small = TextStyle(fontFamily = PlexSans, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.TextFaint)
 }
@@ -104,7 +111,7 @@ fun SoundlessTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Palette.Signal,
-            onPrimary = Palette.Bg,
+            onPrimary = Palette.OnSignal,
             background = Palette.Bg,
             surface = Palette.PanelSolid,
             onSurface = Palette.Text,

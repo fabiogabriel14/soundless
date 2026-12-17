@@ -484,12 +484,12 @@ class E2eTest {
         val st = com.soundless.app.core.MotionState()
         fun z(ms: Long): Float { plan.at(ms, st); return st.scale }
         assertEquals(1f, z(1500), 0.001f)              // trecho 0: sem zoom
-        assertTrue(z(3100) in 1.02f..1.25f)           // entrando, acelerando
-        assertTrue(z(3600) > 1.25f)                   // segurando perto
-        assertTrue(z(4000) > 1.25f)
+        assertTrue(z(3100) in 1.02f..1.19f)           // entrando suave
+        assertEquals(1.2f, z(3600), 0.005f)           // segurando perto (médio = 120%)
+        assertEquals(1.2f, z(4000), 0.005f)
         assertEquals(1f, z(5500), 0.001f)             // já voltou antes do fim do trecho
         assertEquals(1f, z(7000), 0.001f)             // trecho 2: descansa
-        assertTrue(z(9600) > 1.25f)                   // trecho 3: de novo
+        assertEquals(1.2f, z(9600), 0.005f)           // trecho 3: de novo
         // ênfase: palavras fortes a cada 1 s geram zoom só a cada ~3,5 s
         val imp = (0 until 10).map { (it * 1000L)..(it * 1000L + 300) }
         val p2 = com.soundless.app.core.MotionPlan(listOf(0L..12000L), com.soundless.app.core.VideoEdit(emphasisZoom = true), imp, null)
@@ -499,38 +499,47 @@ class E2eTest {
         assertTrue(z2(4250) > 1.03f)
     }
 
-    /** Efeitos marcados à mão: só valem eles, com entrada/parado/volta e curva de velocidade. */
+    /** Efeitos à mão: blocos com nível (110/120/135%), entrada e saída secas ou suaves. */
     @Test
     fun f8m_manualCameraFx() {
+        val M = com.soundless.app.core.CamMove
         val fx = listOf(
-            com.soundless.app.core.CamFx(1000, com.soundless.app.core.CamMove.PushBack, 0.5f, 1000, 1000, 500, com.soundless.app.core.Ease.Linear),
-            com.soundless.app.core.CamFx(5000, com.soundless.app.core.CamMove.PushStay, 0.4f, 400, 0, 0, com.soundless.app.core.Ease.Smooth),
-            com.soundless.app.core.CamFx(8000, com.soundless.app.core.CamMove.Flash, 0.8f, 200, 0, 0, com.soundless.app.core.Ease.Linear),
+            com.soundless.app.core.CamFx(1000, M.Zoom, 2000, 1, softIn = true, softOut = true),
+            com.soundless.app.core.CamFx(5000, M.Zoom, 1000, 0, softIn = false, softOut = false),
+            com.soundless.app.core.CamFx(8000, M.Flash, 200, 2),
+            com.soundless.app.core.CamFx(10000, M.SlowZoom, 2000, 2, softOut = false),
         )
         // estilo automático ligado, mas com a lista à mão ele não vale
         val edit = com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.PunchIn, emphasisZoom = true, fx = fx, fxManual = true)
-        val plan = com.soundless.app.core.MotionPlan(listOf(0L..4000L, 4000L..12000L), edit, listOf(4500L..4700L), null)
+        val plan = com.soundless.app.core.MotionPlan(listOf(0L..4000L, 4000L..14000L), edit, listOf(4500L..4700L), null)
         val st = com.soundless.app.core.MotionState()
         fun z(ms: Long): Float { plan.at(ms, st); return st.scale }
         assertEquals(1f, z(500), 0.001f)
-        assertEquals(1f + 0.31f * 0.5f, z(1500), 0.01f)   // metade da entrada constante
-        assertEquals(1.31f, z(2500), 0.01f)                // parado perto
-        assertEquals(1f + 0.31f * 0.5f, z(3250), 0.01f)    // metade da volta
-        assertEquals(1f, z(4600), 0.001f)                  // ênfase automática NÃO vale
-        assertEquals(1.26f, z(7000), 0.01f)                // aproximou e ficou
-        assertTrue(z(8100) < 1.26f)                        // volta junto com a entrada do próximo
+        assertEquals(1.1f, z(1150), 0.01f)       // metade da entrada suave
+        assertEquals(1.2f, z(2000), 0.005f)      // médio = 120%
+        assertEquals(1.1f, z(2850), 0.01f)       // metade da saída suave
+        assertEquals(1f, z(3100), 0.001f)
+        assertEquals(1f, z(4600), 0.001f)        // ênfase automática NÃO vale
+        assertEquals(1.1f, z(5001), 0.005f)      // entrada seca: já entra em 110%
+        assertEquals(1.1f, z(5990), 0.005f)
+        assertEquals(1f, z(6001), 0.001f)        // saída seca
         plan.at(8050, st); assertTrue(st.flash > 0.2f)
-        // curva "Velocidade": lenta no começo, rápida no meio
-        val sp = com.soundless.app.core.Ease.Speed
-        assertTrue(sp.of(0.2f) < 0.02f && sp.of(0.5f) in 0.45f..0.55f && sp.of(0.8f) > 0.98f)
+        assertEquals(1.075f, z(11000), 0.01f)    // aproximar devagar (forte = 115%) na metade
+        assertTrue(z(11950) > 1.14f)
         // salvar e abrir de novo
         val js = com.soundless.app.data.EditCodec.editToJson(edit)
         val back = com.soundless.app.data.EditCodec.editFromJson(org.json.JSONObject(js.toString()))
         assertEquals(edit.fx, back.fx)
         assertTrue(back.fxManual)
-        // lista automática aparece para a tela (ponto de partida)
-        val auto = com.soundless.app.core.MotionPlan(listOf(0L..3000L, 3000L..6000L, 6000L..9000L), com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.InOut), emptyList(), null)
-        assertTrue(auto.effects.isNotEmpty())
+        // projeto antigo (chegar/ficar/voltar) abre como bloco equivalente
+        val old = org.json.JSONObject().put("fxm", true).put("fx", org.json.JSONArray().put(
+            org.json.JSONObject().put("t", 1000).put("m", "PushBack").put("a", 0.5).put("i", 1000).put("h", 1000).put("o", 500).put("e", "Linear")))
+        val mig = com.soundless.app.data.EditCodec.editFromJson(old).fx.single()
+        assertEquals(com.soundless.app.core.CamFx(1000, M.Zoom, 2500, 1, softIn = true, softOut = true), mig)
+        // sugestão: zoom seco de 110% em um corte sim, um não
+        val sug = com.soundless.app.core.MotionPlan(listOf(0L..3000L, 3000L..6000L, 6000L..9000L, 9000L..12000L), com.soundless.app.core.VideoEdit(), emptyList(), null).suggested()
+        assertEquals(listOf(3000L, 9000L), sug.map { it.atMs })
+        assertTrue(sug.all { it.level == 0 && !it.softIn && !it.softOut })
     }
 
     /** Música na linha do tempo: entra e sai no ponto escolhido, com fades; efeito filtra de verdade. */
@@ -1414,9 +1423,10 @@ class E2eTest {
             shot("02_cortes")
             if (tap("Câmera")) {
                 shot("02b_camera")
-                if (tap("Efeito")) {
-                    Thread.sleep(1500); shot("02c_biblioteca")
-                    if (tap("Aproximar e voltar")) { Thread.sleep(800); shot("02d_efeito_selecionado") } else dev.pressBack()
+                if (tap("Zoom")) {
+                    Thread.sleep(1500); shot("02c_zoom_colocado")
+                    if (tap("Forte 135%")) { Thread.sleep(1200); shot("02d_zoom_forte") }
+                    tap("Fechar")
                 }
                 dev.swipe(dev.displayWidth / 2, dev.displayHeight * 9 / 10, dev.displayWidth / 2, dev.displayHeight * 6 / 10, 30)
                 shot("02e_efeito_baixo")

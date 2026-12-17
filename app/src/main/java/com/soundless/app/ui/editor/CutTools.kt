@@ -332,126 +332,148 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
     val list = u.cuts.fx
     // a lista chega um instante depois da mudança: a seleção não é zerada aqui
     var sel by vm.fxSel
-    var library by remember { mutableStateOf(false) }
-    if (library) FxLibraryDialog(vm, onPick = { tpl -> library = false; vm.addFx(tpl) }, onClose = { library = false })
+    val M = com.soundless.app.core.CamMove
 
-    // 1) o efeito selecionado na faixa: ajuste dele, e mais nada
+    // 1) efeito selecionado na faixa: só o ajuste dele
     val cur = list.getOrNull(sel)
     if (cur != null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(fxColor(cur.move)))
-            Spacer(Modifier.width(8.dp))
-            Text(cur.move.label, style = Type.Title, modifier = Modifier.weight(1f))
-            Text("${fmtTime(cur.atMs, tenths = true)} · ${fmtSec(cur.endMs - cur.atMs)}", style = Type.Small)
-        }
-        FxEditor(vm, sel, cur)
-        Chip("Fechar ajuste", false, { sel = -1 }, Modifier.padding(top = 10.dp), icon = Ph.Check)
+        FxEditor(vm, sel, cur) { sel = -1 }
         return
     }
 
-    // 2) nada selecionado: adicionar, sugerir, seguir o rosto
-    Text(
-        if (list.isEmpty()) "Os efeitos aparecem como blocos na faixa abaixo da linha do tempo. Leve o cursor até o ponto e toque em + Efeito."
-        else "${list.size} efeito${if (list.size == 1) "" else "s"} na faixa. Toque num bloco para ajustar; arraste as pontas para mudar a duração.",
-        style = Type.Small, modifier = Modifier.padding(bottom = 10.dp),
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        com.soundless.app.ui.components.PrimaryButton(Ph.Plus, "Efeito", Modifier.weight(1f)) { library = true }
-        if (list.isNotEmpty()) com.soundless.app.ui.components.SecondaryButton(Ph.X, "Apagar todos", Modifier.weight(1f)) { sel = -1; vm.clearFx() }
-    }
-
-    Overline("Sugerir efeitos", Modifier.padding(top = 18.dp))
-    Text("O app marca os efeitos sozinho nos cortes; depois dá para ajustar cada bloco.", style = Type.Small, modifier = Modifier.padding(top = 4.dp))
-    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Transition.entries.forEach { t ->
-            Chip(t.label, !e.fxManual && e.transition == t, {
-                vm.updateEdit { it.copy(transition = t, fxManual = false, fx = emptyList()) }
-                if (t != Transition.None) vm.previewEffect()
-            })
+    // 2) adicionar no ponto do cursor
+    Section("Adicionar no cursor") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FxAddCard(M.Zoom, "Aproxima e volta", Modifier.weight(1f)) { vm.addFx(M.Zoom) }
+            FxAddCard(M.SlowZoom, "Chega perto aos poucos", Modifier.weight(1f)) { vm.addFx(M.SlowZoom) }
+        }
+        Text("Impacto", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(M.Shake, M.Flash, M.Whip).forEach { m ->
+                Pill(m.label, false, { vm.addFx(m) }, Modifier.weight(1f))
+            }
         }
     }
-    if (!e.fxManual) {
-        Text(e.transition.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
-        ParamFader("Intensidade", e.intensity, 0f..1f, 0.5f, { "${(it * 100).toInt()}%" },
-            { v -> vm.updateEdit { it.copy(intensity = v) } }, step = 0.01f,
-            enabled = e.transition != Transition.None || e.slowZoom || e.emphasisZoom)
-        Toggle("Zoom nas palavras de ênfase", e.emphasisZoom, { on -> vm.updateEdit { it.copy(emphasisZoom = on) } },
-            hint = "Aproxima rápido nas palavras mais fortes.")
-        Toggle("Aproximação lenta", e.slowZoom, { on -> vm.updateEdit { it.copy(slowZoom = on) } },
-            hint = "A câmera chega mais perto devagar durante a fala.")
-    } else {
-        Text("Você ajustou os efeitos à mão. Tocar numa sugestão refaz a faixa.", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+
+    // 3) automático
+    Section("Automático") {
+        Text(
+            "Zoom seco de 110% em um corte sim, um não (disfarça o pulo da imagem) e zoom suave de 120% nas frases fortes.",
+            style = Type.Small,
+        )
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.soundless.app.ui.components.PrimaryButton(Ph.Sparkle, if (list.isEmpty()) "Colocar zooms" else "Refazer zooms", Modifier.weight(1f)) { vm.suggestFx() }
+            if (list.isNotEmpty()) com.soundless.app.ui.components.SecondaryButton(Ph.Trash, "Apagar todos", Modifier.weight(1f)) { sel = -1; vm.clearFx() }
+        }
     }
 
-    Overline("Câmera que segue você", Modifier.padding(top = 16.dp))
-    val following = e.followCam || e.followFace
-    Toggle("Seguir o rosto", following, { on -> vm.updateEdit { it.copy(followCam = on, followFace = on) } },
-        hint = "Mantém você no centro do quadro, dos cortes e dos zooms, mesmo andando.")
-    if (following) {
-        ParamFader("Zoom", e.followZoom, 1f..2f, 1.35f, { if (it < 1.02f) "sem zoom (só enquadra)" else String.format(Locale.US, "%.2f×", it).replace('.', ',') },
-            { v -> vm.updateEdit { it.copy(followZoom = v) } }, step = 0.05f)
-        ParamFader("Movimento", e.followSmooth, 0f..1f, 0.5f,
-            { if (it < 0.25f) "colado" else if (it < 0.7f) "suave" else "firme (tripé)" },
-            { v -> vm.updateEdit { it.copy(followSmooth = v) } }, step = 0.01f)
+    // 4) câmera que segue
+    Section("Câmera que segue você") {
+        val following = e.followCam || e.followFace
+        Toggle("Seguir o rosto", following, { on -> vm.updateEdit { it.copy(followCam = on, followFace = on) } },
+            hint = "Mantém você no centro do quadro, mesmo andando.")
+        if (following) {
+            ParamFader("Aproximação", e.followZoom, 1f..2f, 1.35f, { if (it < 1.02f) "sem zoom" else "${(it * 100).toInt()}%" },
+                { v -> vm.updateEdit { it.copy(followZoom = v) } }, step = 0.05f)
+            ParamFader("Movimento", e.followSmooth, 0f..1f, 0.5f,
+                { if (it < 0.25f) "colado" else if (it < 0.7f) "suave" else "firme (tripé)" },
+                { v -> vm.updateEdit { it.copy(followSmooth = v) } }, step = 0.01f)
+        }
+    }
+}
+
+/** Bloco de seção com título, no padrão das telas do app. */
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).card(RoundedCornerShape(18.dp)).padding(14.dp)) {
+        Text(title, style = Type.Title, modifier = Modifier.padding(bottom = 10.dp))
+        content()
+    }
+}
+
+/** Botão em pílula; selecionado fica com a cor de destaque. */
+@Composable
+private fun Pill(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(50)).background(if (on) Palette.Signal else Palette.Raised)
+            .clickable(onClick = onClick).padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = Type.Label.copy(color = if (on) Palette.OnSignal else Palette.Text), maxLines = 1)
+    }
+}
+
+@Composable
+private fun FxAddCard(m: com.soundless.app.core.CamMove, detail: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(fxColor(m)).clickable(onClick = onClick).padding(12.dp),
+    ) {
+        Icon(Ph.Plus, null, tint = Palette.OnSignal, modifier = Modifier.size(18.dp))
+        Text(m.label, style = Type.Label.copy(color = Palette.OnSignal), modifier = Modifier.padding(top = 10.dp))
+        Text(detail, style = Type.Small.copy(color = Palette.OnSignal.copy(alpha = 0.75f)))
     }
 }
 
 private fun fmtSec(ms: Long) = String.format(Locale.US, "%.1f s", ms / 1000f).replace('.', ',')
-private fun fmtMs(v: Float) = String.format(Locale.US, "%.2f s", v / 1000f).replace('.', ',')
 
-@kotlin.OptIn(ExperimentalLayoutApi::class)
+/**
+ * Ajuste do efeito selecionado. Cada mudança toca o trecho no próprio vídeo, para ver na hora
+ * como fica. Começo e fim mudam arrastando o bloco na faixa.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamFx) {
-    Column(Modifier.padding(top = 8.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            com.soundless.app.core.CamMove.entries.forEach { m ->
-                Chip(m.label, f.move == m, { vm.changeFx(k) { it.copy(move = m) } })
-            }
-        }
-        Text(f.move.detail, style = Type.Small, modifier = Modifier.padding(top = 6.dp))
-        ParamFader("Força", f.amount, 0f..1f, 0.5f, { "${(it * 100).toInt()}%" }, { v -> vm.changeFx(k) { it.copy(amount = v) } }, step = 0.01f)
-        if (f.move.hasHold && f.move.hasOut) {
-            Overline("Tempo", Modifier.padding(top = 10.dp))
-            Text("Arraste as divisões para mudar quanto tempo leva para chegar, fica perto e volta.", style = Type.Small, modifier = Modifier.padding(top = 2.dp))
-            FxTimeBar(f) { inMs, holdMs, outMs -> vm.changeFx(k) { it.copy(inMs = inMs, holdMs = holdMs, outMs = outMs) } }
-        } else {
-            ParamFader(if (f.move == com.soundless.app.core.CamMove.PushStay) "Tempo para chegar" else "Duração", f.inMs.toFloat(), 40f..3000f, 350f, ::fmtMs,
-                { v -> vm.changeFx(k) { it.copy(inMs = v.toInt()) } }, step = 10f)
-        }
-        Overline("Velocidade", Modifier.padding(top = 8.dp))
-        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            com.soundless.app.core.Ease.entries.forEach { ez ->
-                EaseChip(ez, f.ease == ez) { vm.changeFx(k) { it.copy(ease = ez) } }
-            }
-        }
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Ver", false, { vm.playFx(f) }, icon = Ph.Play)
-            Chip("Trazer para o cursor", false, { vm.changeFx(k) { it.copy(atMs = vm.player.currentPosition) } }, icon = Ph.ArrowCounterClockwise)
-            Chip("Apagar", false, { vm.fxSel.intValue = -1; vm.removeFx(k) }, icon = Ph.X)
-        }
+private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamFx, onClose: () -> Unit) {
+    val M = com.soundless.app.core.CamMove
+    fun change(t: (com.soundless.app.core.CamFx) -> com.soundless.app.core.CamFx) {
+        val n = t(f); vm.changeFx(k) { n }; vm.playFx(n)
     }
-}
-
-/** Opção de velocidade com o desenho da curva. */
-@Composable
-private fun EaseChip(e: com.soundless.app.core.Ease, on: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.card(RoundedCornerShape(12.dp), selected = on).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val col = if (on) Palette.Signal else Palette.TextDim
-        androidx.compose.foundation.Canvas(Modifier.size(22.dp, 16.dp)) {
-            val p = androidx.compose.ui.graphics.Path()
-            for (i in 0..20) {
-                val x = i / 20f
-                val px = x * size.width; val py = size.height - e.of(x) * size.height
-                if (i == 0) p.moveTo(px, py) else p.lineTo(px, py)
+    Column(Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(12.dp).clip(CircleShape).background(fxColor(f.move)))
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(f.move.label, style = Type.Title)
+                Text("${fmtTime(f.atMs, tenths = true)} até ${fmtTime(f.endMs, tenths = true)} · ${fmtSec(f.endMs - f.atMs)}", style = Type.Small)
             }
-            drawPath(p, col, style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+            IconBtn(Ph.X, "Fechar", onClose, size = 38.dp)
         }
-        Spacer(Modifier.width(6.dp))
-        Text(e.label, style = Type.Label.copy(color = if (on) Palette.Signal else Palette.Text))
+        Text("Tipo", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(M.Zoom, M.SlowZoom).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
+        }
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(M.Shake, M.Flash, M.Whip).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
+        }
+        Text(if (f.move.impact) "Força" else "Quanto aproxima", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (0..2).forEach { l ->
+                val lab = if (f.move.impact) com.soundless.app.core.CamFx.LEVELS[l] else "${com.soundless.app.core.CamFx.LEVELS[l]} ${(f.copy(level = l).scale * 100).toInt()}%"
+                Pill(lab, f.level == l, { change { it.copy(level = l) } }, Modifier.weight(1f))
+            }
+        }
+        if (!f.move.impact) {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (f.move == M.Zoom) Column(Modifier.weight(1f)) {
+                    Text("Entrada", style = Type.Small, modifier = Modifier.padding(bottom = 6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Pill("Seca", !f.softIn, { change { it.copy(softIn = false) } }, Modifier.weight(1f))
+                        Pill("Suave", f.softIn, { change { it.copy(softIn = true) } }, Modifier.weight(1f))
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Saída", style = Type.Small, modifier = Modifier.padding(bottom = 6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Pill("Seca", !f.softOut, { change { it.copy(softOut = false) } }, Modifier.weight(1f))
+                        Pill("Suave", f.softOut, { change { it.copy(softOut = true) } }, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        Text("Para mudar começo e fim, arraste o bloco ou as pontas dele na faixa de efeitos.", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.soundless.app.ui.components.SecondaryButton(Ph.Play, "Ver", Modifier.weight(1f)) { vm.playFx(f) }
+            com.soundless.app.ui.components.SecondaryButton(Ph.Trash, "Apagar", Modifier.weight(1f)) { onClose(); vm.removeFx(k) }
+        }
     }
 }
 
@@ -485,55 +507,4 @@ private fun FrameTool(vm: EditorViewModel, u: EditorUi) {
         }
     }
     Text("Para manter o rosto no centro do corte, ligue Seguir o rosto em Câmera.", style = Type.Small, modifier = Modifier.padding(top = 10.dp))
-}
-
-/**
- * As três partes de "Aproximar e voltar" (chegar, ficar, voltar) numa barra só, do tamanho
- * do efeito: arrastar uma divisão passa tempo de uma parte para a vizinha; o total não muda.
- */
-@Composable
-private fun FxTimeBar(f: com.soundless.app.core.CamFx, onChange: (Int, Int, Int) -> Unit) {
-    val cur by androidx.compose.runtime.rememberUpdatedState(f)
-    val change by androidx.compose.runtime.rememberUpdatedState(onChange)
-    val col = fxColor(f.move)
-    val label = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
-    androidx.compose.foundation.Canvas(
-        Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp)
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures { ch, dx ->
-                    val c = cur
-                    val total = (c.inMs + c.holdMs + c.outMs).coerceAtLeast(1)
-                    val w = size.width.toFloat()
-                    val x = ch.position.x
-                    val b1 = c.inMs / total.toFloat() * w
-                    val b2 = (c.inMs + c.holdMs) / total.toFloat() * w
-                    val d = (dx / w * total).toInt()
-                    if (kotlin.math.abs(x - b1) <= kotlin.math.abs(x - b2)) {
-                        val i = (c.inMs + d).coerceIn(40, c.inMs + c.holdMs)
-                        change(i, c.inMs + c.holdMs - i, c.outMs)
-                    } else {
-                        val h = (c.holdMs + d).coerceIn(0, c.holdMs + c.outMs - 40)
-                        change(c.inMs, h, c.holdMs + c.outMs - h)
-                    }
-                    ch.consume()
-                }
-            },
-    ) {
-        val total = (f.inMs + f.holdMs + f.outMs).coerceAtLeast(1).toFloat()
-        val w = size.width; val h = size.height
-        val parts = listOf("chegar" to f.inMs, "perto" to f.holdMs, "voltar" to f.outMs)
-        var x = 0f
-        parts.forEachIndexed { i, (name, ms) ->
-            val pw = ms / total * w
-            drawRoundRect(col.copy(alpha = if (i == 1) 0.35f else 0.18f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size(pw, h), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
-            label.textSize = 11.dp.toPx(); label.color = Palette.Text.toArgb(); label.textAlign = android.graphics.Paint.Align.CENTER
-            if (pw > 48.dp.toPx()) {
-                drawContext.canvas.nativeCanvas.drawText(name, x + pw / 2, h / 2 - 2.dp.toPx(), label)
-                label.color = Palette.TextDim.toArgb()
-                drawContext.canvas.nativeCanvas.drawText(fmtMs(ms.toFloat()), x + pw / 2, h / 2 + 11.dp.toPx(), label)
-            }
-            x += pw
-            if (i < 2) drawRoundRect(col, androidx.compose.ui.geometry.Offset(x - 2.dp.toPx(), 2.dp.toPx()), androidx.compose.ui.geometry.Size(4.dp.toPx(), h - 4.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-        }
-    }
 }

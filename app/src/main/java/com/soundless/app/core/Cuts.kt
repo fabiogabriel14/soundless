@@ -15,50 +15,46 @@ enum class Transition(val label: String, val detail: String) {
 }
 
 /** Movimento de câmera de um efeito marcado na linha do tempo. */
-enum class CamMove(val label: String, val detail: String, val hasHold: Boolean, val hasOut: Boolean) {
-    PushBack("Aproximar e voltar", "Chega perto, fica um pouco e volta ao normal", true, true),
-    PushStay("Aproximar e ficar", "Chega perto e fica assim até o próximo efeito", false, false),
-    Impact("Impacto", "Começa perto e assenta de uma vez", false, false),
-    Flash("Flash", "Clarão branco rápido", false, false),
-    Shake("Tremida", "A câmera treme por um instante", false, false),
-    Whip("Chicote", "Deslize rápido, como se a câmera virasse", false, false),
+enum class CamMove(val label: String, val detail: String, val impact: Boolean = false) {
+    Zoom("Zoom", "Aproxima durante o bloco e volta no fim", false),
+    SlowZoom("Aproximar devagar", "Chega mais perto aos poucos, durante o bloco todo", false),
+    Shake("Tremida", "A câmera treme por um instante", true),
+    Flash("Flash", "Clarão branco rápido", true),
+    Whip("Chicote", "Passada rápida, como se a câmera virasse", true),
 }
 
-/** Curva de velocidade do movimento. */
-enum class Ease(val label: String) {
-    Smooth("Suave"),
-    Speed("Velocidade"),
-    Linear("Constante"),
-    SlowStart("Arranca devagar"),
-    SlowEnd("Freia no fim");
-
-    /** x 0..1 → 0..1 */
-    fun of(x0: Float): Float {
-        val x = x0.coerceIn(0f, 1f)
-        return when (this) {
-            Linear -> x
-            Smooth -> x * x * (3f - 2f * x)
-            Speed -> if (x < 0.5f) 16f * x * x * x * x * x else { val y = 1f - x; 1f - 16f * y * y * y * y * y }
-            SlowStart -> x * x * x
-            SlowEnd -> { val y = 1f - x; 1f - y * y * y }
-        }
-    }
+/** Curva de velocidade usada nas entradas e saídas suaves. */
+enum class Ease {
+    Smooth;
+    fun of(x0: Float): Float { val x = x0.coerceIn(0f, 1f); return x * x * (3f - 2f * x) }
 }
 
 /**
- * Efeito marcado num ponto do vídeo (tempo do ORIGINAL). Entrada, tempo parado e volta em ms;
- * [amount] 0..1 é a força.
+ * Efeito de câmera num bloco da linha do tempo (tempo do ORIGINAL), como nos editores de vídeo
+ * curto: começa em [atMs] e dura [durMs]. [level] 0 leve, 1 médio, 2 forte. Entrada e saída
+ * secas (corte, sem movimento) ou suaves.
  */
 data class CamFx(
     val atMs: Long,
-    val move: CamMove = CamMove.PushBack,
-    val amount: Float = 0.5f,
-    val inMs: Int = 350,
-    val holdMs: Int = 1000,
-    val outMs: Int = 350,
-    val ease: Ease = Ease.Smooth,
+    val move: CamMove = CamMove.Zoom,
+    val durMs: Int = 1600,
+    val level: Int = 1,
+    val softIn: Boolean = false,
+    val softOut: Boolean = true,
 ) {
-    val endMs get() = atMs + inMs + (if (move.hasHold) holdMs else 0) + (if (move.hasOut) outMs else 0)
+    val endMs get() = atMs + durMs
+    /** Quanto aproxima no ponto máximo (1,10 = 110%). */
+    val scale: Float get() = when (move) {
+        CamMove.SlowZoom -> floatArrayOf(1.06f, 1.10f, 1.15f)[level.coerceIn(0, 2)]
+        else -> floatArrayOf(1.10f, 1.20f, 1.35f)[level.coerceIn(0, 2)]
+    }
+    companion object {
+        /** Tempo de uma entrada ou saída suave. */
+        const val SOFT_MS = 300f
+        val LEVELS = listOf("Leve", "Médio", "Forte")
+        fun levelLabel(m: CamMove, l: Int) = LEVELS[l.coerceIn(0, 2)] + if (m.impact) "" else " · " +
+            CamFx(0, m, level = l).scale.let { "${(it * 100).toInt()}%" }
+    }
 }
 
 /** Formato do vídeo final. O corte acompanha o rosto quando [VideoEdit.followFace] está ligado. */

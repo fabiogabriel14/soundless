@@ -412,29 +412,28 @@ private fun TabBar(tab: Int, hasSubs: Boolean, hasCuts: Boolean, hasMusic: Boole
         Modifier
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 2.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0x47000000))
-            .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(16.dp))
-            .padding(3.dp),
+            .clip(RoundedCornerShape(50))
+            .background(Palette.PanelSolid)
+            .padding(4.dp),
     ) {
         val w = maxWidth / labels.size
         val x by androidx.compose.animation.core.animateDpAsState(
             w * tab, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 480f), label = "tabx",
         )
-        Box(Modifier.offset(x = x).width(w).height(40.dp).card(RoundedCornerShape(13.dp)).background(Palette.Raised))
+        Box(Modifier.offset(x = x).width(w).height(40.dp).clip(RoundedCornerShape(50)).background(Palette.Lilac))
         Row(Modifier.fillMaxWidth().height(40.dp)) {
             labels.forEachIndexed { i, label ->
                 val on = tab == i
-                val c by animateColorAsState(if (on) Palette.Text else Palette.TextDim, label = "tabc")
+                val c by animateColorAsState(if (on) Palette.OnLilac else Palette.TextDim, label = "tabc")
                 Row(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(13.dp)).clickable { onTab(i) },
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).clickable { onTab(i) },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(label, style = Type.Label.copy(color = c, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium), maxLines = 1)
                     if (i == 1 && hasCuts || i == 2 && hasSubs || i == 3 && hasMusic) {
                         Spacer(Modifier.width(5.dp))
-                        Box(Modifier.size(5.dp).clip(CircleShape).background(Palette.Signal))
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(if (on) Palette.OnLilac else Palette.Signal))
                     }
                 }
             }
@@ -479,16 +478,15 @@ private fun EditorTopBar(
         Spacer(Modifier.width(4.dp))
         Row(
             Modifier
-                .clip(RoundedCornerShape(13.dp))
-                .background(Palette.Signal)
-                .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color.Transparent)), RoundedCornerShape(13.dp))
+                .clip(RoundedCornerShape(50))
+                .background(Palette.Hero)
                 .clickable(onClick = onExport)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Ph.Export, null, tint = Palette.Bg, modifier = Modifier.size(16.dp))
+            Icon(Ph.Export, null, tint = Palette.OnSignal, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Exportar", style = Type.Label.copy(color = Palette.Bg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
+            Text("Exportar", style = Type.Label.copy(color = Palette.OnSignal, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
         }
     }
 }

@@ -44,7 +44,7 @@ import com.soundless.app.ui.theme.Type
 
 @Composable
 fun PrimaryButton(icon: ImageVector?, text: String, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true, onClick: () -> Unit) =
-    ButtonBase(icon, text, modifier, if (enabled) Palette.Signal else Palette.Raised, if (enabled) Palette.Bg else Palette.TextFaint, null, enabled, onClick)
+    ButtonBase(icon, text, modifier, if (enabled) Color.Unspecified else Palette.Raised, if (enabled) Palette.OnSignal else Palette.TextFaint, null, enabled, onClick)
 
 @Composable
 fun SecondaryButton(icon: ImageVector?, text: String, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true, onClick: () -> Unit) =
@@ -54,14 +54,13 @@ fun SecondaryButton(icon: ImageVector?, text: String, modifier: Modifier = Modif
 private fun ButtonBase(
     icon: ImageVector?, text: String, modifier: Modifier, bg: Color, fg: Color, border: Color?, enabled: Boolean, onClick: () -> Unit, glass: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(50)
     Row(
         modifier
             .height(50.dp)
-            .then(if (glass) Modifier.card(shape) else Modifier.clip(shape))
-            .background(bg)
-            // botão principal: linha de luz no topo, dá volume sem sombra
-            .then(if (!glass && enabled) Modifier.border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color.Transparent)), shape) else Modifier)
+            .clip(shape)
+            // principal: degradê amarelo-claro para lilás; secundário: pílula grafite
+            .then(if (bg == Color.Unspecified) Modifier.background(Palette.Hero) else Modifier.background(bg))
             .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -111,16 +110,17 @@ fun IconBtn(
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     Row(
         modifier
-            .card(RoundedCornerShape(12.dp), selected = selected)
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) Palette.Signal else Palette.Raised)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, null, tint = if (selected) Palette.Signal else Palette.TextDim, modifier = Modifier.size(14.dp))
+            Icon(icon, null, tint = if (selected) Palette.OnSignal else Palette.TextDim, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = Type.Label.copy(color = if (selected) Palette.Signal else Palette.Text))
+        Text(text, style = Type.Label.copy(color = if (selected) Palette.OnSignal else Palette.Text))
     }
 }
 
@@ -203,5 +203,6 @@ fun ConfirmDialog(title: String, body: String, confirm: String, danger: Boolean 
 /** Rótulo de seção em caixa-alta. */
 @Composable
 fun Overline(text: String, modifier: Modifier = Modifier, color: Color = Palette.TextFaint) {
-    Text(text.replaceFirstChar { it.uppercase() }, style = Type.Overline.copy(color = if (color == Palette.TextFaint) Palette.TextDim else color), modifier = modifier)
+    // título de seção: claro e maior que o texto de apoio, para cada bloco ficar bem definido
+    Text(text.replaceFirstChar { it.uppercase() }, style = Type.Overline.copy(color = if (color == Palette.TextFaint) Palette.Text else color), modifier = modifier.padding(top = 4.dp, bottom = 2.dp))
 }

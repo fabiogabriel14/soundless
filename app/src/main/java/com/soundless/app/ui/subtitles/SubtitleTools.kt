@@ -1346,7 +1346,7 @@ private fun AnimationChips(selected: SubAnimation?, allowInherit: Boolean, onPic
 private fun Hint(text: String) = Text(text, style = Type.Small, modifier = Modifier.padding(bottom = 6.dp))
 
 @Composable
-private fun Divider() = Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(1.dp).background(Palette.Line))
+private fun Divider() = Box(Modifier.fillMaxWidth().padding(vertical = 14.dp).height(1.dp).background(Palette.Line))
 
 @Composable
 private fun WorkingCard(ph: SubPhase.Working, onCancel: () -> Unit) {

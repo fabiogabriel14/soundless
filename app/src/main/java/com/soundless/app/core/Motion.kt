@@ -175,34 +175,50 @@ class MotionPlan(
      */
     val autoFx: List<CamFx> by lazy {
         val k = edit.intensity.coerceIn(0f, 1f)
-        fun amt(z: Float) = ((z - 0.06f) / 0.5f).coerceIn(0f, 1f)
+        val lvl = if (k < 0.34f) 0 else if (k < 0.67f) 1 else 2
         val out = mutableListOf<CamFx>()
         val alternate = edit.transition == Transition.PunchIn || edit.transition == Transition.Mix
         for ((i, seg) in segments.withIndex()) {
             val len = (seg.last - seg.first).toInt()
-            if (alternate && i % 2 == 1 && len > 200)
-                out += CamFx(seg.first, CamMove.PushBack, amt(0.08f + 0.16f * k), 40, len - 80, 40, Ease.Linear)
+            if (alternate && i % 2 == 1 && len > 200) out += CamFx(seg.first, CamMove.Zoom, len, 0, softIn = false, softOut = false)
             if (i == 0) continue
             when (kinds[i]) {
-                Transition.Impact -> out += CamFx(seg.first, CamMove.Impact, amt(0.12f + 0.25f * k), 280, 0, 0, Ease.SlowEnd)
-                Transition.Flash -> out += CamFx(seg.first, CamMove.Flash, 0.3f + 0.6f * k, (120 + 90 * k).toInt(), 0, 0, Ease.Linear)
-                Transition.Shake -> out += CamFx(seg.first, CamMove.Shake, 0.3f + 0.6f * k, 280, 0, 0, Ease.Linear)
-                Transition.Whip -> out += CamFx(seg.first, CamMove.Whip, 0.7f, 230, 0, 0, Ease.SlowEnd)
+                Transition.Impact -> out += CamFx(seg.first, CamMove.Zoom, 350, lvl, softIn = false, softOut = true)
+                Transition.Flash -> out += CamFx(seg.first, CamMove.Flash, 220, lvl)
+                Transition.Shake -> out += CamFx(seg.first, CamMove.Shake, 300, lvl)
+                Transition.Whip -> out += CamFx(seg.first, CamMove.Whip, 260, lvl)
                 Transition.InOut -> if (edit.transition != Transition.InOut || i % 2 == 1) {
-                    val hold = min(900f + 700f * k, len - 400f - 120f)
-                    if (hold > 150f) out += CamFx(seg.first, CamMove.PushBack, amt(0.16f + 0.26f * k), 200, hold.toInt(), 200, Ease.Speed)
+                    val hold = min(1300f + 700f * k, len - 120f)
+                    if (hold > 500f) out += CamFx(seg.first, CamMove.Zoom, hold.toInt(), lvl, softIn = true, softOut = true)
                 }
                 else -> Unit
             }
         }
         if (edit.slowZoom) for (seg in segments) {
             val len = (seg.last - seg.first).toInt()
-            if (len > 600) out += CamFx(seg.first, CamMove.PushBack, amt(1.03f + 0.05f * k - 1f + 0.06f).coerceAtLeast(0.01f), len - 60, 0, 40, Ease.Linear)
+            if (len > 600) out += CamFx(seg.first, CamMove.SlowZoom, len, lvl, softOut = false)
         }
         if (edit.emphasisZoom) for (r in spacedImpacts) {
-            out += CamFx(r.first, CamMove.PushBack, amt(0.07f + 0.10f * k), 110, (r.last - r.first).toInt().coerceAtLeast(0), 320, Ease.Smooth)
+            out += CamFx(r.first, CamMove.Zoom, ((r.last - r.first).toInt() + 600).coerceAtLeast(900), lvl, softIn = true, softOut = true)
         }
         out.sortedBy { it.atMs }
+    }
+
+    /**
+     * Sugestão pronta, no padrão dos vídeos falados: zoom seco de 110% em um corte sim, um não
+     * (disfarça o pulo), e zoom suave de 120% nas frases fortes (no máximo um a cada 3,5 s).
+     */
+    fun suggested(): List<CamFx> {
+        val out = mutableListOf<CamFx>()
+        for ((i, seg) in segments.withIndex()) {
+            val len = (seg.last - seg.first).toInt()
+            if (i % 2 == 1 && len > 400) out += CamFx(seg.first, CamMove.Zoom, len, 0, softIn = false, softOut = false)
+        }
+        for (r in spacedImpacts) {
+            val inside = out.any { r.first in it.atMs..it.endMs }
+            if (!inside) out += CamFx((r.first - 150).coerceAtLeast(0), CamMove.Zoom, ((r.last - r.first).toInt() + 700).coerceAtLeast(1000), 1, softIn = true, softOut = true)
+        }
+        return out.sortedBy { it.atMs }
     }
 
     private val manualFx: List<CamFx> = edit.fx.sortedBy { it.atMs }
@@ -222,45 +238,32 @@ class MotionPlan(
         var z = 1f
         for ((idx, e) in list.withIndex()) {
             if (e.atMs > srcMs) break
-            if (srcMs > e.endMs + 5 && e.move != CamMove.PushStay) continue
+            if (srcMs >= e.endMs) continue
             val t = (srcMs - e.atMs).toFloat()
-            val inMs = e.inMs.coerceAtLeast(40).toFloat()
-            val amt = 0.06f + 0.5f * e.amount.coerceIn(0f, 1f)
+            val dur = e.durMs.coerceAtLeast(40).toFloat()
+            val str = e.level.coerceIn(0, 2) / 2f
             when (e.move) {
-                CamMove.PushBack -> {
-                    val hold = e.holdMs.toFloat(); val o = e.outMs.coerceAtLeast(40).toFloat()
-                    val env = when {
-                        t < inMs -> e.ease.of(t / inMs)
-                        t < inMs + hold -> 1f
-                        t < inMs + hold + o -> 1f - e.ease.of((t - inMs - hold) / o)
-                        else -> 0f
-                    }
-                    z *= 1f + amt * env
+                CamMove.Zoom, CamMove.SlowZoom -> {
+                    val soft = min(CamFx.SOFT_MS, dur * 0.4f)
+                    val inK = if (e.move == CamMove.SlowZoom) Ease.Smooth.of(t / dur) else if (e.softIn) Ease.Smooth.of(t / soft) else 1f
+                    val outK = if (e.softOut) Ease.Smooth.of((dur - t) / soft) else 1f
+                    z *= 1f + (e.scale - 1f) * min(inK, outK)
                 }
-                CamMove.PushStay -> {
-                    // fica perto até o próximo efeito; volta junto com a entrada dele
-                    val next = list.getOrNull(idx + 1)
-                    val env = if (next != null && srcMs >= next.atMs)
-                        1f - e.ease.of((srcMs - next.atMs) / next.inMs.coerceAtLeast(40).toFloat())
-                    else e.ease.of(t / inMs)
-                    z *= 1f + amt * env.coerceIn(0f, 1f)
+                CamMove.Flash -> {
+                    val d = 1f - t / dur
+                    out.flash = max(out.flash, d * d * (0.35f + 0.55f * str))
                 }
-                CamMove.Impact -> if (t < inMs) z *= 1f + amt * (1f - e.ease.of(t / inMs))
-                CamMove.Flash -> if (t < inMs) {
-                    val d = 1f - t / inMs
-                    out.flash = max(out.flash, d * d * (0.25f + 0.7f * e.amount))
-                }
-                CamMove.Shake -> if (t < inMs) {
-                    val d = 1f - t / inMs
-                    val a = (0.01f + 0.07f * e.amount) * d
+                CamMove.Shake -> {
+                    val d = 1f - t / dur
+                    val a = (0.012f + 0.05f * str) * d
                     out.jx = a * sin(t / 1000f * 2f * PI.toFloat() * 23f)
                     out.jy = a * sin(t / 1000f * 2f * PI.toFloat() * 17f + 1.3f)
                     z = max(z, 1f + a * 1.6f)
                 }
-                CamMove.Whip -> if (t < inMs) {
-                    val r = 1f - e.ease.of(t / inMs)
+                CamMove.Whip -> {
+                    val r = 1f - Ease.Smooth.of(t / dur)
                     val dir = if (idx % 2 == 0) 1f else -1f
-                    z = max(z, 1f + (0.2f + 0.5f * e.amount) * r)
+                    z = max(z, 1f + (0.2f + 0.35f * str) * r)
                     out.jx = dir * r * 0.9f
                     out.flash = max(out.flash, r * 0.18f)
                 }

@@ -813,8 +813,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         gapsNow = gaps
         val camSegs = com.soundless.app.core.MotionPlan.segmentsFor(segs, d)
         motionSegs = camSegs
+        lastImpacts = com.soundless.app.core.MotionPlan.impactsFrom(d)
         val plan = if (media.hasVideo && edit.movesVideo) {
-            com.soundless.app.core.MotionPlan(camSegs, edit, com.soundless.app.core.MotionPlan.impactsFrom(d), faceTrack)
+            com.soundless.app.core.MotionPlan(camSegs, edit, lastImpacts, faceTrack)
         } else null
         applyPreviewEffects(media, edit, plan)
         maybeTrackFace(media, edit)
@@ -910,12 +911,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (fxSel.intValue == index) fxSel.intValue = next.sortedBy { it.atMs }.indexOf(changed)
     }
 
-    /** Efeito da biblioteca no cursor; fica selecionado. */
-    fun addFx(tpl: com.soundless.app.core.CamFx) {
-        val n = tpl.copy(atMs = player.currentPosition)
+    /** Palavras de ênfase da última análise (para a sugestão de zooms). */
+    @Volatile private var lastImpacts: List<LongRange> = emptyList()
+
+    /** Novo efeito no cursor; fica selecionado e já toca para ver como ficou. */
+    fun addFx(move: com.soundless.app.core.CamMove) {
+        val dur = when (move) {
+            com.soundless.app.core.CamMove.Zoom -> 1600
+            com.soundless.app.core.CamMove.SlowZoom -> 3000
+            com.soundless.app.core.CamMove.Flash -> 220
+            com.soundless.app.core.CamMove.Shake -> 320
+            com.soundless.app.core.CamMove.Whip -> 260
+        }
+        val n = com.soundless.app.core.CamFx(player.currentPosition, move, dur, 1, softIn = false, softOut = move == com.soundless.app.core.CamMove.Zoom)
         val next = _ui.value.cuts.fx + n
         setFx(next)
         fxSel.intValue = next.sortedBy { it.atMs }.indexOf(n)
+        playFx(n)
+    }
+
+    /** Zooms prontos no padrão de vídeo falado (os efeitos atuais são trocados). */
+    fun suggestFx() {
+        val segs = motionSegs
+        if (segs.isEmpty()) return
+        val plan = com.soundless.app.core.MotionPlan(segs, _ui.value.edit, lastImpacts, null)
+        fxSel.intValue = -1
+        setFx(plan.suggested())
     }
 
     /** Novo efeito onde está o cursor. Retorna a posição dele na lista. */
@@ -937,9 +958,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Volta para a lista automática (perde os ajustes à mão). */
     fun fxBackToAuto() = updateEdit { it.copy(fx = emptyList(), fxManual = false) }
 
-    /** Toca um pouco antes do efeito para ver como ficou. */
+    /** Toca um pouco antes do efeito para ver como ficou, no próprio vídeo. */
     fun playFx(f: com.soundless.app.core.CamFx) {
-        player.seekTo((f.atMs - 700).coerceAtLeast(0))
+        player.seekTo((f.atMs - 500).coerceAtLeast(0))
         if (!player.isPlaying) player.play()
     }
 
