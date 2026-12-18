@@ -29,6 +29,7 @@ import com.soundless.app.core.SubSound
 import com.soundless.app.core.group
 import com.soundless.app.core.label
 import com.soundless.app.ui.components.TimelineView
+import com.soundless.app.ui.components.timelinePinch
 import com.soundless.app.ui.theme.Palette
 import kotlin.math.abs
 import kotlin.math.max
@@ -69,11 +70,11 @@ fun SoundLane(
     val haptics = LocalHapticFeedback.current
     val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) } }
     Canvas(
-        modifier.fillMaxWidth().height(height).pointerInput(Unit) {
+        modifier.fillMaxWidth().height(height).timelinePinch(view).pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val w = size.width.toFloat()
-                val handle = 16.dp.toPx()
+                val handle = 20.dp.toPx()
                 val x0 = down.position.x
                 val hit = list.indices.lastOrNull { k ->
                     val a = view.xOf(list[k].atMs, w); val b = view.xOf(list[k].endMs, w)
@@ -91,15 +92,23 @@ fun SoundLane(
                 } else 0
                 val start = if (s in list.indices) list[s] else null
                 var moved = false
+                var multi = false
+                var lastX = x0
                 while (true) {
                     val ev = awaitPointerEvent()
-                    val c = ev.changes.firstOrNull() ?: break
+                    if (ev.changes.count { it.pressed } >= 2) { multi = true; continue }
+                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                     if (!c.pressed) break
+                    if (multi) continue
                     val dx = c.position.x - x0
-                    if (!moved && abs(dx) > viewConfiguration.touchSlop && mode != 0) {
-                        moved = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (!moved && abs(dx) > viewConfiguration.touchSlop) {
+                        moved = true
+                        if (mode != 0) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
-                    if (moved && start != null) {
+                    if (moved && (mode == 0 || start == null)) {
+                        // fora do som selecionado: arrastar rola a linha do tempo
+                        view.panPx(c.position.x - lastX, w); lastX = c.position.x; c.consume()
+                    } else if (moved && start != null) {
                         val dms = (dx / w * view.visible()).toLong()
                         val next = when (mode) {
                             1 -> if (start.src == null && start.kind.stretch) {
@@ -119,7 +128,7 @@ fun SoundLane(
                         c.consume()
                     }
                 }
-                if (!moved) {
+                if (!moved && !multi) {
                     if (hit != null) { onSelect(hit); onSeek(list[hit].atMs) } else onSelect(-1)
                 }
             }

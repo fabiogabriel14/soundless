@@ -218,6 +218,14 @@ fun EditorScreen(
                 val subDoc = su.doc
                 val wordCards = remember(subDoc?.words) { subDoc?.words?.map { Triple(it.startMs, it.endMs, it.text.trim()) } }
                     ?.takeIf { (tab == 1 || tab == 2) && it.isNotEmpty() }
+                // em Cortes e Legendas a faixa abre aproximada (~8 s na tela) em volta do cursor:
+                // é onde se acerta palavra, efeito e som. A pinça e "Ver tudo" mudam isso.
+                LaunchedEffect(tab, media.durationMs) {
+                    if ((tab == 1 || tab == 2) && media.durationMs > 12_000 && tlView.zoom < 1.01f) {
+                        tlView.durationMs = media.durationMs
+                        tlView.show(8_000, position)
+                    }
+                }
                 val track: @Composable () -> Unit = {
                     Timeline(
                         u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
@@ -226,11 +234,12 @@ fun EditorScreen(
                         vm::seekTo, vm::setTrim,
                         // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
                         // (em Cortes a onda fica mais baixa e a faixa de efeitos ocupa o resto)
-                        Modifier.fillMaxWidth().height(if (!media.hasVideo) (if (compact) 56.dp else 96.dp) else if (fxLane || soundLane) (if (compact) 20.dp else 26.dp) else if (compact) 34.dp else 52.dp),
+                        // com as palavras: régua + onda + cartões (mais alta, para ler e mirar)
+                        Modifier.fillMaxWidth().height(if (!media.hasVideo) (if (compact) 56.dp else 96.dp) else if (wordCards != null) (if (compact) 46.dp else 58.dp) else if (compact) 34.dp else 52.dp),
                         cuts = u.cuts.marks,
                         onToggleCut = if (cutting) vm::toggleCut else null,
                         playing = playing,
-                        showZoomButtons = cutting,
+                        showZoomButtons = cutting || tab == 2,
                         view = tlView,
                         music = if (tab == 3 && u.music.enabled) u.music.let { m ->
                             val total = u.cuts.finalMs.takeIf { it > 0 } ?: (u.trim.end(media.durationMs) - u.trim.startMs)
@@ -242,17 +251,19 @@ fun EditorScreen(
                         words = wordCards,
                     )
                     if (fxLane) FxLane(
-                        u.cuts.fx, vm.fxSel.intValue, tlView,
+                        modifier = Modifier.padding(top = 4.dp),
+                        fx = u.cuts.fx, selected = vm.fxSel.intValue, view = tlView,
                         onSelect = { k -> vm.fxSel.intValue = k },
                         onChange = { k, f -> vm.changeFx(k) { f } },
                         onSeek = vm::seekTo,
                     )
                     if (soundLane) com.soundless.app.ui.subtitles.SoundLane(
-                        sounds, subs.soundSel.intValue, tlView,
+                        modifier = Modifier.padding(top = 4.dp),
+                        sounds = sounds, selected = subs.soundSel.intValue, view = tlView,
                         onSelect = { k -> subs.soundSel.intValue = k },
                         onChange = { k, snd -> subs.changeSound(k) { snd } },
                         onSeek = vm::seekTo,
-                        height = if (compact) 22.dp else 26.dp,
+                        height = if (compact) 30.dp else 38.dp,
                     )
                 }
                 // play à esquerda, linha do tempo no meio, repetir à direita: uma linha só,

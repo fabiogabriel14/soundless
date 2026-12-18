@@ -82,6 +82,39 @@ class TimelineView {
     fun visible() = (durationMs / zoom).toLong().coerceAtLeast(1)
     fun xOf(ms: Long, width: Float) = (ms - viewStart).toFloat() / visible() * width
     fun msAt(x: Float, width: Float) = viewStart + (x / width * visible()).toLong()
+    /** Zoom máximo: cerca de 1 s na tela inteira (dá para acertar o quadro). */
+    val maxZoom get() = (durationMs / 1000f).coerceIn(1f, 200f)
+    fun clamp() { viewStart = viewStart.coerceIn(0, (durationMs - visible()).coerceAtLeast(0)) }
+    /** Zoom em volta de um ponto da tela ([frac] = 0 na esquerda, 1 na direita). */
+    fun zoomAt(factor: Float, frac: Float) {
+        val at = viewStart + (visible() * frac).toLong()
+        zoom = (zoom * factor).coerceIn(1f, maxZoom)
+        viewStart = at - (visible() * frac).toLong()
+        clamp()
+    }
+    fun panPx(dx: Float, width: Float) { viewStart -= (dx / width * visible()).toLong(); clamp() }
+    /** Mostra cerca de [ms] na tela, centrado em [centerMs]. */
+    fun show(ms: Long, centerMs: Long) {
+        zoom = (durationMs.toFloat() / ms.coerceAtLeast(1)).coerceIn(1f, maxZoom)
+        viewStart = centerMs - visible() / 2
+        clamp()
+    }
+}
+
+/** Pinça (dois dedos) em qualquer faixa: zoom da linha do tempo inteira, em volta dos dedos. */
+fun Modifier.timelinePinch(view: TimelineView): Modifier = pointerInput(view) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.count { it.pressed } >= 2) {
+                val z = event.calculateZoom()
+                val c = event.calculateCentroid(useCurrent = true)
+                if (z != 1f && c != Offset.Unspecified) view.zoomAt(z, (c.x / size.width).coerceIn(0f, 1f))
+                event.changes.forEach { it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+    }
 }
 
 /** Música na linha do tempo: entra em [start], fica cheia de [fullFrom] a [fullTo], sai em [end]. */
@@ -139,11 +172,10 @@ fun Timeline(
     var zoom by tv::zoom
     var viewStart by tv::viewStart
     tv.durationMs = durationMs.coerceAtLeast(1)
-    val maxZoom = (durationMs / 2500f).coerceIn(1f, 60f) // até ~2,5 s na tela
     fun visible() = (dur / zoom).toLong().coerceAtLeast(1)
     fun clampView(v: Long) = v.coerceIn(0, (dur - visible()).coerceAtLeast(0))
     fun setZoom(z: Float, anchorMs: Long, anchorFrac: Float) {
-        zoom = z.coerceIn(1f, maxZoom)
+        zoom = z.coerceIn(1f, tv.maxZoom)
         viewStart = clampView(anchorMs - (visible() * anchorFrac).toLong())
     }
 
@@ -162,24 +194,7 @@ fun Timeline(
         Canvas(
             modifier
                 // pinça (dois dedos): zoom em volta do ponto entre os dedos
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.count { it.pressed } >= 2) {
-                                val z = event.calculateZoom()
-                                val c = event.calculateCentroid(useCurrent = true)
-                                if (z != 1f && c != Offset.Unspecified) {
-                                    val frac = (c.x / size.width).coerceIn(0f, 1f)
-                                    val at = viewStart + (visible() * frac).toLong()
-                                    setZoom(zoom * z, at, frac)
-                                }
-                                event.changes.forEach { it.consume() }
-                            }
-                        } while (event.changes.any { it.pressed })
-                    }
-                }
+                .timelinePinch(tv)
                 .pointerInput(Unit) {
                     detectTapGestures { o ->
                         val vis = visible()
@@ -260,29 +275,22 @@ fun Timeline(
             val xs = x(trimStartMs)
             val xe = x(trimEndMs)
 
-            if (!words.isNullOrEmpty()) {
-                // um cartão por palavra: dá para ver o que é dito em cada ponto e mirar os efeitos
-                val pad = 1.dp.toPx()
-                val top = h * 0.14f; val bh = h * 0.72f
-                wordLabel.textSize = min(11.dp.toPx(), bh * 0.62f)
-                for ((a0, b0, t) in words) {
-                    val a = x(a0) + pad; val b = x(b0) - pad
-                    if (b < 0f || a > w || b - a < 1f) continue
-                    val inside = b >= xs && a <= xe
-                    val played = b <= playX
-                    val fill = when {
-                        !inside -> Palette.Line
-                        played -> playedColor.copy(alpha = 0.85f)
-                        else -> Color(0xFF3A3A40)
-                    }
-                    drawRoundRect(fill, Offset(a, top), Size(b - a, bh), CornerRadius(4.dp.toPx()))
-                    val tw = wordLabel.measureText(t)
-                    if (b - a > tw + 6.dp.toPx()) {
-                        wordLabel.color = (if (played && inside) Palette.Bg else Palette.Text).toArgb()
-                        drawContext.canvas.nativeCanvas.drawText(t, a + 3.dp.toPx(), top + bh / 2 + wordLabel.textSize * 0.36f, wordLabel)
-                    }
+            // régua de tempo (com as palavras, na faixa de edição): ajuda a acertar o ponto
+            val ruler = if (words != null) 13.dp.toPx() else 0f
+            if (ruler > 0f) {
+                wordLabel.textSize = 9.dp.toPx(); wordLabel.color = Palette.TextFaint.toArgb()
+                val step = listOf(250L, 500L, 1000L, 2000L, 5000L, 10_000L, 30_000L, 60_000L, 120_000L).firstOrNull { it.toFloat() / vis * w > 58.dp.toPx() } ?: 300_000L
+                val minor = step / 5
+                var t = (viewStart / minor) * minor
+                while (t <= viewStart + vis) {
+                    val tx = x(t)
+                    val major = t % step == 0L
+                    drawLine(Palette.LineStrong, Offset(tx, if (major) 2.dp.toPx() else 8.dp.toPx()), Offset(tx, ruler - 1.dp.toPx()), 1.dp.toPx())
+                    if (major) drawContext.canvas.nativeCanvas.drawText(rulerLabel(t, step), tx + 3.dp.toPx(), 9.dp.toPx(), wordLabel)
+                    t += minor
                 }
-            } else for (i in 0 until n) {
+            }
+            for (i in 0 until n) {
                 val bx = i * (barW + gap)
                 val amp = if (peaks == null || peaks.size < 2) {
                     0.08f + 0.06f * (1 + sin(phase + i * 0.35f)) / 2
@@ -297,7 +305,7 @@ fun Timeline(
                     // escala em dB (como o ouvido): fala baixa aparece, silêncio fica rente
                     if (m <= 1e-4f) 0.03f else (((20f * kotlin.math.log10(m)) + 40f) / 40f).coerceIn(0.03f, 1f)
                 }
-                val bh = amp * h * 0.86f
+                val bh = amp * (h - ruler) * 0.86f
                 val inside = bx + barW >= xs && bx <= xe
                 val color = when {
                     peaks == null -> Palette.LineStrong
@@ -306,7 +314,28 @@ fun Timeline(
                     // onda clara (a mesma da linha do tempo das legendas): bem visível sobre o vidro
                     else -> WaveIdle
                 }
-                drawRoundRect(color, Offset(bx, mid - bh / 2), Size(barW, bh), CornerRadius(barW / 2))
+                drawRoundRect(color, Offset(bx, mid + ruler / 2 - bh / 2), Size(barW, bh), CornerRadius(barW / 2))
+            }
+
+            if (!words.isNullOrEmpty()) {
+                // um cartão por palavra POR CIMA da onda (vidro): a onda continua aparecendo inteira
+                val top = ruler + 3.dp.toPx(); val bh = h - top - 3.dp.toPx()
+                val r = CornerRadius(5.dp.toPx())
+                wordLabel.textSize = min(12.dp.toPx(), bh * 0.42f)
+                for ((a0, b0, t) in words) {
+                    val a = x(a0) + 1f; val b = x(b0) - 1f
+                    if (b < 0f || a > w || b - a < 1f) continue
+                    val now = positionMs in a0 until b0
+                    drawRoundRect(if (now) Palette.Signal.copy(alpha = 0.16f) else Color(0x33000000), Offset(a, top), Size(b - a, bh), r)
+                    drawRoundRect(if (now) Palette.Signal else Palette.LineStrong, Offset(a, top), Size(b - a, bh), r, style = Stroke(1.dp.toPx()))
+                    val avail = b - a - 8.dp.toPx()
+                    if (avail > 10.dp.toPx()) {
+                        val k = wordLabel.breakText(t, true, avail, null)
+                        val shown = if (k < t.length) t.take((k - 1).coerceAtLeast(1)) + "…" else t
+                        wordLabel.color = (if (now) Palette.Text else Palette.TextDim).toArgb()
+                        drawContext.canvas.nativeCanvas.drawText(shown, a + 4.dp.toPx(), top + bh / 2 + wordLabel.textSize * 0.36f, wordLabel)
+                    }
+                }
             }
 
             // cortes: vermelho = sai do vídeo; tracejado verde = você escolheu manter
@@ -393,3 +422,8 @@ fun Timeline(
     }
 }
 
+
+private fun rulerLabel(ms: Long, step: Long): String {
+    val s = ms / 1000; val m = s / 60
+    return if (step < 1000) String.format(java.util.Locale.US, "%d:%02d,%d", m, s % 60, (ms % 1000) / 100) else String.format(java.util.Locale.US, "%d:%02d", m, s % 60)
+}
