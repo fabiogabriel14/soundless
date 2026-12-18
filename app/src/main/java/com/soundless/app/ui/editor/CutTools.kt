@@ -348,7 +348,7 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
         }
         Text("Impacto", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(com.soundless.app.core.CamMove.Shake, com.soundless.app.core.CamMove.Flash, com.soundless.app.core.CamMove.Whip).forEach { m ->
+            listOf(com.soundless.app.core.CamMove.Shake, com.soundless.app.core.CamMove.Flash, com.soundless.app.core.CamMove.Whip, com.soundless.app.core.CamMove.Glitch).forEach { m ->
                 Pill(m.label, false, { vm.addFx(m) }, Modifier.weight(1f))
             }
         }
@@ -443,7 +443,7 @@ private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamF
             listOf(com.soundless.app.core.CamMove.Zoom, com.soundless.app.core.CamMove.SlowZoom).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
         }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(com.soundless.app.core.CamMove.Shake, com.soundless.app.core.CamMove.Flash, com.soundless.app.core.CamMove.Whip).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
+            listOf(com.soundless.app.core.CamMove.Shake, com.soundless.app.core.CamMove.Flash, com.soundless.app.core.CamMove.Whip, com.soundless.app.core.CamMove.Glitch).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
         }
         Text(if (f.move.impact) "Força" else "Quanto aproxima", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -453,24 +453,17 @@ private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamF
             }
         }
         if (!f.move.impact) {
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (f.move == com.soundless.app.core.CamMove.Zoom) Column(Modifier.weight(1f)) {
-                    Text("Entrada", style = Type.Small, modifier = Modifier.padding(bottom = 6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Pill("Seca", !f.softIn, { change { it.copy(softIn = false) } }, Modifier.weight(1f))
-                        Pill("Suave", f.softIn, { change { it.copy(softIn = true) } }, Modifier.weight(1f))
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("Saída", style = Type.Small, modifier = Modifier.padding(bottom = 6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Pill("Seca", !f.softOut, { change { it.copy(softOut = false) } }, Modifier.weight(1f))
-                        Pill("Suave", f.softOut, { change { it.copy(softOut = true) } }, Modifier.weight(1f))
-                    }
-                }
-            }
+            // entrada e saída: as mesmas rampas que dá para arrastar no bloco da faixa
+            if (f.move == com.soundless.app.core.CamMove.Zoom) ParamFader(
+                "Entrada", f.inEff.toFloat(), 0f..1500f, 120f, { if (it < 20f) "seca (corte)" else fmtSec(it.toLong()) },
+                { v -> vm.changeFx(k) { it.copy(inMs = if (v < 20f) 0 else v.toInt()) } }, step = 10f,
+            )
+            ParamFader(
+                "Saída", f.outEff.toFloat(), 0f..1500f, 350f, { if (it < 20f) "seca (corte)" else fmtSec(it.toLong()) },
+                { v -> vm.changeFx(k) { it.copy(outMs = if (v < 20f) 0 else v.toInt()) } }, step = 10f,
+            )
         }
-        Text("Para mudar começo e fim, arraste o bloco ou as pontas dele na faixa de efeitos.", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
+        Text("Na faixa: arraste o bloco para mudar o lugar, as pontas para o começo e o fim, e as rampas de cima para a entrada e a saída.", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             com.soundless.app.ui.components.SecondaryButton(Ph.Play, "Ver", Modifier.weight(1f)) { vm.playFx(f) }
             com.soundless.app.ui.components.SecondaryButton(Ph.Trash, "Apagar", Modifier.weight(1f)) { onClose(); vm.removeFx(k) }

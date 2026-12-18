@@ -26,16 +26,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.soundless.app.core.SubSfx
 import com.soundless.app.core.SubSound
+import com.soundless.app.core.group
+import com.soundless.app.core.label
 import com.soundless.app.ui.components.TimelineView
 import com.soundless.app.ui.theme.Palette
 import kotlin.math.abs
 import kotlin.math.max
 
 /** Cor de cada família de som na faixa. */
-fun soundColor(k: SubSfx): Color = when (k.group) {
+fun soundColor(k: SubSfx): Color = groupColor(k.group)
+
+fun soundColor(s: SubSound): Color = groupColor(s.group)
+
+fun groupColor(group: String): Color = when (group) {
     "Impacto" -> Color(0xFFF87171)
     "Toque" -> Color(0xFF5EEAD4)
     "Brilho" -> Color(0xFFC4B5FD)
+    "Subida" -> Color(0xFFFCD34D)
+    "Digital" -> Color(0xFFB8F0C8)
+    com.soundless.app.core.SoundLib.MINE -> Color(0xFFE9E7B4)
     else -> Color(0xFF7DD3FC)
 }
 
@@ -75,7 +84,7 @@ fun SoundLane(
                     val a = view.xOf(list[s].atMs, w); val b = view.xOf(list[s].endMs, w)
                     when {
                         abs(x0 - a) <= handle -> 1
-                        list[s].kind.stretch && abs(x0 - b) <= handle -> 2
+                        list[s].endAdjustable && abs(x0 - b) <= handle -> 2
                         x0 in a..b -> 3
                         else -> 0
                     }
@@ -93,12 +102,16 @@ fun SoundLane(
                     if (moved && start != null) {
                         val dms = (dx / w * view.visible()).toLong()
                         val next = when (mode) {
-                            1 -> if (start.kind.stretch) {
+                            1 -> if (start.src == null && start.kind.stretch) {
                                 // começo: o fim fica onde está
                                 val newAt = (start.atMs + dms).coerceIn(0, start.endMs - 120)
                                 start.copy(atMs = newAt, durMs = (start.endMs - newAt).toInt())
                             } else start.copy(atMs = (start.atMs + dms).coerceAtLeast(0))
-                            2 -> start.copy(durMs = (start.lengthMs + dms).toInt().coerceIn(120, 8000))
+                            2 -> if (start.src != null) {
+                                // som da biblioteca: corta o final (não estica)
+                                val d = (start.lengthMs + dms).toInt().coerceIn(80, start.srcMs)
+                                start.copy(durMs = if (d >= start.srcMs - 10) 0 else d)
+                            } else start.copy(durMs = (start.lengthMs + dms).toInt().coerceIn(120, 8000))
                             else -> start.copy(atMs = (start.atMs + dms).coerceAtLeast(0))
                         }
                         onChange(s, next)
@@ -123,18 +136,27 @@ fun SoundLane(
             val a = view.xOf(s.atMs, w); val b = max(view.xOf(s.endMs, w), a + 6.dp.toPx())
             if (b < 0f || a > w) return@forEachIndexed
             val on = k == selected
-            val col = soundColor(s.kind)
+            val col = soundColor(s)
             val top = 3.dp.toPx(); val bh = h - 6.dp.toPx()
             drawRoundRect(col.copy(alpha = if (on) 0.38f else 0.2f), Offset(a, top), Size(b - a, bh), CornerRadius(6.dp.toPx()))
             drawRoundRect(col.copy(alpha = if (on) 1f else 0.7f), Offset(a, top), Size(b - a, bh), CornerRadius(6.dp.toPx()), style = Stroke(if (on) 2.dp.toPx() else 1.dp.toPx()))
             label.textSize = 10.5.dp.toPx(); label.color = Palette.Text.toArgb()
-            val tw = label.measureText(s.kind.label)
-            if (b - a > tw + 12.dp.toPx()) drawContext.canvas.nativeCanvas.drawText(s.kind.label, a + 6.dp.toPx(), top + bh / 2 + 3.5.dp.toPx(), label)
+            val name = s.label
+            val tw = label.measureText(name)
+            if (b - a > tw + 12.dp.toPx()) drawContext.canvas.nativeCanvas.drawText(name, a + 6.dp.toPx(), top + bh / 2 + 3.5.dp.toPx(), label)
+            // ponto forte do som (o que cai na palavra)
+            com.soundless.app.core.SoundLib.find(s.src)?.let { l ->
+                val x = view.xOf(s.atMs + l.syncMs, w)
+                if (x in a..b) drawLine(col, Offset(x, top + 1f), Offset(x, top + bh * 0.35f), 2.dp.toPx())
+            }
             if (on) {
                 val hw = 5.dp.toPx()
                 drawRoundRect(col, Offset(a - hw / 2, top - 1f), Size(hw, bh + 2f), CornerRadius(2.dp.toPx()))
-                if (s.kind.stretch) drawRoundRect(col, Offset(b - hw / 2, top - 1f), Size(hw, bh + 2f), CornerRadius(2.dp.toPx()))
+                if (s.endAdjustable) drawRoundRect(col, Offset(b - hw / 2, top - 1f), Size(hw, bh + 2f), CornerRadius(2.dp.toPx()))
             }
         }
     }
 }
+
+/** A ponta direita mexe: estica (sons antigos que esticam) ou corta o final (sons da biblioteca). */
+private val SubSound.endAdjustable get() = src != null || kind.stretch

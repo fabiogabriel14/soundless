@@ -15,32 +15,40 @@ enum class Transition(val label: String, val detail: String) {
 }
 
 /** Movimento de câmera de um efeito marcado na linha do tempo. */
+/**
+ * Efeitos de câmera, no conjunto usado nos editores de vídeo curto: zoom (o mais usado em
+ * vídeo falado), aproximação lenta, e quatro impactos de corte. Cada um faz uma coisa só.
+ */
 enum class CamMove(val label: String, val detail: String, val impact: Boolean = false) {
-    Zoom("Zoom", "Aproxima durante o bloco e volta no fim", false),
-    SlowZoom("Aproximar devagar", "Chega mais perto aos poucos, durante o bloco todo", false),
-    Shake("Tremida", "A câmera treme por um instante", true),
+    Zoom("Zoom", "Aproxima e volta, com entrada e saída ajustáveis", false),
+    SlowZoom("Aproximar devagar", "Chega perto aos poucos, durante o bloco todo", false),
+    Shake("Tremida", "A câmera treme no impacto", true),
     Flash("Flash", "Clarão branco rápido", true),
-    Whip("Chicote", "Passada rápida, como se a câmera virasse", true),
+    Whip("Chicote", "Passada rápida com borrão de movimento", true),
+    Glitch("Glitch", "Separação de cor e tranco digital", true),
 }
 
-/** Curva de velocidade usada nas entradas e saídas suaves. */
+/** Curva de velocidade das entradas e saídas (acelera e freia, sem tranco). */
 enum class Ease {
     Smooth;
-    fun of(x0: Float): Float { val x = x0.coerceIn(0f, 1f); return x * x * (3f - 2f * x) }
+    fun of(x0: Float): Float {
+        val x = x0.coerceIn(0f, 1f)
+        return if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).let { it * it * it } / 2f
+    }
 }
 
 /**
- * Efeito de câmera num bloco da linha do tempo (tempo do ORIGINAL), como nos editores de vídeo
- * curto: começa em [atMs] e dura [durMs]. [level] 0 leve, 1 médio, 2 forte. Entrada e saída
- * secas (corte, sem movimento) ou suaves.
+ * Efeito de câmera num bloco da linha do tempo (tempo do ORIGINAL): começa em [atMs] e dura
+ * [durMs]. [level] 0 leve, 1 médio, 2 forte. [inMs] e [outMs] são a entrada e a saída do zoom
+ * (0 = seca, como um corte); ajustadas arrastando as rampas do bloco na faixa.
  */
 data class CamFx(
     val atMs: Long,
     val move: CamMove = CamMove.Zoom,
     val durMs: Int = 1600,
     val level: Int = 1,
-    val softIn: Boolean = false,
-    val softOut: Boolean = true,
+    val inMs: Int = 0,
+    val outMs: Int = 300,
 ) {
     val endMs get() = atMs + durMs
     /** Quanto aproxima no ponto máximo (1,10 = 110%). */
@@ -48,12 +56,11 @@ data class CamFx(
         CamMove.SlowZoom -> floatArrayOf(1.06f, 1.10f, 1.15f)[level.coerceIn(0, 2)]
         else -> floatArrayOf(1.10f, 1.20f, 1.35f)[level.coerceIn(0, 2)]
     }
+    /** Entrada e saída que cabem no bloco. */
+    val inEff get() = if (move.impact) 0 else inMs.coerceIn(0, durMs / 2)
+    val outEff get() = if (move.impact) 0 else outMs.coerceIn(0, durMs - inEff)
     companion object {
-        /** Tempo de uma entrada ou saída suave. */
-        const val SOFT_MS = 300f
         val LEVELS = listOf("Leve", "Médio", "Forte")
-        fun levelLabel(m: CamMove, l: Int) = LEVELS[l.coerceIn(0, 2)] + if (m.impact) "" else " · " +
-            CamFx(0, m, level = l).scale.let { "${(it * 100).toInt()}%" }
     }
 }
 

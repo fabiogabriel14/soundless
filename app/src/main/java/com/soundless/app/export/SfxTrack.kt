@@ -12,7 +12,7 @@ import java.nio.ByteOrder
 /** Sons de entrada das legendas no vídeo exportado. */
 object SfxTrack {
     /** Um som na trilha final: instante (ms, no vídeo final), tipo, duração e volume. */
-    data class Ev(val ms: Long, val kind: SubSfx, val durMs: Int, val db: Float)
+    data class Ev(val ms: Long, val kind: SubSfx, val durMs: Int, val db: Float, val src: String? = null)
 
     /** Instante no vídeo final de um tempo do original; null se caiu num trecho cortado. */
     private fun mapTime(ms: Long, segments: List<LongRange>, snapForward: Boolean): Long? {
@@ -39,13 +39,14 @@ object SfxTrack {
         for (s in subs.sounds) {
             // som que começa antes do vídeo (ex.: whoosh antes da 1ª palavra) entra no início
             val m = mapTime(s.atMs, segments, s.atMs < (segments.firstOrNull()?.first ?: 0L)) ?: continue
-            out += Ev(m, s.kind, s.durMs, s.db)
+            out += Ev(m, s.kind, if (s.src != null && s.durMs in 1 until s.srcMs) s.durMs else if (s.src != null) 0 else s.durMs, s.db, s.src)
         }
         return out.sortedBy { it.ms }
     }
 
     private val cache = HashMap<String, FloatArray>()
     private fun clip(e: Ev, rate: Int, k: Int): FloatArray {
+        if (e.src != null) return cache.getOrPut("${e.src}_${e.durMs}_$rate") { com.soundless.app.media.UserSounds.pcm(e.src, rate, e.durMs) }
         val d = if (e.kind.stretch) e.durMs else 0
         val v = k % 6
         return cache.getOrPut("${e.kind}_${d}_${rate}_$v") { SfxSynth.render(e.kind, rate, SfxSynth.pitchFor(v), d) }

@@ -84,9 +84,15 @@ class MotionState {
 
     /** Zoom da câmera que segue (recorte centrado no rosto, ≥ 1). */
     var follow = 1f
+    /** Desfoque de movimento: direcional (uv) e radial (zoom), e separação de cor (uv). */
+    var blurX = 0f
+    var blurY = 0f
+    var zoomBlur = 0f
+    var rgb = 0f
 
     fun reset() {
         scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; fx = 0.5f; fy = 0.42f; follow = 1f
+        blurX = 0f; blurY = 0f; zoomBlur = 0f; rgb = 0f
     }
 }
 
@@ -183,26 +189,26 @@ class MotionPlan(
         val alternate = edit.transition == Transition.PunchIn || edit.transition == Transition.Mix
         for ((i, seg) in segments.withIndex()) {
             val len = (seg.last - seg.first).toInt()
-            if (alternate && i % 2 == 1 && len > 200) out += CamFx(seg.first, CamMove.Zoom, len, 0, softIn = false, softOut = false)
+            if (alternate && i % 2 == 1 && len > 200) out += CamFx(seg.first, CamMove.Zoom, len, 0, inMs = 0, outMs = 0)
             if (i == 0) continue
             when (kinds[i]) {
-                Transition.Impact -> out += CamFx(seg.first, CamMove.Zoom, 350, lvl, softIn = false, softOut = true)
+                Transition.Impact -> out += CamFx(seg.first, CamMove.Zoom, 350, lvl, inMs = 0, outMs = 300)
                 Transition.Flash -> out += CamFx(seg.first, CamMove.Flash, 220, lvl)
                 Transition.Shake -> out += CamFx(seg.first, CamMove.Shake, 300, lvl)
                 Transition.Whip -> out += CamFx(seg.first, CamMove.Whip, 260, lvl)
                 Transition.InOut -> if (edit.transition != Transition.InOut || i % 2 == 1) {
                     val hold = min(1300f + 700f * k, len - 120f)
-                    if (hold > 500f) out += CamFx(seg.first, CamMove.Zoom, hold.toInt(), lvl, softIn = true, softOut = true)
+                    if (hold > 500f) out += CamFx(seg.first, CamMove.Zoom, hold.toInt(), lvl, inMs = 300, outMs = 300)
                 }
                 else -> Unit
             }
         }
         if (edit.slowZoom) for (seg in segments) {
             val len = (seg.last - seg.first).toInt()
-            if (len > 600) out += CamFx(seg.first, CamMove.SlowZoom, len, lvl, softOut = false)
+            if (len > 600) out += CamFx(seg.first, CamMove.SlowZoom, len, lvl, inMs = 0, outMs = 0)
         }
         if (edit.emphasisZoom) for (r in spacedImpacts) {
-            out += CamFx(r.first, CamMove.Zoom, ((r.last - r.first).toInt() + 600).coerceAtLeast(900), lvl, softIn = true, softOut = true)
+            out += CamFx(r.first, CamMove.Zoom, ((r.last - r.first).toInt() + 600).coerceAtLeast(900), lvl, inMs = 300, outMs = 300)
         }
         out.sortedBy { it.atMs }
     }
@@ -215,11 +221,11 @@ class MotionPlan(
         val out = mutableListOf<CamFx>()
         for ((i, seg) in segments.withIndex()) {
             val len = (seg.last - seg.first).toInt()
-            if (i % 2 == 1 && len > 400) out += CamFx(seg.first, CamMove.Zoom, len, 0, softIn = false, softOut = false)
+            if (i % 2 == 1 && len > 400) out += CamFx(seg.first, CamMove.Zoom, len, 0, inMs = 0, outMs = 0)
         }
         for (r in spacedImpacts) {
             val inside = out.any { r.first in it.atMs..it.endMs }
-            if (!inside) out += CamFx((r.first - 150).coerceAtLeast(0), CamMove.Zoom, ((r.last - r.first).toInt() + 700).coerceAtLeast(1000), 1, softIn = true, softOut = true)
+            if (!inside) out += CamFx((r.first - 150).coerceAtLeast(0), CamMove.Zoom, ((r.last - r.first).toInt() + 700).coerceAtLeast(1000), 1, inMs = 300, outMs = 300)
         }
         return out.sortedBy { it.atMs }
     }
@@ -247,10 +253,22 @@ class MotionPlan(
             val str = e.level.coerceIn(0, 2) / 2f
             when (e.move) {
                 CamMove.Zoom, CamMove.SlowZoom -> {
-                    val soft = min(CamFx.SOFT_MS, dur * 0.4f)
-                    val inK = if (e.move == CamMove.SlowZoom) Ease.Smooth.of(t / dur) else if (e.softIn) Ease.Smooth.of(t / soft) else 1f
-                    val outK = if (e.softOut) Ease.Smooth.of((dur - t) / soft) else 1f
+                    val inT = e.inEff.toFloat(); val outT = e.outEff.toFloat()
+                    val inK = if (e.move == CamMove.SlowZoom) Ease.Smooth.of(t / dur) else if (inT > 0f) Ease.Smooth.of(t / inT) else 1f
+                    val outK = if (outT > 0f) Ease.Smooth.of((dur - t) / outT) else 1f
                     z *= 1f + (e.scale - 1f) * min(inK, outK)
+                    // desfoque radial proporcional à velocidade do zoom (só nas rampas rápidas)
+                    val ramp = when {
+                        e.move == CamMove.Zoom && inT > 0f && t < inT -> (e.scale - 1f) / (inT / 1000f)
+                        outT > 0f && dur - t < outT -> (e.scale - 1f) / (outT / 1000f)
+                        else -> 0f
+                    }
+                    val phase = when {
+                        e.move == CamMove.Zoom && inT > 0f && t < inT -> t / inT
+                        outT > 0f && dur - t < outT -> (dur - t) / outT
+                        else -> 1f
+                    }
+                    if (ramp > 0.4f) out.zoomBlur = max(out.zoomBlur, (ramp - 0.4f) * 0.03f * sin(phase * PI.toFloat()))
                 }
                 CamMove.Flash -> {
                     val d = 1f - t / dur
@@ -262,13 +280,25 @@ class MotionPlan(
                     out.jx = a * sin(t / 1000f * 2f * PI.toFloat() * 23f)
                     out.jy = a * sin(t / 1000f * 2f * PI.toFloat() * 17f + 1.3f)
                     z = max(z, 1f + a * 1.6f)
+                    out.blurY = max(out.blurY, a * 0.25f)
                 }
                 CamMove.Whip -> {
                     val r = 1f - Ease.Smooth.of(t / dur)
                     val dir = if (idx % 2 == 0) 1f else -1f
                     z = max(z, 1f + (0.2f + 0.35f * str) * r)
                     out.jx = dir * r * 0.9f
-                    out.flash = max(out.flash, r * 0.18f)
+                    out.flash = max(out.flash, r * 0.12f)
+                    out.blurX = dir * (0.05f + 0.08f * str) * sin(r * PI.toFloat())
+                }
+                CamMove.Glitch -> {
+                    // trancos curtos: a cada 50 ms um deslocamento e uma separação de cor novos
+                    val step = (t / 50f).toInt()
+                    val h1 = ((step * 1103515245 + 12345) ushr 8 and 0xFFFF) / 65535f
+                    val h2 = ((step * 214013 + 2531011) ushr 8 and 0xFFFF) / 65535f
+                    val d = 1f - 0.5f * (t / dur)
+                    out.rgb = max(out.rgb, (0.003f + 0.01f * str) * (0.4f + h1) * d)
+                    out.jx = (h2 - 0.5f) * (0.02f + 0.04f * str) * d
+                    z = max(z, 1f + 0.03f * h1 * d)
                 }
             }
         }

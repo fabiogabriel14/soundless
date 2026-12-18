@@ -43,8 +43,21 @@ enum class SubSfx(val label: String, val naturalMs: Int, val stretch: Boolean = 
  * Um som colocado à mão: começa em [atMs] (tempo do vídeo original) e vai até [atMs] + duração.
  * [durMs] = 0 usa a duração natural do som.
  */
-data class SubSound(val atMs: Long, val kind: SubSfx, val durMs: Int = 0, val db: Float = -12f) {
-    val lengthMs get() = (if (durMs > 0 && kind.stretch) durMs else kind.naturalMs).toLong()
+data class SubSound(
+    val atMs: Long,
+    val kind: SubSfx,
+    val durMs: Int = 0,
+    val db: Float = -12f,
+    /** Som da biblioteca (LibSound.id); null nos projetos antigos, que usam [kind]. */
+    val src: String? = null,
+    /** Duração completa do som da biblioteca. [durMs] menor corta o final (com fade). */
+    val srcMs: Int = 0,
+) {
+    val lengthMs get() = when {
+        src != null -> (if (durMs in 1 until srcMs) durMs else srcMs).toLong()
+        durMs > 0 && kind.stretch -> durMs.toLong()
+        else -> kind.naturalMs.toLong()
+    }
     val endMs get() = atMs + lengthMs
 }
 

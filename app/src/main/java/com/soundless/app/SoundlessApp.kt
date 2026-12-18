@@ -36,6 +36,7 @@ class SoundlessApp : Application() {
         super.onCreate()
         com.soundless.app.data.ErrorLog.init(this)
         container = AppContainer(this)
+        com.soundless.app.media.UserSounds.init(this)
         Thread({ runCatching { com.soundless.app.data.Housekeeping.run(this) } }, "limpeza").apply { priority = Thread.MIN_PRIORITY }.start()
     }
 }

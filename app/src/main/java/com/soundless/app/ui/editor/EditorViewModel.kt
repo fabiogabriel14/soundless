@@ -922,11 +922,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             com.soundless.app.core.CamMove.Flash -> 220
             com.soundless.app.core.CamMove.Shake -> 320
             com.soundless.app.core.CamMove.Whip -> 260
+            com.soundless.app.core.CamMove.Glitch -> 400
         }
-        val n = com.soundless.app.core.CamFx(player.currentPosition, move, dur, 1, softIn = false, softOut = move == com.soundless.app.core.CamMove.Zoom)
-        val next = _ui.value.cuts.fx + n
-        setFx(next)
-        fxSel.intValue = next.sortedBy { it.atMs }.indexOf(n)
+        // zoom: entrada rápida (punch) e saída suave, o padrão dos vídeos falados
+        val n = com.soundless.app.core.CamFx(player.currentPosition, move, dur, 1, inMs = if (move == com.soundless.app.core.CamMove.Zoom) 120 else 0, outMs = if (move == com.soundless.app.core.CamMove.Zoom) 350 else 0)
+        setFx(_ui.value.cuts.fx + n)
+        // não abre o ajuste: o bloco aparece na faixa e o trecho toca; tocar no bloco edita
+        fxSel.intValue = -1
         playFx(n)
     }
 
@@ -980,15 +982,18 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var effectsFrame: com.soundless.app.core.Frame? = null
     private var previewMotion: com.soundless.app.media.MotionEffect? = null
     private var previewFlash: com.soundless.app.media.FlashEffect? = null
+    private var previewLook: com.soundless.app.media.LookEffect? = null
 
     private fun newPreviewEffects(media: MediaInfo, frame: com.soundless.app.core.Frame, plan: com.soundless.app.core.MotionPlan?): List<androidx.media3.common.Effect> {
         val m = com.soundless.app.media.MotionEffect(
             plan, com.soundless.app.media.ClipClock(null, livePosition), media.displayWidth, media.displayHeight, media.rotation, frame.aspect,
         )
         val f = com.soundless.app.media.FlashEffect(plan, com.soundless.app.media.ClipClock(null, livePosition))
+        val l = com.soundless.app.media.LookEffect(plan, com.soundless.app.media.ClipClock(null, livePosition))
         previewMotion = m
         previewFlash = f
-        return listOf(m, f)
+        previewLook = l
+        return listOf(m, l, f)
     }
 
     private fun applyPreviewEffects(media: MediaInfo, edit: com.soundless.app.core.VideoEdit, plan: com.soundless.app.core.MotionPlan?) {
@@ -1024,6 +1029,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
         previewMotion?.plan = plan
         previewFlash?.plan = plan
+        previewLook?.plan = plan
     }
 
     /** Pula os trechos cortados na prévia. Chamado pelo relógio da prévia. */

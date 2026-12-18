@@ -32,6 +32,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +56,7 @@ import com.soundless.app.ui.theme.Palette
 import com.soundless.app.ui.theme.Type
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -111,7 +114,10 @@ fun Timeline(
     onHandleTap: ((Boolean) -> Unit)? = null,
     /** Janela visível compartilhada (zoom e início), para faixas desenhadas fora daqui ficarem alinhadas. */
     view: TimelineView? = null,
+    /** Palavras faladas (início, fim, texto): no lugar da onda, um cartão por palavra. */
+    words: List<Triple<Long, Long, String>>? = null,
 ) {
+    val wordLabel = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD) } }
     val handleTap by rememberUpdatedState(onHandleTap)
     val trimNow by rememberUpdatedState(trimStartMs to trimEndMs)
     val fxNow by rememberUpdatedState(fxMarks)
@@ -254,7 +260,29 @@ fun Timeline(
             val xs = x(trimStartMs)
             val xe = x(trimEndMs)
 
-            for (i in 0 until n) {
+            if (!words.isNullOrEmpty()) {
+                // um cartão por palavra: dá para ver o que é dito em cada ponto e mirar os efeitos
+                val pad = 1.dp.toPx()
+                val top = h * 0.14f; val bh = h * 0.72f
+                wordLabel.textSize = min(11.dp.toPx(), bh * 0.62f)
+                for ((a0, b0, t) in words) {
+                    val a = x(a0) + pad; val b = x(b0) - pad
+                    if (b < 0f || a > w || b - a < 1f) continue
+                    val inside = b >= xs && a <= xe
+                    val played = b <= playX
+                    val fill = when {
+                        !inside -> Palette.Line
+                        played -> playedColor.copy(alpha = 0.85f)
+                        else -> Color(0xFF3A3A40)
+                    }
+                    drawRoundRect(fill, Offset(a, top), Size(b - a, bh), CornerRadius(4.dp.toPx()))
+                    val tw = wordLabel.measureText(t)
+                    if (b - a > tw + 6.dp.toPx()) {
+                        wordLabel.color = (if (played && inside) Palette.Bg else Palette.Text).toArgb()
+                        drawContext.canvas.nativeCanvas.drawText(t, a + 3.dp.toPx(), top + bh / 2 + wordLabel.textSize * 0.36f, wordLabel)
+                    }
+                }
+            } else for (i in 0 until n) {
                 val bx = i * (barW + gap)
                 val amp = if (peaks == null || peaks.size < 2) {
                     0.08f + 0.06f * (1 + sin(phase + i * 0.35f)) / 2

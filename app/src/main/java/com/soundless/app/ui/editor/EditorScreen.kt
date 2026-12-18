@@ -163,7 +163,8 @@ fun EditorScreen(
     // a prévia ocupa no máximo ~40% da altura da tela (22% com o teclado aberto)
     // a prévia tem altura ajustável: arraste a alça abaixo dela (toque alterna pequena/grande)
     val screenH = LocalConfiguration.current.screenHeightDp
-    var stageFrac by rememberSaveable { mutableStateOf(if (screenH < 720) 0.27f else 0.32f) }
+    // sem a linha separada do play, a prévia ganha a altura dela
+    var stageFrac by rememberSaveable { mutableStateOf(if (screenH < 720) 0.31f else 0.37f) }
     val maxStage = (screenH * if (keyboard) 0.22f else stageFrac).dp
 
     // ---------- partes do editor (montadas em pé ou deitado) ----------
@@ -172,6 +173,7 @@ fun EditorScreen(
                 VideoStage(vm, media, u.monitor, modeColor, maxStage, (screenH * 0.55f).dp, u.edit.frame.aspect) {
                     overlay()
                     if (tab == 1) FxNowPill(u.cuts.fx, position)
+                    Box(Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.TopCenter) { ClipWarning(vm, playing) }
                 }
             } else if (su.lyric.enabled && doc != null && !doc.isEmpty) {
                 // vídeo com letra: o fundo escolhido, no formato do vídeo, com a letra por cima
@@ -211,6 +213,11 @@ fun EditorScreen(
                 val sounds = su.doc?.sounds.orEmpty()
                 val soundLane = tab == 2 && sounds.isNotEmpty()
                 handleOpen?.let { isStart -> TrimFineBar(vm, u, media.durationMs, isStart) { handleOpen = null } }
+                // Cortes e Legendas: cartões das palavras no lugar da onda (dá para ver o que é dito
+                // em cada ponto e posicionar efeitos e sons em cima da fala)
+                val subDoc = su.doc
+                val wordCards = remember(subDoc?.words) { subDoc?.words?.map { Triple(it.startMs, it.endMs, it.text.trim()) } }
+                    ?.takeIf { (tab == 1 || tab == 2) && it.isNotEmpty() }
                 val track: @Composable () -> Unit = {
                     Timeline(
                         u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
@@ -232,6 +239,7 @@ fun EditorScreen(
                             com.soundless.app.ui.components.MusicSpan(vm.sourceTime(m.inMs), vm.sourceTime(fi), vm.sourceTime(fo), vm.sourceTime(end))
                         } else null,
                         onHandleTap = { isStart -> handleOpen = isStart },
+                        words = wordCards,
                     )
                     if (fxLane) FxLane(
                         u.cuts.fx, vm.fxSel.intValue, tlView,
@@ -247,27 +255,21 @@ fun EditorScreen(
                         height = if (compact) 22.dp else 26.dp,
                     )
                 }
-                if (compact) {
-                    // deitado: play pequeno ao lado da linha do tempo, para sobrar altura para o vídeo
-                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                Modifier.size(38.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = vm::togglePlay),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(18.dp))
-                            }
-                            Text(fmtTime(position), style = Type.Small.copy(color = Palette.TextDim), modifier = Modifier.padding(top = 2.dp))
+                // play à esquerda, linha do tempo no meio, repetir à direita: uma linha só,
+                // sobra mais altura para o vídeo
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(52.dp)) {
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = vm::togglePlay),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(18.dp))
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) { track() }
+                        Text(fmtTime(position), style = Type.Small.copy(color = Palette.TextDim, fontSize = 10.sp), modifier = Modifier.padding(top = 2.dp), maxLines = 1)
                     }
-                } else {
-                    track()
-                    // na linha do play só aparece o que pede uma ação: o aviso de som estourando.
-                    // Os números (ruído tirado, LUFS, nível) ficam em Áudio → Limpeza → Detalhes técnicos.
-                    Transport(playing, position, u, media.durationMs, vm::togglePlay, vm::toggleLoop, vm::setMonitor) {
-                        ClipWarning(vm, playing)
+                    Column(Modifier.weight(1f)) { track() }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
+                        IconBtn(Ph.Repeat, "Repetir", vm::toggleLoop, active = u.loop, size = 36.dp)
                     }
                 }
             }

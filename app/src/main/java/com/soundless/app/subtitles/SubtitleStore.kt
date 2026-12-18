@@ -62,7 +62,7 @@ class SubtitleStore(context: Context) {
                 }
             })
             if (d.sounds.isNotEmpty()) put("snd", JSONArray().apply {
-                d.sounds.forEach { put(JSONObject().put("a", it.atMs).put("k", it.kind.name).put("d", it.durMs).put("db", it.db.toDouble())) }
+                d.sounds.forEach { put(JSONObject().put("a", it.atMs).put("k", it.kind.name).put("d", it.durMs).put("db", it.db.toDouble()).apply { it.src?.let { s -> put("s", s); put("sm", it.srcMs) } }) }
             })
             if (d.translation.isNotEmpty()) put("tr", JSONArray().apply {
                 d.translation.forEach { put(JSONObject().put("t", it.text).put("s", it.startMs).put("e", it.endMs)) }
@@ -134,7 +134,7 @@ class SubtitleStore(context: Context) {
                     (0 until a.length()).mapNotNull { i ->
                         val x = a.getJSONObject(i)
                         val k = runCatching { com.soundless.app.core.SubSfx.valueOf(x.getString("k")) }.getOrNull() ?: return@mapNotNull null
-                        com.soundless.app.core.SubSound(x.getLong("a"), k, x.optInt("d", 0), x.optDouble("db", -12.0).toFloat())
+                        com.soundless.app.core.SubSound(x.getLong("a"), k, x.optInt("d", 0), x.optDouble("db", -12.0).toFloat(), x.optString("s").ifBlank { null }, x.optInt("sm", 0))
                     }
                 } ?: emptyList(),
             )

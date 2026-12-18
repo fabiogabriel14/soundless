@@ -233,7 +233,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
             else com.soundless.app.core.SfxSynth.events(d, cues).map { com.soundless.app.core.SubSound(cues[it].startMs, d.style.sfx, 0, d.style.sfxDb) }
             sfxEvents = (auto + d.sounds).sortedBy { it.atMs }
             sfxStarts = sfxEvents.map { it.atMs }.toLongArray()
-            sfxEvents.distinctBy { it.kind to it.durMs }.forEach { sfx.prepare(it.kind, it.durMs) }
+            sfxEvents.distinctBy { Triple(it.kind, it.durMs, it.src) }.forEach { sfx.prepare(it) }
         }
         val prev = lastHead
         lastHead = ms
@@ -241,13 +241,82 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         var k = java.util.Arrays.binarySearch(sfxStarts, prev + 1).let { if (it < 0) -it - 1 else it }
         while (k < sfxStarts.size && sfxStarts[k] <= ms) {
             val e = sfxEvents[k]
-            sfx.play(e.kind, e.db, k, e.durMs)
+            sfx.play(e, k)
             k++
         }
     }
 
     /** Toca o som escolhido uma vez (ao escolher na lista). */
     fun previewSfx(kind: com.soundless.app.core.SubSfx, db: Float, durMs: Int = 0) = sfx.play(kind, db, 0, durMs)
+
+    /** Ouve um som da biblioteca. */
+    fun previewLib(src: String, db: Float = -10f) = sfx.playLib(src, db)
+
+    /** Ouve um som colocado, do jeito que está (corte e volume). */
+    fun previewSound(s: com.soundless.app.core.SubSound) { sfx.prepare(s); sfx.play(s, 0) }
+
+    /** Biblioteca: sons que vêm com o app e os seus. Muda quando você importa ou apaga. */
+    val library = kotlinx.coroutines.flow.MutableStateFlow(com.soundless.app.core.SoundLib.all())
+    val importing = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Importa um arquivo de áudio ou vídeo: cada efeito separado por silêncio vira um som seu. */
+    fun importSounds(uri: android.net.Uri, name: String) {
+        if (importing.value) return
+        importing.value = true
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val made = runCatching { com.soundless.app.media.UserSounds.import(app, uri, name) }
+            importing.value = false
+            library.value = com.soundless.app.core.SoundLib.all()
+            made.onSuccess { list -> list.firstOrNull()?.let { previewLib(it.id) } }
+                .onFailure { com.soundless.app.data.ErrorLog.record("importar sons", it) }
+            val msg = made.fold({ if (it.size == 1) "1 som importado em Seus sons" else "${it.size} sons importados em Seus sons" }, { "Não deu para ler esse arquivo" })
+            _ui.update { it.copy(notice = msg) }
+        }
+    }
+
+    fun deleteLib(id: String) {
+        com.soundless.app.media.UserSounds.delete(id)
+        library.value = com.soundless.app.core.SoundLib.all()
+    }
+
+    fun renameLib(id: String, name: String) {
+        com.soundless.app.media.UserSounds.rename(id, name)
+        library.value = com.soundless.app.core.SoundLib.all()
+        sfxDoc = null
+    }
+
+    private fun placed(l: com.soundless.app.core.LibSound, anchor: Long, db: Float = -12f) =
+        com.soundless.app.core.SubSound((anchor - l.syncMs).coerceAtLeast(0), com.soundless.app.core.SubSfx.None, 0, db, l.id, l.ms)
+
+    /** Coloca um som da biblioteca: o ponto forte dele cai na palavra escolhida (ou no cursor). */
+    fun addLib(l: com.soundless.app.core.LibSound, positionMs: Long) {
+        val d = _ui.value.doc ?: return
+        val anchor = _ui.value.selected?.let { d.words.getOrNull(it)?.startMs } ?: positionMs
+        val snd = placed(l, anchor)
+        setSounds(d.sounds + snd, snd)
+        previewLib(l.id, snd.db)
+    }
+
+    /** Troca o som colocado por outro, mantendo o ponto forte no mesmo lugar e o volume. */
+    fun swapLib(i: Int, l: com.soundless.app.core.LibSound) {
+        changeSound(i) { cur ->
+            val oldSync = com.soundless.app.core.SoundLib.find(cur.src)?.syncMs ?: 0
+            placed(l, cur.atMs + oldSync, cur.db)
+        }
+        previewLib(l.id)
+    }
+
+    /** O mesmo som em cada palavra de destaque (sem repetir em menos de 1,2 s). Depois cada um é editável. */
+    fun libOnAccents(l: com.soundless.app.core.LibSound) {
+        val d = _ui.value.doc ?: return
+        var last = Long.MIN_VALUE / 2
+        val add = d.words.filter { com.soundless.app.core.DynamicLayout.isAccent(it) }.mapNotNull { w ->
+            if (w.startMs - last < 1200) return@mapNotNull null
+            last = w.startMs
+            placed(l, w.startMs)
+        }
+        setDoc(d.copy(sounds = d.sounds + add, style = d.style.copy(sfx = com.soundless.app.core.SubSfx.None)))
+    }
 
     // ---------- sons colocados à mão ----------
     /** Som selecionado na faixa de sons (-1 = nenhum). */

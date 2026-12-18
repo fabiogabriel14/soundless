@@ -273,9 +273,9 @@ class ExportRunner(private val context: Context, private val fonts: FontRegistry
             if (moves) {
                 val clock = com.soundless.app.media.ClipClock(seg.first)
                 video += com.soundless.app.media.MotionEffect(req.motion, clock, m.displayWidth, m.displayHeight, m.rotation, edit.frame.aspect, orientation)
-                if (edit.transition in setOf(Transition.Flash, Transition.Whip, Transition.Mix)) {
-                    video += com.soundless.app.media.FlashEffect(req.motion, com.soundless.app.media.ClipClock(seg.first))
-                }
+                // desfoque de movimento e separação de cor, e o clarão (de qualquer efeito, à mão ou automático)
+                video += com.soundless.app.media.LookEffect(req.motion, com.soundless.app.media.ClipClock(seg.first))
+                video += com.soundless.app.media.FlashEffect(req.motion, com.soundless.app.media.ClipClock(seg.first))
             }
             if (renderer != null && subs != null) {
                 video += OverlayEffect(

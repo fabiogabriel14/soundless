@@ -503,10 +503,12 @@ class E2eTest {
     @Test
     fun f8m_manualCameraFx() {
         val fx = listOf(
-            com.soundless.app.core.CamFx(1000, com.soundless.app.core.CamMove.Zoom, 2000, 1, softIn = true, softOut = true),
-            com.soundless.app.core.CamFx(5000, com.soundless.app.core.CamMove.Zoom, 1000, 0, softIn = false, softOut = false),
+            com.soundless.app.core.CamFx(1000, com.soundless.app.core.CamMove.Zoom, 2000, 1, inMs = 300, outMs = 300),
+            com.soundless.app.core.CamFx(5000, com.soundless.app.core.CamMove.Zoom, 1000, 0, inMs = 0, outMs = 0),
             com.soundless.app.core.CamFx(8000, com.soundless.app.core.CamMove.Flash, 200, 2),
-            com.soundless.app.core.CamFx(10000, com.soundless.app.core.CamMove.SlowZoom, 2000, 2, softOut = false),
+            com.soundless.app.core.CamFx(10000, com.soundless.app.core.CamMove.SlowZoom, 2000, 2, inMs = 0, outMs = 0),
+            com.soundless.app.core.CamFx(12500, com.soundless.app.core.CamMove.Glitch, 400, 1),
+            com.soundless.app.core.CamFx(13200, com.soundless.app.core.CamMove.Whip, 260, 1),
         )
         // estilo automático ligado, mas com a lista à mão ele não vale
         val edit = com.soundless.app.core.VideoEdit(transition = com.soundless.app.core.Transition.PunchIn, emphasisZoom = true, fx = fx, fxManual = true)
@@ -525,6 +527,12 @@ class E2eTest {
         plan.at(8050, st); assertTrue(st.flash > 0.2f)
         assertEquals(1.075f, z(11000), 0.01f)    // aproximar devagar (forte = 115%) na metade
         assertTrue(z(11950) > 1.14f)
+        // glitch separa as cores; chicote borra na horizontal; nada disso fora do bloco
+        plan.at(12600, st); assertTrue("glitch sem rgb: ${st.rgb}", st.rgb > 0f)
+        plan.at(13330, st); assertTrue("chicote sem borrão: ${st.blurX}", kotlin.math.abs(st.blurX) > 0f)
+        plan.at(13800, st); assertEquals(0f, st.rgb, 0.0001f); assertEquals(0f, st.blurX, 0.0001f)
+        // rampa rápida de zoom gera desfoque radial
+        plan.at(1150, st); assertTrue("zoom sem desfoque: ${st.zoomBlur}", st.zoomBlur > 0f)
         // salvar e abrir de novo
         val js = com.soundless.app.data.EditCodec.editToJson(edit)
         val back = com.soundless.app.data.EditCodec.editFromJson(org.json.JSONObject(js.toString()))
@@ -534,11 +542,11 @@ class E2eTest {
         val old = org.json.JSONObject().put("fxm", true).put("fx", org.json.JSONArray().put(
             org.json.JSONObject().put("t", 1000).put("m", "PushBack").put("a", 0.5).put("i", 1000).put("h", 1000).put("o", 500).put("e", "Linear")))
         val mig = com.soundless.app.data.EditCodec.editFromJson(old).fx.single()
-        assertEquals(com.soundless.app.core.CamFx(1000, com.soundless.app.core.CamMove.Zoom, 2500, 1, softIn = true, softOut = true), mig)
+        assertEquals(com.soundless.app.core.CamFx(1000, com.soundless.app.core.CamMove.Zoom, 2500, 1, 800, 500), mig)
         // sugestão: zoom seco de 110% em um corte sim, um não
         val sug = com.soundless.app.core.MotionPlan(listOf(0L..3000L, 3000L..6000L, 6000L..9000L, 9000L..12000L), com.soundless.app.core.VideoEdit(), emptyList(), null).suggested()
         assertEquals(listOf(3000L, 9000L), sug.map { it.atMs })
-        assertTrue(sug.all { it.level == 0 && !it.softIn && !it.softOut })
+        assertTrue(sug.all { it.level == 0 && it.inMs == 0 && it.outMs == 0 })
     }
 
     /** Música na linha do tempo: entra e sai no ponto escolhido, com fades; efeito filtra de verdade. */
@@ -1148,14 +1156,35 @@ class E2eTest {
         assertEquals(com.soundless.app.core.SubSfx.AirHit.naturalMs.toLong(), com.soundless.app.core.SubSound(0, com.soundless.app.core.SubSfx.AirHit, 3000).lengthMs)
         val back = com.soundless.app.subtitles.SubtitleStore.fromJson(org.json.JSONObject(com.soundless.app.subtitles.SubtitleStore.toJson(manual).toString()))
         assertEquals(manual.sounds, back.sounds)
+        // biblioteca gravada: todos os sons existem, abrem e o ponto forte fica dentro do som
+        for (l in com.soundless.app.core.SoundLib.bundled) {
+            val x = com.soundless.app.media.UserSounds.pcm(l.id, 32_000)
+            assertTrue("${l.id} vazio", x.size > 32_000 * l.ms / 1000 * 9 / 10 && x.maxOf { kotlin.math.abs(it) } > 0.5f)
+            assertTrue("${l.id} sync fora", l.syncMs in 0..l.ms)
+        }
+        // som da biblioteca colocado: cortar o final encurta; salva e abre igual; entra na trilha
+        val w = com.soundless.app.core.SoundLib.find("a:whoosh-medium-medium")!!
+        val lib = com.soundless.app.core.SubSound(1000 - w.syncMs, com.soundless.app.core.SubSfx.None, 0, -10f, w.id, w.ms)
+        assertEquals(w.ms.toLong(), lib.lengthMs)
+        assertEquals(200L, lib.copy(durMs = 200).lengthMs)
+        val ld = SubtitleDoc(words("um dois", 0, 500)).copy(sounds = listOf(lib, lib.copy(atMs = 2000, durMs = 200)))
+        val lback = com.soundless.app.subtitles.SubtitleStore.fromJson(org.json.JSONObject(com.soundless.app.subtitles.SubtitleStore.toJson(ld).toString()))
+        assertEquals(ld.sounds, lback.sounds)
+        val lev = com.soundless.app.export.SfxTrack.events(ld, listOf(0L..4000L))
+        assertEquals(listOf(lib.atMs, 2000L), lev.map { it.ms })
+        val f3 = File(ctx.cacheDir, "e2e_sfx3.wav")
+        com.soundless.app.export.SfxTrack.writeTrack(f3, lev, 3000)
+        assertTrue(f3.length() > 44)
+        // separar um pacote pelos silêncios: 3 sons com 0,4 s de silêncio entre eles
+        val pk = FloatArray(44_100 * 3).also { a -> for (k in 0 until 3) for (i in 0 until 8000) a[k * 22_000 + 2000 + i] = kotlin.math.sin(i * 0.05f) * 0.8f }
+        assertEquals(3, com.soundless.app.media.UserSounds.split(pk, 44_100).size)
         // só sons à mão (automático desligado) também geram trilha
         val f2 = File(ctx.cacheDir, "e2e_sfx2.wav")
         com.soundless.app.export.SfxTrack.writeTrack(f2, me, 3000)
         assertTrue(f2.length() > 44)
         // todos os sons da biblioteca em sequência (para ouvir): e2e_frames/sons.wav
-        val all = com.soundless.app.core.SubSfx.entries.filter { it != com.soundless.app.core.SubSfx.None }
         var t = 0L
-        val reel = all.map { k -> com.soundless.app.export.SfxTrack.Ev(t, k, 0, -6f).also { t += k.naturalMs + 450 } }
+        val reel = com.soundless.app.core.SoundLib.bundled.map { l -> com.soundless.app.export.SfxTrack.Ev(t, com.soundless.app.core.SubSfx.None, 0, -6f, l.id).also { t += l.ms + 450 } }
         com.soundless.app.export.SfxTrack.writeTrack(File(File(ctx.filesDir, "e2e_frames").apply { mkdirs() }, "sons.wav"), reel, t)
     }
 
@@ -1454,7 +1483,8 @@ class E2eTest {
             // sons à mão: colocar um no ponto do vídeo e ver o bloco na faixa de sons
             if (runCatching { tapTool("Sons") }.getOrDefault(false)) {
                 shot("16b_sons")
-                if (runCatching { tap("Whoosh grave") }.getOrDefault(false)) { Thread.sleep(800); shot("16c_som_colocado") }
+                val add = dev.findObject(androidx.test.uiautomator.By.desc("Colocar Whoosh"))
+                if (add != null) { add.click(); Thread.sleep(800); shot("16c_som_colocado") }
             }
         }
         // deitado: vídeo fixo de um lado, ferramentas do outro; o vídeo não pode ficar minúsculo

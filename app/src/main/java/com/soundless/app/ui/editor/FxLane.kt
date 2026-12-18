@@ -69,6 +69,7 @@ fun fxColor(m: CamMove): Color = when (m) {
     CamMove.Flash -> Color(0xFFF1F1F1)
     CamMove.Shake -> Color(0xFFF2B8A0)
     CamMove.Whip -> Color(0xFFA8D8E8)
+    CamMove.Glitch -> Color(0xFFB8F0C8)
 }
 
 /** Nome curto para caber no bloco. */
@@ -77,7 +78,7 @@ fun fxShort(f: CamFx): String = when (f.move) {
     else -> f.move.label
 }
 
-/** Muda a duração do bloco. */
+/** Muda a duração do bloco (as rampas continuam cabendo). */
 fun CamFx.withTotal(totalMs: Long): CamFx = copy(durMs = totalMs.coerceIn(120, 30_000).toInt())
 
 /**
@@ -102,22 +103,31 @@ fun FxLane(
         Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
     }
     Canvas(
-        modifier.fillMaxWidth().height(26.dp)
+        modifier.fillMaxWidth().height(34.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val w = size.width.toFloat()
-                    val handle = 16.dp.toPx()
+                    val hgt = size.height.toFloat()
+                    val handle = 14.dp.toPx()
                     val x0 = down.position.x
+                    val y0 = down.position.y
                     // o que está debaixo do dedo
                     val hit = list.indices.lastOrNull { k ->
                         val a = view.xOf(list[k].atMs, w); val b = view.xOf(list[k].endMs, w)
                         x0 >= a - 6f && x0 <= max(b, a + 24f) + 6f
                     }
-                    val s = sel
+                    // arrasta o selecionado; se tocar direto noutro bloco, ele vira o alvo
+                    val s = if (sel in list.indices && hit == sel || hit == null) sel else hit
                     val mode = if (s in list.indices) {
-                        val a = view.xOf(list[s].atMs, w); val b = view.xOf(list[s].endMs, w)
+                        val f = list[s]
+                        val a = view.xOf(f.atMs, w); val b = view.xOf(f.endMs, w)
+                        val ri = view.xOf(f.atMs + f.inEff, w); val ro = view.xOf(f.endMs - f.outEff, w)
+                        val upper = y0 < hgt * 0.55f
                         when {
+                            // rampas (só no zoom): o ponto de cima de cada rampa
+                            !f.move.impact && upper && f.move == CamMove.Zoom && abs(x0 - ri) <= handle && x0 > a + handle * 0.5f -> 4
+                            !f.move.impact && upper && abs(x0 - ro) <= handle && x0 < b - handle * 0.5f -> 5
                             abs(x0 - a) <= handle -> 1
                             abs(x0 - b) <= handle -> 2
                             x0 in a..b -> 3
@@ -133,6 +143,7 @@ fun FxLane(
                         val dx = c.position.x - x0
                         if (!moved && abs(dx) > viewConfiguration.touchSlop && mode != 0) {
                             moved = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (s != sel) onSelect(s)
                         }
                         if (moved && start != null) {
                             val dms = (dx / w * view.visible()).toLong()
@@ -142,10 +153,12 @@ fun FxLane(
                                     start.copy(atMs = newAt).withTotal(start.endMs - newAt)
                                 }
                                 2 -> start.withTotal(start.endMs - start.atMs + dms)
+                                4 -> start.copy(inMs = (start.inEff + dms).toInt().coerceIn(0, start.durMs - start.outEff).let { if (it < 25) 0 else it })
+                                5 -> start.copy(outMs = (start.outEff - dms).toInt().coerceIn(0, start.durMs - start.inEff).let { if (it < 25) 0 else it })
                                 else -> start.copy(atMs = (start.atMs + dms).coerceAtLeast(0))
                             }
                             onChange(s, next)
-                            onSeek(if (mode == 2) next.endMs else next.atMs)
+                            onSeek(when (mode) { 2 -> next.endMs; 4 -> next.atMs + next.inEff; 5 -> next.endMs - next.outEff; else -> next.atMs })
                             c.consume()
                         }
                     }
@@ -162,23 +175,48 @@ fun FxLane(
             drawContext.canvas.nativeCanvas.drawText("Efeitos: nenhum. Adicione um Zoom abaixo", 10.dp.toPx(), h / 2 + 4.dp.toPx(), label)
             return@Canvas
         }
+        val path = androidx.compose.ui.graphics.Path()
         fx.forEachIndexed { k, f ->
             val a = view.xOf(f.atMs, w); val b = max(view.xOf(f.endMs, w), a + 6.dp.toPx())
             if (b < 0f || a > w) return@forEachIndexed
             val on = k == selected
             val col = fxColor(f.move)
-            val top = 3.dp.toPx(); val bh = h - 6.dp.toPx()
-            drawRoundRect(col.copy(alpha = if (on) 0.38f else 0.2f), Offset(a, top), Size(b - a, bh), CornerRadius(6.dp.toPx()))
-            drawRoundRect(col.copy(alpha = if (on) 1f else 0.7f), Offset(a, top), Size(b - a, bh), CornerRadius(6.dp.toPx()), style = Stroke(if (on) 2.dp.toPx() else 1.dp.toPx()))
+            val top = 4.dp.toPx(); val bot = h - 4.dp.toPx()
+            // envelope: rampa de entrada, patamar e rampa de saída (o que o zoom faz no tempo)
+            val ri = if (f.move == CamMove.SlowZoom) b else view.xOf(f.atMs + f.inEff, w).coerceIn(a, b)
+            val ro = view.xOf(f.endMs - f.outEff, w).coerceIn(ri, b)
+            path.reset()
+            if (f.move.impact) {
+                path.addRoundRect(androidx.compose.ui.geometry.RoundRect(a, top, b, bot, CornerRadius(5.dp.toPx())))
+            } else {
+                path.moveTo(a, bot)
+                path.lineTo(ri, top)
+                path.lineTo(ro, top)
+                path.lineTo(b, bot)
+                path.close()
+            }
+            drawRect(col.copy(alpha = if (on) 0.12f else 0.06f), Offset(a, top), Size(b - a, bot - top))
+            drawPath(path, col.copy(alpha = if (on) 0.55f else 0.32f))
+            drawPath(path, col.copy(alpha = if (on) 1f else 0.75f), style = Stroke(if (on) 2.dp.toPx() else 1.dp.toPx()))
             // nome, se couber
             label.textSize = 10.5.dp.toPx(); label.color = Palette.Text.toArgb()
             val name = fxShort(f)
             val tw = label.measureText(name)
-            if (b - a > tw + 12.dp.toPx()) drawContext.canvas.nativeCanvas.drawText(name, a + 6.dp.toPx(), top + bh / 2 + 3.5.dp.toPx(), label)
-            if (on) { // alças
+            if (b - a > tw + 12.dp.toPx()) drawContext.canvas.nativeCanvas.drawText(name, (a + b) / 2 - tw / 2, bot - 3.dp.toPx(), label)
+            if (on) {
+                // pontas (começo e fim) e os pontos das rampas
                 val hw = 5.dp.toPx()
-                drawRoundRect(col, Offset(a - hw / 2, top - 1f), Size(hw, bh + 2f), CornerRadius(2.dp.toPx()))
-                drawRoundRect(col, Offset(b - hw / 2, top - 1f), Size(hw, bh + 2f), CornerRadius(2.dp.toPx()))
+                drawRoundRect(col, Offset(a - hw / 2, top - 1f), Size(hw, bot - top + 2f), CornerRadius(2.dp.toPx()))
+                drawRoundRect(col, Offset(b - hw / 2, top - 1f), Size(hw, bot - top + 2f), CornerRadius(2.dp.toPx()))
+                if (!f.move.impact) {
+                    val r = 5.dp.toPx()
+                    if (f.move == CamMove.Zoom) {
+                        drawCircle(Palette.Bg, r + 1.5.dp.toPx(), Offset(ri, top))
+                        drawCircle(col, r, Offset(ri, top))
+                    }
+                    drawCircle(Palette.Bg, r + 1.5.dp.toPx(), Offset(ro, top))
+                    drawCircle(col, r, Offset(ro, top))
+                }
             }
         }
     }

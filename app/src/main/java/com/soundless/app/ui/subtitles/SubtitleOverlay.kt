@@ -118,13 +118,12 @@ fun SubtitleOverlay(
                 val bounds = union(boxes[0])
                 val onText = bounds != null && down.position.x in bounds.left - grab..bounds.right + grab &&
                     down.position.y in bounds.top - grab..bounds.bottom + grab
-                // SEGURAR o dedo em cima da palavra selecionada (sem mexer) e depois arrastar: move só
-                // ela. Arrastar direto sempre move a legenda (assim nunca "prende" numa palavra).
+                // Com uma palavra selecionada, arrastar começando em cima dela move só ela.
                 val sel = latestSel
                 val wordBox = sel?.let { s -> boxes[0].firstOrNull { it.index == s }?.rect }
                 val overWord = edit?.onMoveWord != null && wordBox != null &&
-                    down.position.x in wordBox.left - grab * 0.6f..wordBox.right + grab * 0.6f &&
-                    down.position.y in wordBox.top - grab * 0.6f..wordBox.bottom + grab * 0.6f
+                    down.position.x in wordBox.left - grab..wordBox.right + grab &&
+                    down.position.y in wordBox.top - grab..wordBox.bottom + grab
                 var onWord = false
                 var freeX = 0f; var freeY = 0f; var sentX = 0f; var sentY = 0f
                 var started = false
@@ -156,8 +155,9 @@ fun SubtitleOverlay(
                         val dragOk = panAcc.getDistance() > viewConfiguration.touchSlop
                         if (twoFingers || dragOk) {
                             started = true
-                            // segurou parado em cima da palavra antes de arrastar: modo palavra
-                            onWord = overWord && pressed == 1 && ev.changes.first().uptimeMillis - down.uptimeMillis > 380
+                            // palavra selecionada e o dedo começou em cima dela: move só a palavra
+                            // (fora dela, arrastar continua movendo a legenda inteira)
+                            onWord = overWord && pressed == 1
                             val (x, y) = latestDoc.cuePosition(c)
                             cx = x; cy = y
                             union(boxes[0])?.let { b ->

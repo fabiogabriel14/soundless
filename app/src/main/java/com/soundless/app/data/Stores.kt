@@ -85,7 +85,7 @@ object EditCodec {
         put("slowZoom", e.slowZoom); put("emphZoom", e.emphasisZoom); put("face", e.followFace); put("frame", e.frame.name)
         put("fcam", e.followCam); put("fzoom", e.followZoom.toDouble()); put("fsmooth", e.followSmooth.toDouble())
         put("fxm", e.fxManual)
-        put("fx", JSONArray().apply { e.fx.forEach { f -> put(JSONObject().put("t", f.atMs).put("m", f.move.name).put("d", f.durMs).put("l", f.level).put("si", f.softIn).put("so", f.softOut)) } })
+        put("fx", JSONArray().apply { e.fx.forEach { f -> put(JSONObject().put("t", f.atMs).put("m", f.move.name).put("d", f.durMs).put("l", f.level).put("in", f.inMs).put("out", f.outMs)) } })
     }
 
     /** Efeito salvo; os do formato antigo (chegar/ficar/voltar e força) viram o bloco equivalente. */
@@ -93,19 +93,22 @@ object EditCodec {
         val t = f.optLong("t")
         if (f.has("d")) {
             val m = runCatching { com.soundless.app.core.CamMove.valueOf(f.optString("m")) }.getOrDefault(com.soundless.app.core.CamMove.Zoom)
-            return com.soundless.app.core.CamFx(t, m, f.optInt("d", 1600), f.optInt("l", 1), f.optBoolean("si", false), f.optBoolean("so", true))
+            // "si"/"so" (suave sim/não) das versões anteriores viram 300 ms
+            val inMs = if (f.has("in")) f.optInt("in") else if (f.optBoolean("si", false)) 300 else 0
+            val outMs = if (f.has("out")) f.optInt("out") else if (f.optBoolean("so", true)) 300 else 0
+            return com.soundless.app.core.CamFx(t, m, f.optInt("d", 1600), f.optInt("l", 1), inMs, outMs)
         }
         val amt = f.optDouble("a", 0.5)
         val lvl = if (amt < 0.3) 0 else if (amt < 0.6) 1 else 2
         val i = f.optInt("i", 350); val h = f.optInt("h", 1000); val o = f.optInt("o", 350)
         return when (f.optString("m")) {
-            "PushStay" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Zoom, i + 2000, lvl, i > 150, true)
-            "Impact" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Zoom, i.coerceAtLeast(300), lvl, false, true)
+            "PushStay" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Zoom, i + 2000, lvl, if (i > 150) 300 else 0, 300)
+            "Impact" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Zoom, i.coerceAtLeast(300), lvl, 0, 300)
             "Flash" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Flash, i, lvl)
             "Shake" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Shake, i, lvl)
             "Whip" -> com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Whip, i, lvl)
-            else -> if (i > 1500 && h < 600) com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.SlowZoom, i + h + o, lvl, false, o > 150)
-            else com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Zoom, i + h + o, lvl, i > 150, o > 150)
+            else -> if (i > 1500 && h < 600) com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.SlowZoom, i + h + o, lvl, 0, if (o > 150) 300 else 0)
+            else com.soundless.app.core.CamFx(t, com.soundless.app.core.CamMove.Zoom, i + h + o, lvl, i.coerceAtMost(800), o.coerceAtMost(800))
         }
     }
 

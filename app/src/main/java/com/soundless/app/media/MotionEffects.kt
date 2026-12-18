@@ -168,3 +168,97 @@ class FlashEffect(
         return m
     }
 }
+
+/**
+ * Acabamento dos movimentos, como nos editores profissionais: desfoque de movimento nas
+ * entradas e saídas rápidas de zoom (radial) e no chicote (direcional), e separação de cor
+ * no glitch e nos impactos. Sem movimento, só copia o quadro (uma amostra).
+ */
+@UnstableApi
+class LookEffect(
+    @Volatile var plan: MotionPlan?,
+    private val clock: ClipClock,
+) : androidx.media3.effect.GlEffect {
+    override fun toGlShaderProgram(context: android.content.Context, useHdr: Boolean): androidx.media3.effect.GlShaderProgram =
+        LookProgram(this, useHdr)
+
+    internal fun stateAt(presentationTimeUs: Long, out: MotionState): Boolean {
+        val p = plan ?: return false
+        p.at(clock.sourceMs(presentationTimeUs), out)
+        return true
+    }
+}
+
+@UnstableApi
+private class LookProgram(private val fx: LookEffect, useHdr: Boolean) :
+    androidx.media3.effect.BaseGlShaderProgram(useHdr, 1) {
+    private val program = androidx.media3.common.util.GlProgram(VERT, FRAG)
+    private val state = MotionState()
+
+    init {
+        program.setBufferAttribute(
+            "aFramePosition",
+            androidx.media3.common.util.GlUtil.getNormalizedCoordinateBounds(),
+            androidx.media3.common.util.GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE,
+        )
+    }
+
+    override fun configure(inputWidth: Int, inputHeight: Int): androidx.media3.common.util.Size =
+        androidx.media3.common.util.Size(inputWidth, inputHeight)
+
+    override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        state.reset()
+        fx.stateAt(presentationTimeUs, state)
+        program.use()
+        program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
+        program.setFloatsUniform("uBlur", floatArrayOf(state.blurX.coerceIn(-0.2f, 0.2f), state.blurY.coerceIn(-0.2f, 0.2f)))
+        program.setFloatUniform("uZoomBlur", state.zoomBlur.coerceIn(0f, 0.25f))
+        program.setFloatUniform("uRgb", state.rgb.coerceIn(0f, 0.03f))
+        program.bindAttributesAndUniforms()
+        android.opengl.GLES20.glDrawArrays(android.opengl.GLES20.GL_TRIANGLE_STRIP, 0, 4)
+    }
+
+    override fun release() {
+        super.release()
+        runCatching { program.delete() }
+    }
+
+    companion object {
+        const val VERT = """
+attribute vec4 aFramePosition;
+varying vec2 vTexSamplingCoord;
+void main() {
+  gl_Position = aFramePosition;
+  vTexSamplingCoord = vec2(aFramePosition.x * 0.5 + 0.5, aFramePosition.y * 0.5 + 0.5);
+}
+"""
+        const val FRAG = """
+precision highp float;
+uniform sampler2D uTexSampler;
+uniform vec2 uBlur;
+uniform float uZoomBlur;
+uniform float uRgb;
+varying vec2 vTexSamplingCoord;
+void main() {
+  vec2 uv = vTexSamplingCoord;
+  vec4 c;
+  if (abs(uBlur.x) + abs(uBlur.y) + uZoomBlur < 0.0005) {
+    c = texture2D(uTexSampler, uv);
+  } else {
+    vec4 acc = vec4(0.0);
+    for (int i = 0; i < 12; i++) {
+      float t = float(i) / 11.0 - 0.5;
+      vec2 p = uv + uBlur * t + (uv - vec2(0.5)) * (uZoomBlur * t);
+      acc += texture2D(uTexSampler, clamp(p, 0.0, 1.0));
+    }
+    c = acc / 12.0;
+  }
+  if (uRgb > 0.0002) {
+    c.r = texture2D(uTexSampler, clamp(uv + vec2(uRgb, 0.0), 0.0, 1.0)).r;
+    c.b = texture2D(uTexSampler, clamp(uv - vec2(uRgb, 0.0), 0.0, 1.0)).b;
+  }
+  gl_FragColor = c;
+}
+"""
+    }
+}

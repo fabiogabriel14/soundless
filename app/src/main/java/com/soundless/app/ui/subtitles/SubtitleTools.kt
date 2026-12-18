@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import com.soundless.app.core.label
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.mutableStateOf
@@ -1196,34 +1198,6 @@ private fun MyStylesSection(vm: SubtitlesViewModel, doc: SubtitleDoc) {
     }
 }
 
-/** Som tocado quando cada legenda entra. */
-@kotlin.OptIn(ExperimentalLayoutApi::class)
-@UnstableApi
-@Composable
-private fun SfxSection(vm: SubtitlesViewModel, st: com.soundless.app.core.SubtitleStyle) {
-    Overline("Som automático", Modifier.padding(top = 4.dp))
-    Text("Toca sozinho ao longo do vídeo. Para escolher cada lugar, use os sons acima.", style = Type.Small, modifier = Modifier.padding(top = 2.dp))
-    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        com.soundless.app.core.SubSfx.entries.forEach { k ->
-            Chip(k.label, st.sfx == k, {
-                vm.style { it.copy(sfx = k) }
-                if (k != com.soundless.app.core.SubSfx.None) vm.previewSfx(k, st.sfxDb)
-            })
-        }
-    }
-    if (st.sfx != com.soundless.app.core.SubSfx.None) {
-        Segmented(
-            listOf(false, true), st.sfxEvery, label = { if (it) "Em toda legenda" else "Só nos destaques" },
-            onSelect = { v -> vm.style { it.copy(sfxEvery = v) } }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-        )
-        Text(
-            if (st.sfxEvery) "Toca em cada legenda (no máximo 1 a cada 0,7 s)." else "Toca no início, nas palavras de destaque e nas frases novas, no máximo a cada 2,5 s.",
-            style = Type.Small, modifier = Modifier.padding(top = 6.dp),
-        )
-        ParamFader("Volume do som", st.sfxDb, -30f..0f, -16f, { "${it.toInt()} dB" }, { v -> vm.style { it.copy(sfxDb = v) } }, step = 1f)
-    }
-}
-
 /**
  * Frase de exemplo para a prévia fixa: com o estilo geral, e — se uma palavra estiver
  * selecionada — com os efeitos da legenda dela e o estilo próprio dela (na 3ª palavra).
@@ -1554,72 +1528,117 @@ private fun Modifier.videoBackdrop(vm: SubtitlesViewModel): Modifier {
 private fun secs(ms: Long) = String.format(java.util.Locale.US, "%.1f s", ms / 1000f).replace('.', ',')
 
 /**
- * Sons como transições: cada um fica onde você colocar (na palavra escolhida ou no ponto do
- * vídeo) e vai até onde você arrastar na faixa de sons. Nada é aplicado sozinho em todas.
+ * Efeitos sonoros como num editor profissional: uma biblioteca por família (gravados, não
+ * sintetizados) e os seus sons importados. Cada som tem um ponto forte (o pico do impacto, o
+ * meio do whoosh, a chegada da subida) que cai exatamente na palavra escolhida.
  */
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @UnstableApi
 @Composable
 private fun SoundsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, positionMs: Long, host: SubtitleHost) {
     val sel = vm.soundSel.intValue.takeIf { it in doc.sounds.indices }
-    var lastKind by rememberSaveable { mutableStateOf(com.soundless.app.core.SubSfx.Whoosh) }
+    val library by vm.library.collectAsState()
+    val importing by vm.importing.collectAsState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var group by rememberSaveable { mutableStateOf("Passagem") }
+    var lastId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<com.soundless.app.core.LibSound?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = runCatching {
+                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull()?.substringBeforeLast('.')?.take(28)?.ifBlank { null } ?: "Som"
+            group = com.soundless.app.core.SoundLib.MINE
+            vm.importSounds(uri, name)
+        }
+    }
+
+    // ---- som selecionado na faixa ----
     if (sel != null) {
         val s = doc.sounds[sel]
+        val col = soundColor(s)
         Column(
-            Modifier.fillMaxWidth().card(RoundedCornerShape(12.dp)).border(1.dp, soundColor(s.kind).copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(12.dp),
+            Modifier.fillMaxWidth().card(RoundedCornerShape(12.dp)).border(1.dp, col.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(s.kind.label, style = Type.Title)
+                    Text(s.label, style = Type.Title)
                     Text("de ${secs(s.atMs)} até ${secs(s.endMs)}", style = Type.Small)
                 }
-                IconBtn(Ph.Play, "Ouvir", { vm.previewSfx(s.kind, s.db, s.durMs) }, size = 38.dp)
+                IconBtn(Ph.Play, "Ouvir", { vm.previewSound(s) }, size = 38.dp)
                 IconBtn(Ph.Trash, "Apagar este som", { vm.removeSound(sel) }, size = 38.dp)
                 IconBtn(Ph.X, "Fechar", { vm.soundSel.intValue = -1 }, size = 38.dp)
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Começa", style = Type.Small, modifier = Modifier.weight(1f))
-                Chip("-0,1 s", false, { vm.changeSound(sel) { it.copy(atMs = (it.atMs - 100).coerceAtLeast(0)) }; host.seek((s.atMs - 100).coerceAtLeast(0)) })
-                Chip("No cursor", false, { vm.changeSound(sel) { it.copy(atMs = positionMs) } })
-                Chip("+0,1 s", false, { vm.changeSound(sel) { it.copy(atMs = it.atMs + 100) }; host.seek(s.atMs + 100) })
+                Text("Lugar", style = Type.Small, modifier = Modifier.weight(1f))
+                Chip("-0,05 s", false, { vm.changeSound(sel) { it.copy(atMs = (it.atMs - 50).coerceAtLeast(0)) }; host.seek((s.atMs - 50).coerceAtLeast(0)) })
+                Chip("No cursor", false, {
+                    val sync = com.soundless.app.core.SoundLib.find(s.src)?.syncMs ?: 0
+                    vm.changeSound(sel) { it.copy(atMs = (positionMs - sync).coerceAtLeast(0)) }
+                })
+                Chip("+0,05 s", false, { vm.changeSound(sel) { it.copy(atMs = it.atMs + 50) }; host.seek(s.atMs + 50) })
             }
-            if (s.kind.stretch) ParamFader("Até onde vai", s.lengthMs.toFloat(), 120f..4000f, s.kind.naturalMs.toFloat(), { secs(it.toLong()) },
-                { v -> vm.changeSound(sel) { it.copy(durMs = v.toInt()) } }, step = 50f)
             ParamFader("Volume", s.db, -30f..0f, -12f, { "${it.toInt()} dB" }, { v -> vm.changeSound(sel) { it.copy(db = v) } }, step = 1f)
-            Text("Trocar por", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
-            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                com.soundless.app.core.SubSfx.entries.filter { it != com.soundless.app.core.SubSfx.None }.forEach { k ->
-                    Chip(k.label, s.kind == k, { vm.changeSound(sel) { it.copy(kind = k, durMs = 0) }; vm.previewSfx(k, s.db); lastKind = k })
-                }
-            }
+            Text("Na faixa de sons, arraste o bloco para mudar o lugar e a ponta direita para cortar o final. Para trocar, toque em Trocar num som da lista.", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(10.dp))
+    } else {
+        val target = selected?.let { doc.words.getOrNull(it)?.text?.trim() }
+        Hint(
+            if (target != null) "Toque em + para colocar o som na palavra “$target”. O ponto forte do som cai em cima dela."
+            else "Toque em + para colocar o som no ponto do vídeo (${secs(positionMs)}), ou toque numa palavra antes.",
+        )
     }
 
-    val target = selected?.let { doc.words.getOrNull(it)?.text?.trim() }
-    Hint(
-        if (target != null) "Toque num som para colocar na palavra “$target”. Depois, na faixa de sons embaixo do vídeo, arraste o bloco para mudar o lugar e a alça para mudar até onde vai."
-        else "Toque num som para colocar no ponto do vídeo (${secs(positionMs)}), ou toque numa palavra no vídeo antes. Na faixa de sons, arraste o bloco e as alças para ajustar.",
-    )
-    com.soundless.app.core.SubSfx.entries.filter { it != com.soundless.app.core.SubSfx.None }.groupBy { it.group }.forEach { (group, list) ->
-        Overline(group, Modifier.padding(top = 8.dp))
-        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            list.forEach { k ->
-                Row(
-                    Modifier.card(RoundedCornerShape(12.dp)).border(1.dp, soundColor(k).copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconBtn(Ph.Play, "Ouvir ${k.label}", { vm.previewSfx(k, -10f) }, size = 34.dp)
-                    Row(
-                        Modifier.clickable { lastKind = k; vm.addSound(k, positionMs) }.padding(start = 2.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(k.label, style = Type.Label)
-                        Icon(Ph.Plus, "Colocar", tint = Palette.TextDim, modifier = Modifier.padding(start = 4.dp).size(14.dp))
-                    }
+    // ---- famílias ----
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        com.soundless.app.core.SoundLib.GROUPS.forEach { g -> Chip(g, group == g, { group = g }) }
+    }
+
+    val items = library.filter { it.group == group }
+    if (group == com.soundless.app.core.SoundLib.MINE) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp).card(RoundedCornerShape(12.dp)).border(1.dp, Palette.Signal.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                .clickable(enabled = !importing) { pick.launch(arrayOf("audio/*", "video/*")) }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Ph.Plus, null, tint = Palette.Signal, modifier = Modifier.size(18.dp))
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(if (importing) "Importando..." else "Importar sons", style = Type.Label)
+                Text("Áudio ou vídeo. Um pacote com vários efeitos é separado sozinho, um som para cada.", style = Type.Small)
+            }
+        }
+        if (items.isEmpty() && !importing) Text("Nenhum som seu ainda.", style = Type.Small, modifier = Modifier.padding(top = 8.dp))
+    }
+    Column(Modifier.padding(top = 6.dp)) {
+        items.forEach { l ->
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).background(if (l.id == lastId) Palette.Raised else androidx.compose.ui.graphics.Color.Transparent),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconBtn(Ph.Play, "Ouvir ${l.name}", { vm.previewLib(l.id) }, size = 38.dp)
+                Box(Modifier.size(8.dp).clip(CircleShape).background(groupColor(l.group)))
+                Column(Modifier.weight(1f).padding(start = 10.dp).let { m -> if (l.group == com.soundless.app.core.SoundLib.MINE) m.clickable { renaming = l } else m }) {
+                    Text(l.name, style = Type.Label)
+                    Text(secs(l.ms.toLong()), style = Type.Small)
+                }
+                if (l.group == com.soundless.app.core.SoundLib.MINE) IconBtn(Ph.Trash, "Apagar ${l.name} da biblioteca", { vm.deleteLib(l.id) }, size = 36.dp)
+                if (sel != null) {
+                    Chip("Trocar", false, { lastId = l.id; vm.swapLib(sel, l) })
+                } else {
+                    IconBtn(Ph.Plus, "Colocar ${l.name}", { lastId = l.id; vm.addLib(l, positionMs) }, size = 38.dp)
                 }
             }
         }
+    }
+
+    renaming?.let { l ->
+        TextInputDialog("Nome do som", l.name, "Salvar", { vm.renameLib(l.id, it); renaming = null }, { renaming = null })
     }
 
     if (doc.sounds.isNotEmpty()) {
@@ -1632,21 +1651,28 @@ private fun SoundsTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?,
                     .clickable { vm.soundSel.intValue = i; host.seek(s.atMs) }.padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(soundColor(s.kind)))
+                Box(Modifier.size(10.dp).clip(CircleShape).background(soundColor(s)))
                 Text(secs(s.atMs), style = Type.Small, modifier = Modifier.padding(start = 8.dp).width(52.dp))
-                Text(s.kind.label, style = Type.Label, modifier = Modifier.weight(1f))
+                Text(s.label, style = Type.Label, modifier = Modifier.weight(1f))
                 Text("${s.db.toInt()} dB", style = Type.Small)
             }
         }
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton(Ph.Trash, "Apagar todos", Modifier.weight(1f)) { vm.clearSounds() }
-        }
+        SecondaryButton(Ph.Trash, "Apagar todos", Modifier.fillMaxWidth().padding(top = 8.dp)) { vm.clearSounds() }
     }
 
-    Divider()
-    Overline("Atalho")
-    Text("Coloca “${lastKind.label}” em cada palavra de destaque. Depois cada um pode ser movido, trocado ou apagado.", style = Type.Small, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
-    SecondaryButton(Ph.Star, "Colocar em cada destaque") { vm.soundsOnAccents(lastKind) }
-    Divider()
-    SfxSection(vm, doc.style)
+    com.soundless.app.core.SoundLib.find(lastId)?.let { l ->
+        Divider()
+        Overline("Atalho")
+        Text("Coloca “${l.name}” em cada palavra de destaque. Depois cada um pode ser movido, trocado ou apagado.", style = Type.Small, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
+        SecondaryButton(Ph.Star, "Colocar em cada destaque") { vm.libOnAccents(l) }
+    }
+
+    // projetos antigos: o som automático continua tocando até ser desligado
+    if (doc.style.sfx != com.soundless.app.core.SubSfx.None) {
+        Divider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Som automático antigo ligado (${doc.style.sfx.label})", style = Type.Small, modifier = Modifier.weight(1f))
+            Chip("Desligar", false, { vm.style { it.copy(sfx = com.soundless.app.core.SubSfx.None) } })
+        }
+    }
 }
