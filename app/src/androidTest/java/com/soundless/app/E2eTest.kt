@@ -1164,7 +1164,7 @@ class E2eTest {
         }
         // som da biblioteca colocado: cortar o final encurta; salva e abre igual; entra na trilha
         val w = com.soundless.app.core.SoundLib.find("a:whoosh-medium-medium")!!
-        val lib = com.soundless.app.core.SubSound(1000 - w.syncMs, com.soundless.app.core.SubSfx.None, 0, -10f, w.id, w.ms)
+        val lib = com.soundless.app.core.SubSound(1000L - w.syncMs, com.soundless.app.core.SubSfx.None, 0, -10f, w.id, w.ms)
         assertEquals(w.ms.toLong(), lib.lengthMs)
         assertEquals(200L, lib.copy(durMs = 200).lengthMs)
         val ld = SubtitleDoc(words("um dois", 0, 500)).copy(sounds = listOf(lib, lib.copy(atMs = 2000, durMs = 200)))
