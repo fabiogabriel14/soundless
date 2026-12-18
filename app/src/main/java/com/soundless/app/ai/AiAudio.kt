@@ -237,10 +237,7 @@ class AiAudioEngine(private val context: Context) {
     private val modelDir = File(context.filesDir, "models").apply { mkdirs() }
     private val root = File(context.cacheDir, "ai").apply { mkdirs() }
 
-    fun modelFile(m: AiModel) = File(modelDir, m.file).also {
-        // o separador leve antigo foi trocado pelo mais fiel: libera os 28 MB dele
-        runCatching { File(modelDir, "UVR_MDXNET_3_9662.onnx").takeIf { f -> f.exists() }?.delete() }
-    }
+    fun modelFile(m: AiModel) = File(modelDir, m.file)
     fun isReady(m: AiModel) = modelFile(m).let { it.exists() && it.length() > m.sizeMb * 900_000L }
     fun needed(s: AiSettings): List<AiModel> = buildList {
         if (s.separate) add(AiModel.Separator)
@@ -321,8 +318,8 @@ class AiAudioEngine(private val context: Context) {
             // 2. separação de voz
             val voc48 = File(dir, "voc48.pcm")
             if (s.separate && !voc48.exists()) background {
-                // modelo antigo (mais pesado) de versões anteriores: libera espaço
-                File(modelDir, "UVR-MDX-NET-Voc_FT.onnx").delete()
+                // modelo leve de versões anteriores: libera espaço
+                File(modelDir, "UVR_MDXNET_3_9662.onnx").delete()
                 val sep = UvrModel(modelFile(AiModel.Separator).absolutePath)
                 try {
                     val in44 = File(dir, "in44.tmp")

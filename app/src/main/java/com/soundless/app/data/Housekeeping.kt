@@ -5,7 +5,7 @@ import java.io.File
 
 /**
  * Limpa sobras de versões anteriores que só ocupam espaço: projetos do editor de vídeo
- * (removido), quadros congelados, cache de estabilização, modelo antigo de separação
+ * (removido), quadros congelados, cache de estabilização, separador leve antigo
  * e downloads/exportações interrompidos.
  */
 object Housekeeping {
@@ -14,7 +14,7 @@ object Housekeeping {
         val cache = context.cacheDir
         listOf(
             File(files, "vprojects"), File(files, "freeze"), File(cache, "stab"),
-            File(files, "models/UVR-MDX-NET-Voc_FT.onnx"), File(files, "models/UVR-MDX-NET-Voc_FT.onnx.part"),
+            File(files, "models/UVR_MDXNET_3_9662.onnx"), File(files, "models/UVR_MDXNET_3_9662.onnx.part"),
             File(files, "models/parakeet.tar.bz2"),
         ).forEach { runCatching { it.deleteRecursively() } }
         val old = System.currentTimeMillis() - 24L * 3600_000
