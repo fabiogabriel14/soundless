@@ -129,7 +129,7 @@ object BuiltInPresets {
         // Padrão: tira bem o fundo sem realçar agudos (realce de agudos deixava o que sobra
         // do ruído com som metálico)
         Preset(
-            "studio", "Padrão", "Voz limpa, fundo bem baixo.",
+            "studio", "Padrão", "Fundo bem baixo",
             CleanSettings(
                 reductionDb = 30f, highPassHz = 80f, deEss = 15f,
                 mudDb = -2f, presenceDb = 1.5f,
@@ -138,12 +138,12 @@ object BuiltInPresets {
             true,
         ),
         Preset(
-            "leve", "Leve", "Tira o chiado e deixa um pouco do ambiente.",
+            "leve", "Leve", "Mantém o ambiente",
             CleanSettings(reductionDb = 14f, highPassHz = 70f, leveling = 15f),
             true,
         ),
         Preset(
-            "forte", "Forte", "Só a sua voz. Para lugares muito barulhentos.",
+            "forte", "Forte", "Só a sua voz",
             CleanSettings(reductionDb = 100f, highPassHz = 100f, gateDb = -58f, mudDb = -2f, presenceDb = 1.5f, leveling = 35f),
             true,
         ),
