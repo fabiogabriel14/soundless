@@ -19,13 +19,18 @@ enum class Transition(val label: String, val detail: String) {
  * Efeitos de câmera, no conjunto usado nos editores de vídeo curto: zoom (o mais usado em
  * vídeo falado), aproximação lenta, e quatro impactos de corte. Cada um faz uma coisa só.
  */
-enum class CamMove(val label: String, val detail: String, val impact: Boolean = false) {
-    Zoom("Zoom", "Aproxima e volta, com entrada e saída ajustáveis", false),
-    SlowZoom("Aproximar devagar", "Chega perto aos poucos, durante o bloco todo", false),
-    Shake("Tremida", "A câmera treme no impacto", true),
-    Flash("Flash", "Clarão branco rápido", true),
-    Whip("Chicote", "Passada rápida com borrão de movimento", true),
-    Glitch("Glitch", "Separação de cor e tranco digital", true),
+enum class CamMove(val label: String, val detail: String, val impact: Boolean = false, val legacy: Boolean = false) {
+    /** Punch-in: o corte de câmera dos vídeos falados profissionais. */
+    Zoom("Zoom", "Aproxima no rosto e volta", false),
+    /** Push-in lento (Ken Burns): mantém o plano vivo em falas longas. */
+    SlowZoom("Aproximar devagar", "Chega perto aos poucos", false),
+    /** Pull-out: começa perto e abre o quadro (revelação, fim de frase). */
+    ZoomOut("Afastar", "Começa perto e abre o quadro", false),
+    // antigos: só para abrir projetos que já usavam (não aparecem mais para escolher)
+    Shake("Tremida", "", true, legacy = true),
+    Flash("Flash", "", true, legacy = true),
+    Whip("Chicote", "", true, legacy = true),
+    Glitch("Glitch", "", true, legacy = true),
 }
 
 /** Curva de velocidade das entradas e saídas (acelera e freia, sem tranco). */
@@ -49,10 +54,14 @@ data class CamFx(
     val level: Int = 1,
     val inMs: Int = 0,
     val outMs: Int = 300,
+    /** Quanto aproxima escolhido à mão (1,15 = 115%); 0 = pelo [level]. */
+    val amount: Float = 0f,
+    /** true = aproxima no centro do quadro; false = no rosto (quando há rosto). */
+    val center: Boolean = false,
 ) {
     val endMs get() = atMs + durMs
     /** Quanto aproxima no ponto máximo (1,10 = 110%). */
-    val scale: Float get() = when (move) {
+    val scale: Float get() = if (amount >= 1.01f) amount.coerceAtMost(2f) else when (move) {
         CamMove.SlowZoom -> floatArrayOf(1.06f, 1.10f, 1.15f)[level.coerceIn(0, 2)]
         else -> floatArrayOf(1.10f, 1.20f, 1.35f)[level.coerceIn(0, 2)]
     }
@@ -135,20 +144,14 @@ object CutStyles {
         CutStyle("dinamico", "Dinâmico", "Pausas curtas + zoom alternado") {
             it.copy(pauses = true, fillers = true, repeats = true, retakes = true, transition = Transition.PunchIn, intensity = 0.5f, slowZoom = false, emphasisZoom = true, minPauseMs = 380, breathMs = 100)
         },
-        CutStyle("viral", "Viral", "Ritmo máximo: efeitos variados e zoom na ênfase") {
-            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, sounds = true, transition = Transition.Mix, intensity = 0.7f, emphasisZoom = true, slowZoom = false, minPauseMs = 300, breathMs = 80)
+        CutStyle("viral", "Viral", "Ritmo máximo: pausas mínimas e zoom em cada ênfase") {
+            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, sounds = true, transition = Transition.PunchIn, intensity = 0.7f, emphasisZoom = true, slowZoom = false, minPauseMs = 300, breathMs = 80)
         },
         CutStyle("podcast", "Podcast", "Suave: aproximação lenta, cortes discretos") {
             it.copy(pauses = true, fillers = true, repeats = false, transition = Transition.None, slowZoom = true, emphasisZoom = false, intensity = 0.35f, minPauseMs = 700, breathMs = 160)
         },
         CutStyle("tutorial", "Tutorial", "Claro e direto, com zoom alternado leve") {
             it.copy(pauses = true, fillers = true, repeats = true, retakes = true, transition = Transition.PunchIn, intensity = 0.3f, slowZoom = false, emphasisZoom = false, minPauseMs = 550, breathMs = 130)
-        },
-        CutStyle("vlog", "Vlog", "Cortes com impacto e flash") {
-            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, transition = Transition.Impact, intensity = 0.55f, emphasisZoom = true, minPauseMs = 400, breathMs = 100)
-        },
-        CutStyle("energia", "Energia", "Tremidas e chicotes para conteúdo agitado") {
-            it.copy(pauses = true, fillers = true, repeats = true, retakes = true, sounds = true, transition = Transition.Shake, intensity = 0.65f, emphasisZoom = true, minPauseMs = 320, breathMs = 80)
         },
         CutStyle("cinema", "Cinema", "Sem cortes agressivos, só aproximação lenta") {
             it.copy(pauses = false, fillers = false, repeats = false, sounds = false, transition = Transition.None, slowZoom = true, emphasisZoom = false, intensity = 0.4f)

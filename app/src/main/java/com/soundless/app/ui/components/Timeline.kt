@@ -132,6 +132,8 @@ data class TlClip(
     /** Ponto forte (sons): um risco no alto do cartão. */
     val markMs: Long? = null,
     val endEdge: Boolean = true,
+    /** Bolinhas de entrada/saída arrastáveis (false = só a forma). */
+    val knobs: Boolean = true,
 )
 
 /** Partes de um cartão que dá para arrastar. */
@@ -293,7 +295,7 @@ fun Timeline(
                                 val a = px(c.startMs); val b = px(c.endMs)
                                 val knob = 24.dp.toPx(); val edge = 20.dp.toPx()
                                 val ky = bandTop(editLayout, density) + 10.dp.toPx()
-                                fun near(ms: Long?) = ms != null && abs(o.x - px(ms)) <= knob && abs(o.y - ky) <= knob
+                                fun near(ms: Long?) = c.knobs && ms != null && abs(o.x - px(ms)) <= knob && abs(o.y - ky) <= knob
                                 val ri = c.inEnd; val ro = c.outStart
                                 when {
                                     near(ri) && (!near(ro) || abs(o.x - px(ri!!)) < abs(o.x - px(ro!!))) -> ClipPart.IN
@@ -453,7 +455,7 @@ fun Timeline(
                     }
                     if (on) {
                         // bolinhas grandes: fim da entrada e começo da saída
-                        for (m in listOfNotNull(c.inEnd, c.outStart)) {
+                        if (c.knobs) for (m in listOfNotNull(c.inEnd, c.outStart)) {
                             val kx = x(m).coerceIn(a, b)
                             drawCircle(Palette.Bg, 10.dp.toPx(), Offset(kx, ky))
                             drawCircle(col, 8.dp.toPx(), Offset(kx, ky))

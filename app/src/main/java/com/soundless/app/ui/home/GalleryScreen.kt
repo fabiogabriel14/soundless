@@ -10,6 +10,7 @@ import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -103,6 +104,8 @@ fun GalleryScreen(
     reloadKey: Int,
 ) {
     val ctx = LocalContext.current
+    var preview by remember { mutableStateOf<LocalVideo?>(null) }
+    preview?.let { v -> VideoPreview(v.uri, v.name, onClose = { preview = null }, onUse = { preview = null; onPick(v.uri) }); return }
     val videos by produceState<List<LocalVideo>?>(null, reloadKey) { value = withContext(Dispatchers.IO) { LocalGallery.videos(ctx) } }
     androidx.activity.compose.BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().background(Palette.Bg).statusBarsPadding()) {
@@ -141,19 +144,26 @@ fun GalleryScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 item(span = { GridItemSpan(3) }) { Spacer(Modifier.height(4.dp)) }
-                items(list, key = { it.uri.toString() }) { v -> Tile(v) { onPick(v.uri) } }
+                items(list, key = { it.uri.toString() }) { v -> Tile(v, onPreview = { preview = v }) { onPick(v.uri) } }
             }
         }
     }
 }
 
 @Composable
-private fun Tile(v: LocalVideo, onClick: () -> Unit) {
+@kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Tile(v: LocalVideo, onPreview: () -> Unit, onClick: () -> Unit) {
     val ctx = LocalContext.current
     var bmp by remember(v.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(v.uri) { bmp = withContext(Dispatchers.IO) { LocalGallery.thumb(ctx, v.uri) } }
-    Box(Modifier.aspectRatio(1f).background(Palette.PanelSolid).clickable(onClick = onClick)) {
+    // tocar abre; segurar (ou o olho no canto) mostra o vídeo antes
+    Box(Modifier.aspectRatio(1f).background(Palette.PanelSolid).combinedClickable(onLongClick = onPreview, onClick = onClick)) {
         bmp?.let { Image(it.asImageBitmap(), v.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(4.dp).size(30.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)).clickable(onClick = onPreview),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Ph.Eye, "Ver antes", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp)) }
         Text(
             fmtTime(v.durationMs), style = Type.Small.copy(color = androidx.compose.ui.graphics.Color.White),
             modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp).clip(RoundedCornerShape(5.dp))

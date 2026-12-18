@@ -67,6 +67,7 @@ import kotlin.math.max
 fun fxColor(m: CamMove): Color = when (m) {
     CamMove.Zoom -> Color(0xFFE9E7B4)
     CamMove.SlowZoom -> Color(0xFFC9CBE8)
+    CamMove.ZoomOut -> Color(0xFFA8D8E8)
     CamMove.Flash -> Color(0xFFF1F1F1)
     CamMove.Shake -> Color(0xFFF2B8A0)
     CamMove.Whip -> Color(0xFFA8D8E8)
@@ -76,6 +77,7 @@ fun fxColor(m: CamMove): Color = when (m) {
 /** Nome curto para caber no bloco. */
 fun fxShort(f: CamFx): String = when (f.move) {
     CamMove.Zoom, CamMove.SlowZoom -> "${(f.scale * 100).toInt()}%"
+    CamMove.ZoomOut -> "↘ ${(f.scale * 100).toInt()}%"
     else -> f.move.label
 }
 
@@ -252,7 +254,7 @@ fun FxNowPill(fx: List<CamFx>, positionMs: Long) {
 
 
 /** Efeito depois de arrastar [part] (ClipPart) por [dms] a partir de [start]. */
-fun fxDragged(start: CamFx, part: Int, dms: Long): CamFx = when (part) {
+fun fxDragged(start: CamFx, part0: Int, dms: Long): CamFx = when (if (start.move == CamMove.SlowZoom && part0 == 4) 5 else part0) {
     1 -> { // começo: o fim fica onde está
         val newAt = (start.atMs + dms).coerceIn(0, start.endMs - 120)
         start.copy(atMs = newAt).withTotal(start.endMs - newAt)

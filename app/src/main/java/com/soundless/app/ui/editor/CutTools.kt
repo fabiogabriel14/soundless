@@ -80,12 +80,16 @@ fun CutTools(
     modifier: Modifier = Modifier,
     words: List<com.soundless.app.core.SubWord>? = null,
     positionMs: Long = 0,
+    /** Edição com IA num toque (gera as legendas antes, se faltar). */
+    onAiEdit: () -> Unit = {},
+    /** Andamento da edição com IA (null = parada). */
+    aiStatus: String? = null,
 ) {
     val media = u.media ?: return
     val e = u.edit
     val tools = CutTool.entries.filter { media.hasVideo || !it.videoOnly }
-    var tool by rememberSaveable { mutableStateOf(CutTool.Text) }
-    if (tool !in tools) tool = CutTool.Text
+    var tool by rememberSaveable { mutableStateOf(CutTool.Auto) }
+    if (tool !in tools) tool = CutTool.Auto
     Column(modifier) {
         ToolBar(
             tools.map {
@@ -124,9 +128,9 @@ fun CutTools(
                 }
             }
             when (tool) {
-                CutTool.Auto -> AutoTool(vm, u, media.hasVideo, onSeek, onNeedSubtitles)
+                CutTool.Auto -> { AiEditCard(media.hasVideo, words != null, aiStatus, onAiEdit); AutoTool(vm, u, media.hasVideo, onSeek, onNeedSubtitles) }
                 CutTool.Text -> Unit
-                CutTool.Effects -> EffectsTool(vm, u)
+                CutTool.Effects -> EffectsTool(vm, u, words != null, onNeedSubtitles)
                 CutTool.Frame -> FrameTool(vm, u)
             }
             Spacer(Modifier.height(24.dp))
@@ -323,62 +327,115 @@ private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit
     if (found.size > 200) Text("+${found.size - 200} itens", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
 }
 
+/**
+ * Edição com IA: o vídeo pronto num toque. Transcreve (se faltar), corta pausas, vícios e
+ * tomadas repetidas, encontra o rosto e monta a câmera pelo que é falado.
+ */
+@Composable
+private fun AiEditCard(video: Boolean, hasWords: Boolean, status: String?, onRun: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp).clip(shape).border(1.5.dp, Palette.Hero, shape)
+            .background(Palette.SignalDeep).padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(Palette.Hero), contentAlignment = Alignment.Center) {
+                Icon(Ph.Sparkle, null, tint = Palette.Bg, modifier = Modifier.size(18.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Editar com IA", style = Type.Title)
+                Text(
+                    if (video) "Corta pausas e vícios e coloca zoom nas frases-chave e no rosto. Tudo no celular."
+                    else "Corta pausas, vícios e tomadas repetidas. Tudo no celular.",
+                    style = Type.Small,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (status != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = Palette.Signal, strokeWidth = 2.dp)
+                Text(status, style = Type.Label, modifier = Modifier.padding(start = 10.dp))
+            }
+        } else {
+            com.soundless.app.ui.components.PrimaryButton(Ph.Sparkle, "Editar meu vídeo", Modifier.fillMaxWidth(), onClick = onRun)
+            if (!hasWords) Text("Primeiro a IA transcreve a fala (uma vez só).", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
 // ---------------------------------------------------------------- efeitos de corte
 
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @OptIn(UnstableApi::class)
 @Composable
-private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
+private fun EffectsTool(vm: EditorViewModel, u: EditorUi, hasWords: Boolean, onNeedSubtitles: () -> Unit) {
     val e = u.edit
     val list = u.cuts.fx
     // a lista chega um instante depois da mudança: a seleção não é zerada aqui
     var sel by vm.fxSel
 
-    // 1) efeito selecionado na faixa: só o ajuste dele
+    // 1) efeito selecionado na onda: só o ajuste dele
     val cur = list.getOrNull(sel)
     if (cur != null) {
         FxEditor(vm, sel, cur) { sel = -1 }
         return
     }
 
-    // 2) adicionar no ponto do cursor
-    Section("Adicionar no cursor") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FxAddCard(com.soundless.app.core.CamMove.Zoom, "Aproxima e volta", Modifier.weight(1f)) { vm.addFx(com.soundless.app.core.CamMove.Zoom) }
-            FxAddCard(com.soundless.app.core.CamMove.SlowZoom, "Chega perto aos poucos", Modifier.weight(1f)) { vm.addFx(com.soundless.app.core.CamMove.SlowZoom) }
-        }
-        Text("Impacto", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(com.soundless.app.core.CamMove.Shake, com.soundless.app.core.CamMove.Flash, com.soundless.app.core.CamMove.Whip, com.soundless.app.core.CamMove.Glitch).forEach { m ->
-                Pill(m.label, false, { vm.addFx(m) }, Modifier.weight(1f))
-            }
-        }
-    }
-
-    // 3) automático
-    Section("Automático") {
+    // 2) câmera automática: a IA lê a fala e monta os movimentos
+    Section("Câmera automática") {
         Text(
-            "Zoom seco de 110% em um corte sim, um não (disfarça o pulo da imagem) e zoom suave de 120% nas frases fortes.",
+            "A IA lê o que você fala: troca o enquadramento em cada corte, aproxima nas frases-chave (números, perguntas, exclamações) e abre o quadro no final.",
             style = Type.Small,
         )
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            com.soundless.app.ui.components.PrimaryButton(Ph.Sparkle, if (list.isEmpty()) "Colocar zooms" else "Refazer zooms", Modifier.weight(1f)) { vm.suggestFx() }
+            if (hasWords) {
+                com.soundless.app.ui.components.PrimaryButton(Ph.Sparkle, if (list.isEmpty()) "Criar câmera" else "Refazer", Modifier.weight(1f)) { sel = -1; vm.directCamera() }
+            } else {
+                com.soundless.app.ui.components.PrimaryButton(Ph.Subtitles, "Transcrever antes", Modifier.weight(1f), onClick = onNeedSubtitles)
+            }
             if (list.isNotEmpty()) com.soundless.app.ui.components.SecondaryButton(Ph.Trash, "Apagar todos", Modifier.weight(1f)) { sel = -1; vm.clearFx() }
         }
     }
 
-    // 4) câmera que segue
-    Section("Rastreamento de câmera") {
-        val following = e.followCam || e.followFace
+    // 3) à mão, no ponto da agulha
+    Section("Adicionar na agulha") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FxAddCard(com.soundless.app.core.CamMove.Zoom, "Aproxima e volta", Modifier.weight(1f)) { vm.addFx(com.soundless.app.core.CamMove.Zoom) }
+            FxAddCard(com.soundless.app.core.CamMove.SlowZoom, "Chega perto aos poucos", Modifier.weight(1f)) { vm.addFx(com.soundless.app.core.CamMove.SlowZoom) }
+            FxAddCard(com.soundless.app.core.CamMove.ZoomOut, "Abre o quadro", Modifier.weight(1f)) { vm.addFx(com.soundless.app.core.CamMove.ZoomOut) }
+        }
+        Text("Toque no efeito na onda para ajustar.", style = Type.Small, modifier = Modifier.padding(top = 8.dp))
+    }
+
+    // 4) câmera que segue o rosto (IA de rosto, quadro a quadro)
+    Section("Seguir o rosto") {
+        val following = e.followCam
         val mode = if (!following) 0 else if (e.followSmooth < 0.05f) 1 else 2
-        Text("A câmera acompanha você: dá para dançar, andar e se mexer que o rosto continua no quadro.", style = Type.Small, modifier = Modifier.padding(bottom = 10.dp))
+        Text(
+            when (mode) {
+                1 -> "A cabeça fica parada no centro, sempre do mesmo tamanho, e o cenário se move. O efeito dos vídeos de dança e de andar."
+                2 -> "A câmera acompanha você com suavidade, como um operador de câmera."
+                else -> "A IA encontra o seu rosto em cada quadro e move a câmera junto."
+            },
+            style = Type.Small, modifier = Modifier.padding(bottom = 10.dp),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill("Desligado", mode == 0, { vm.updateEdit { it.copy(followCam = false, followFace = false) } }, Modifier.weight(1f))
-            Pill("Travar a cabeça", mode == 1, { vm.updateEdit { it.copy(followCam = true, followFace = true, followSmooth = 0f, followZoom = maxOf(it.followZoom, 1.4f)) } }, Modifier.weight(1.3f))
+            Pill("Desligado", mode == 0, { vm.updateEdit { it.copy(followCam = false) } }, Modifier.weight(1f))
+            Pill("Travar a cabeça", mode == 1, { vm.updateEdit { it.copy(followCam = true, followFace = true, followSmooth = 0f, followZoom = maxOf(it.followZoom, 1.2f)) } }, Modifier.weight(1.3f))
             Pill("Seguir suave", mode == 2, { vm.updateEdit { it.copy(followCam = true, followFace = true, followSmooth = 0.5f) } }, Modifier.weight(1.2f))
         }
+        val fs = u.cuts.face
+        if (following && fs is FaceState.Running) {
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), color = Palette.Signal, strokeWidth = 2.dp)
+                Text("Encontrando o rosto · ${(fs.progress * 100).toInt()}%", style = Type.Small, modifier = Modifier.padding(start = 8.dp))
+            }
+        } else if (following && fs is FaceState.Ready && !fs.found) {
+            Text("Não encontrei um rosto neste vídeo.", style = Type.Small.copy(color = Palette.Danger), modifier = Modifier.padding(top = 10.dp))
+        }
         if (following) {
-            ParamFader("Aproximação", e.followZoom, 1f..2f, 1.4f, { if (it < 1.02f) "sem zoom" else "${(it * 100).toInt()}%" },
+            ParamFader("Aproximação", e.followZoom, 1f..2f, 1.2f, { if (it < 1.02f) "sem zoom" else "${(it * 100).toInt()}%" },
                 { v -> vm.updateEdit { it.copy(followZoom = v) } }, step = 0.05f,
                 hint = if (mode == 1) "Mais perto deixa mais espaço para o cenário se mover." else null)
         }
@@ -441,19 +498,27 @@ private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamF
         }
         Text("Tipo", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(com.soundless.app.core.CamMove.Zoom, com.soundless.app.core.CamMove.SlowZoom).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
+            listOf(com.soundless.app.core.CamMove.Zoom, com.soundless.app.core.CamMove.SlowZoom, com.soundless.app.core.CamMove.ZoomOut).forEach { m ->
+                Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f))
+            }
         }
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(com.soundless.app.core.CamMove.Shake, com.soundless.app.core.CamMove.Flash, com.soundless.app.core.CamMove.Whip, com.soundless.app.core.CamMove.Glitch).forEach { m -> Pill(m.label, f.move == m, { change { it.copy(move = m) } }, Modifier.weight(1f)) }
-        }
-        Text(if (f.move.impact) "Força" else "Quanto aproxima", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (0..2).forEach { l ->
-                val lab = if (f.move.impact) com.soundless.app.core.CamFx.LEVELS[l] else "${com.soundless.app.core.CamFx.LEVELS[l]} ${(f.copy(level = l).scale * 100).toInt()}%"
-                Pill(lab, f.level == l, { change { it.copy(level = l) } }, Modifier.weight(1f))
+        if (f.move.impact) {
+            // efeito antigo (de projetos anteriores): só a força e apagar
+            Text("Força", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (0..2).forEach { l -> Pill(com.soundless.app.core.CamFx.LEVELS[l], f.level == l, { change { it.copy(level = l) } }, Modifier.weight(1f)) }
             }
         }
         if (!f.move.impact) {
+            ParamFader(
+                "Quanto aproxima", f.scale, 1.04f..1.6f, 1.15f, { "${(it * 100).toInt()}%" },
+                { v -> vm.changeFx(k) { it.copy(amount = v) } }, step = 0.01f,
+            )
+            Text("Onde", style = Type.Small, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pill("No rosto", !f.center, { change { it.copy(center = false) } }, Modifier.weight(1f))
+                Pill("No centro", f.center, { change { it.copy(center = true) } }, Modifier.weight(1f))
+            }
             // entrada e saída: as mesmas rampas que dá para arrastar no bloco da faixa
             if (f.move == com.soundless.app.core.CamMove.Zoom) ParamFader(
                 "Entrada", f.inEff.toFloat(), 0f..1500f, 120f, { if (it < 20f) "seca (corte)" else fmtSec(it.toLong()) },
@@ -464,7 +529,7 @@ private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamF
                 { v -> vm.changeFx(k) { it.copy(outMs = if (v < 20f) 0 else v.toInt()) } }, step = 10f,
             )
         }
-        Text("Na faixa: arraste o bloco para mudar o lugar, as pontas para o começo e o fim, e as rampas de cima para a entrada e a saída.", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
+        Text("Na onda: arraste o efeito para mudar o lugar, a beirada para o começo e o fim, e as bolinhas para a entrada e a saída.", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             com.soundless.app.ui.components.SecondaryButton(Ph.Play, "Ver", Modifier.weight(1f)) { vm.playFx(f) }
             com.soundless.app.ui.components.SecondaryButton(Ph.Trash, "Apagar", Modifier.weight(1f)) { onClose(); vm.removeFx(k) }

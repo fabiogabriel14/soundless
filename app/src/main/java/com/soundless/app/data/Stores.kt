@@ -85,7 +85,7 @@ object EditCodec {
         put("slowZoom", e.slowZoom); put("emphZoom", e.emphasisZoom); put("face", e.followFace); put("frame", e.frame.name)
         put("fcam", e.followCam); put("fzoom", e.followZoom.toDouble()); put("fsmooth", e.followSmooth.toDouble())
         put("fxm", e.fxManual)
-        put("fx", JSONArray().apply { e.fx.forEach { f -> put(JSONObject().put("t", f.atMs).put("m", f.move.name).put("d", f.durMs).put("l", f.level).put("in", f.inMs).put("out", f.outMs)) } })
+        put("fx", JSONArray().apply { e.fx.forEach { f -> put(JSONObject().put("t", f.atMs).put("m", f.move.name).put("d", f.durMs).put("l", f.level).put("in", f.inMs).put("out", f.outMs).put("a", f.amount.toDouble()).put("c", f.center)) } })
     }
 
     /** Efeito salvo; os do formato antigo (chegar/ficar/voltar e força) viram o bloco equivalente. */
@@ -96,7 +96,7 @@ object EditCodec {
             // "si"/"so" (suave sim/não) das versões anteriores viram 300 ms
             val inMs = if (f.has("in")) f.optInt("in") else if (f.optBoolean("si", false)) 300 else 0
             val outMs = if (f.has("out")) f.optInt("out") else if (f.optBoolean("so", true)) 300 else 0
-            return com.soundless.app.core.CamFx(t, m, f.optInt("d", 1600), f.optInt("l", 1), inMs, outMs)
+            return com.soundless.app.core.CamFx(t, m, f.optInt("d", 1600), f.optInt("l", 1), inMs, outMs, f.optDouble("a", 0.0).toFloat(), f.optBoolean("c", false))
         }
         val amt = f.optDouble("a", 0.5)
         val lvl = if (amt < 0.3) 0 else if (amt < 0.6) 1 else 2

@@ -6,63 +6,98 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Posição do rosto ao longo do tempo (centro, 0..1 do quadro exibido), já suavizada. */
-class FaceTrack(private val times: LongArray, private val xs: FloatArray, private val ys: FloatArray) {
+/** Uma detecção de rosto: centro (x, y) e altura do rosto, tudo em 0..1 do quadro exibido. */
+data class FaceSample(val t: Long, val x: Float, val y: Float, val h: Float)
+
+/**
+ * Posição e tamanho do rosto ao longo do tempo (0..1 do quadro exibido).
+ * [precise] = trajeto denso, quadro a quadro (para travar a cabeça): sem atraso nem zona morta.
+ */
+class FaceTrack(
+    private val times: LongArray,
+    private val xs: FloatArray,
+    private val ys: FloatArray,
+    private val hs: FloatArray = FloatArray(times.size) { 0.25f },
+    val precise: Boolean = false,
+) {
     val isEmpty get() = times.isEmpty()
     val startMs get() = times.firstOrNull() ?: 0L
     val endMs get() = times.lastOrNull() ?: 0L
     /** Detecções por segundo (o trajeto denso serve para a câmera que segue). */
     val density get() = if (times.size < 2) 0f else times.size * 1000f / (times.last() - times.first()).coerceAtLeast(1)
+    /** Altura típica do rosto (mediana): perto da câmera = grande. */
+    val medianSize: Float by lazy { if (hs.isEmpty()) 0.25f else hs.sorted()[hs.size / 2] }
+    /** Altura típica do rosto na tela (0 = topo): a composição natural do vídeo. */
+    val medianY: Float by lazy { if (ys.isEmpty()) 0.42f else ys.sorted()[ys.size / 2] }
 
-    fun at(ms: Long): Pair<Float, Float>? {
+    private fun idx(ms: Long): Pair<Int, Float>? {
         if (times.isEmpty()) return null
-        if (ms <= times.first()) return xs.first() to ys.first()
-        if (ms >= times.last()) return xs.last() to ys.last()
+        if (ms <= times.first()) return 0 to 0f
+        if (ms >= times.last()) return times.lastIndex to 0f
         var lo = 0
         var hi = times.lastIndex
         while (hi - lo > 1) {
             val mid = (lo + hi) / 2
             if (times[mid] <= ms) lo = mid else hi = mid
         }
-        val k = ((ms - times[lo]).toFloat() / (times[hi] - times[lo]).coerceAtLeast(1)).coerceIn(0f, 1f)
-        return (xs[lo] + (xs[hi] - xs[lo]) * k) to (ys[lo] + (ys[hi] - ys[lo]) * k)
+        return lo to ((ms - times[lo]).toFloat() / (times[hi] - times[lo]).coerceAtLeast(1)).coerceIn(0f, 1f)
     }
 
+    private fun lerp(a: FloatArray, i: Int, k: Float) = if (k == 0f || i >= a.lastIndex) a[i] else a[i] + (a[i + 1] - a[i]) * k
+
+    fun at(ms: Long): Pair<Float, Float>? = idx(ms)?.let { (i, k) -> lerp(xs, i, k) to lerp(ys, i, k) }
+
+    fun sizeAt(ms: Long): Float? = idx(ms)?.let { (i, k) -> lerp(hs, i, k) }
+
     companion object {
+        /** Compatível com o rastreamento leve antigo (sem tamanho). */
+        fun build(samples: List<Pair<Long, Pair<Float, Float>?>>): FaceTrack? =
+            fromSamples(samples.map { (t, p) -> t to p?.let { FaceSample(t, it.first, it.second, 0.25f) } }, precise = false)
+
         /**
-         * Monta o trajeto a partir das detecções (null = sem rosto naquele instante):
-         * preenche buracos, tira tremores (mediana de 5) e suaviza com zona morta,
-         * para o enquadramento não ficar "nervoso".
+         * Monta o trajeto a partir das detecções (null = sem rosto naquele instante).
+         * Buracos são preenchidos por interpolação entre as detecções vizinhas.
+         * Preciso: só tira picos isolados (mediana de 3), sem suavizar (quem suaviza é o
+         * plano de câmera, sem atraso). Leve: mediana de 5 e zona morta, para enquadrar calmo.
          */
-        fun build(samples: List<Pair<Long, Pair<Float, Float>?>>): FaceTrack? {
-            val found = samples.filter { it.second != null }
-            if (found.size < 2 && samples.size > 4) return null
-            if (found.isEmpty()) return null
-            val t = samples.map { it.first }.toLongArray()
-            val x = FloatArray(t.size)
-            val y = FloatArray(t.size)
-            // preenche com o vizinho conhecido mais próximo
-            for (i in t.indices) {
-                val p = samples[i].second ?: found.minBy { abs(it.first - t[i]) }.second!!
-                x[i] = p.first; y[i] = p.second
+        fun fromSamples(samples: List<Pair<Long, FaceSample?>>, precise: Boolean): FaceTrack? {
+            val found = samples.mapIndexedNotNull { i, s -> s.second?.let { i } }
+            if (found.isEmpty() || found.size < 2 && samples.size > 4) return null
+            val n = samples.size
+            val t = LongArray(n) { samples[it].first }
+            val x = FloatArray(n); val y = FloatArray(n); val h = FloatArray(n)
+            var j = 0
+            for (i in 0 until n) {
+                while (j < found.lastIndex && found[j + 1] <= i) j++
+                val a = found[j]
+                val b = if (found[j] < i && j < found.lastIndex) found[j + 1] else a
+                val sa = samples[a].second!!
+                val sb = samples[b].second!!
+                val k = if (b == a) 0f else ((t[i] - t[a]).toFloat() / (t[b] - t[a]).coerceAtLeast(1)).coerceIn(0f, 1f)
+                // antes da primeira detecção, repete a primeira
+                val src = if (i < found.first()) samples[found.first()].second!! else null
+                x[i] = src?.x ?: (sa.x + (sb.x - sa.x) * k)
+                y[i] = src?.y ?: (sa.y + (sb.y - sa.y) * k)
+                h[i] = src?.h ?: (sa.h + (sb.h - sa.h) * k)
             }
-            fun median5(a: FloatArray) = FloatArray(a.size) { i ->
-                val w = (max(0, i - 2)..min(a.lastIndex, i + 2)).map { a[it] }.sorted()
+            fun median(a: FloatArray, r: Int) = FloatArray(a.size) { i ->
+                val w = (max(0, i - r)..min(a.lastIndex, i + r)).map { a[it] }.sorted()
                 w[w.size / 2]
             }
-            val mx = median5(x)
-            val my = median5(y)
+            if (precise) return FaceTrack(t, median(x, 1), median(y, 1), median(h, 2), precise = true)
+            val mx = median(x, 2)
+            val my = median(y, 2)
             // seguidor com zona morta: só anda quando o rosto sai ~4% do centro atual
-            val sx = FloatArray(t.size)
-            val sy = FloatArray(t.size)
+            val sx = FloatArray(n)
+            val sy = FloatArray(n)
             sx[0] = mx[0]; sy[0] = my[0]
-            for (i in 1 until t.size) {
+            for (i in 1 until n) {
                 val dx = mx[i] - sx[i - 1]
                 val dy = my[i] - sy[i - 1]
                 sx[i] = sx[i - 1] + if (abs(dx) > 0.04f) dx * 0.55f else dx * 0.12f
                 sy[i] = sy[i - 1] + if (abs(dy) > 0.04f) dy * 0.55f else dy * 0.12f
             }
-            return FaceTrack(t, sx, sy)
+            return FaceTrack(t, sx, sy, median(h, 2))
         }
     }
 }
@@ -84,6 +119,13 @@ class MotionState {
 
     /** Zoom da câmera que segue (recorte centrado no rosto, ≥ 1). */
     var follow = 1f
+    /** Travar a cabeça: o rosto fica no centro exato (aproxima o que precisar para isso). */
+    var lockCenter = false
+    /**
+     * Altura onde a cabeça travada fica (0..1 do quadro de saída). Medido em vídeo viral de
+     * "camera tracking": centro exato na horizontal, e na vertical a altura natural do vídeo.
+     */
+    var lockY = 0.5f
     /** Desfoque de movimento: direcional (uv) e radial (zoom), e separação de cor (uv). */
     var blurX = 0f
     var blurY = 0f
@@ -91,7 +133,7 @@ class MotionState {
     var rgb = 0f
 
     fun reset() {
-        scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; fx = 0.5f; fy = 0.42f; follow = 1f
+        scale = 1f; ax = 0.5f; ay = 0.42f; jx = 0f; jy = 0f; flash = 0f; fx = 0.5f; fy = 0.42f; follow = 1f; lockCenter = false; lockY = 0.5f
         blurX = 0f; blurY = 0f; zoomBlur = 0f; rgb = 0f
     }
 }
@@ -112,9 +154,11 @@ class MotionPlan(
     private val kinds: List<Transition> = segments.indices.map { i ->
         when (edit.transition) {
             Transition.Mix -> {
-                val cycle = listOf(Transition.PunchIn, Transition.Impact, Transition.InOut, Transition.Flash, Transition.Whip, Transition.PunchIn, Transition.Shake)
+                val cycle = listOf(Transition.PunchIn, Transition.Impact, Transition.InOut, Transition.PunchIn)
                 cycle[(i * 5 + i / 7) % cycle.size]
             }
+            // projetos antigos: flash, tremida e chicote viram zoom de impacto
+            Transition.Flash, Transition.Shake, Transition.Whip -> Transition.Impact
             else -> edit.transition
         }
     }
@@ -134,16 +178,29 @@ class MotionPlan(
      * trás (sem atraso), com zona morta proporcional à firmeza — parado parece tripé, e
      * quando a pessoa anda a câmera acompanha sem tranco.
      */
+    private val lock = edit.followSmooth < 0.05f
+
+    /** Zoom da cabeça travada ao longo do tempo: rosto sempre do mesmo tamanho na tela. */
+    private var lockZoom: FloatArray? = null
+
     private val followPath: Triple<Long, FloatArray, FloatArray>? = run {
         if (!edit.followCam || face == null || face.isEmpty) return@run null
         val t0 = face.startMs
         val n = ((face.endMs - t0) / GRID).toInt() + 2
         val x = FloatArray(n); val y = FloatArray(n)
         for (i in 0 until n) { val p = face.at(t0 + i * GRID)!!; x[i] = p.first; y[i] = p.second }
+        if (lock && face.precise) {
+            // tamanho: quanto aproximar para o rosto ficar do tamanho de sempre (a mediana)
+            val ref = face.medianSize
+            val zs = FloatArray(n) { i -> (ref / (face.sizeAt(t0 + i * GRID) ?: ref).coerceAtLeast(0.02f)).coerceIn(0.6f, 2.2f) }
+            val az = 1f - kotlin.math.exp(-(GRID / 1000f) / 0.18f)
+            var c = zs[0]; for (i in 0 until n) { c += (zs[i] - c) * az; zs[i] = c }
+            c = zs[n - 1]; for (i in n - 1 downTo 0) { c += (zs[i] - c) * az; zs[i] = c }
+            lockZoom = zs
+        }
         // "Travar a cabeça" (firmeza zero): a cabeça fica parada na tela e o cenário é que se
         // move, como o rastreamento de câmera dos editores de vídeo curto
-        val lock = edit.followSmooth < 0.05f
-        val tau = if (lock) 0.04f else 0.12f + 1.4f * edit.followSmooth.coerceIn(0f, 1f) // segundos
+        val tau = if (lock) (if (face.precise) 0.035f else 0.06f) else 0.12f + 1.4f * edit.followSmooth.coerceIn(0f, 1f) // segundos
         val a = 1f - kotlin.math.exp(-(GRID / 1000f) / tau)
         val dead = if (lock) 0f else 0.01f + 0.05f * edit.followSmooth.coerceIn(0f, 1f)
         fun pass(v: FloatArray, range: IntProgression) {
@@ -242,9 +299,21 @@ class MotionPlan(
             out.fx = f.first; out.fy = f.second
             out.ax = f.first; out.ay = f.second
         }
-        if (edit.followCam) out.follow = edit.followZoom.coerceIn(1f, 2.5f)
+        if (edit.followCam) {
+            out.follow = edit.followZoom.coerceIn(1f, 2.5f)
+            if (lock && followPath != null) {
+                out.lockCenter = true
+                out.lockY = face?.medianY?.coerceIn(0.2f, 0.6f) ?: 0.42f
+                lockZoom?.let { zs ->
+                    val p = followPath
+                    val i = ((srcMs - p.first) / GRID).toInt().coerceIn(0, zs.lastIndex)
+                    out.follow = (out.follow * zs[i]).coerceIn(1f, 3f)
+                }
+            }
+        }
         val list = effects
         var z = 1f
+        var centerK = 0f   // quanto do zoom atual é "no centro" (e não no rosto)
         for ((idx, e) in list.withIndex()) {
             if (e.atMs > srcMs) break
             if (srcMs >= e.endMs) continue
@@ -256,7 +325,9 @@ class MotionPlan(
                     val inT = e.inEff.toFloat(); val outT = e.outEff.toFloat()
                     val inK = if (e.move == CamMove.SlowZoom) Ease.Smooth.of(t / dur) else if (inT > 0f) Ease.Smooth.of(t / inT) else 1f
                     val outK = if (outT > 0f) Ease.Smooth.of((dur - t) / outT) else 1f
-                    z *= 1f + (e.scale - 1f) * min(inK, outK)
+                    val k = min(inK, outK)
+                    z *= 1f + (e.scale - 1f) * k
+                    if (e.center) centerK = max(centerK, k)
                     // desfoque radial proporcional à velocidade do zoom (só nas rampas rápidas)
                     val ramp = when {
                         e.move == CamMove.Zoom && inT > 0f && t < inT -> (e.scale - 1f) / (inT / 1000f)
@@ -269,6 +340,12 @@ class MotionPlan(
                         else -> 1f
                     }
                     if (ramp > 0.4f) out.zoomBlur = max(out.zoomBlur, (ramp - 0.4f) * 0.03f * sin(phase * PI.toFloat()))
+                }
+                CamMove.ZoomOut -> {
+                    // começa perto (corte seco) e abre devagar até o quadro normal
+                    val k = 1f - Ease.Smooth.of(t / dur)
+                    z *= 1f + (e.scale - 1f) * k
+                    if (e.center) centerK = max(centerK, k)
                 }
                 CamMove.Flash -> {
                     val d = 1f - t / dur
@@ -303,6 +380,11 @@ class MotionPlan(
             }
         }
         out.scale = z.coerceIn(1f, 2.5f)
+        if (centerK > 0f) {
+            // zoom no centro do quadro: a âncora vai do rosto para o meio
+            out.ax += (0.5f - out.ax) * centerK
+            out.ay += (0.5f - out.ay) * centerK
+        }
     }
 
     companion object {
@@ -374,8 +456,17 @@ object Camera {
         if (s.follow > 1f) { sx *= s.follow; sy *= s.follow }
         val fxN = 2f * s.fx - 1f
         val fyN = 1f - 2f * s.fy
+        // travar a cabeça: rosto no centro na horizontal e na altura [lockY]
+        val tyT = if (s.lockCenter) 1f - 2f * s.lockY else 0f
+        if (s.lockCenter) {
+            // aproxima o mínimo para isso caber sem mostrar borda: |alvo − s·f| ≤ s − 1
+            var k = 1f
+            val kMax = 3.2f / maxOf(sx, sy)
+            while (k < kMax && (abs(sx * k * fxN) > sx * k - 1f || abs(tyT - sy * k * fyN) > sy * k - 1f)) k += 0.02f
+            sx *= k; sy *= k
+        }
         val tx = clamp(-sx * fxN, -(sx - 1f), sx - 1f)
-        val ty = clamp(-sy * fyN, -(sy - 1f), sy - 1f)
+        val ty = clamp(tyT - sy * fyN, -(sy - 1f), sy - 1f)
 
         // 2) zoom em volta da âncora (posição do rosto já no quadro de saída)
         val z = s.scale

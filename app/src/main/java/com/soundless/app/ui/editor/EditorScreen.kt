@@ -109,6 +109,21 @@ fun EditorScreen(
     LaunchedEffect(media.uri) { subs.attach(media) }
     // as legendas alimentam os cortes de vícios, o zoom nas ênfases e o volume da música
     LaunchedEffect(su.doc) { vm.onSubtitles(su.doc) }
+    // edição com IA: se faltam as legendas, transcreve primeiro e continua sozinha depois
+    val aiPending = remember { mutableStateOf(false) }
+    LaunchedEffect(su.doc, aiPending.value) {
+        if (aiPending.value && su.doc != null) { aiPending.value = false; vm.onSubtitles(su.doc); vm.autoEdit() }
+    }
+    LaunchedEffect(su.phase) { if (su.phase is com.soundless.app.ui.subtitles.SubPhase.Error) aiPending.value = false }
+    val startAiEdit = {
+        if (su.doc != null) vm.autoEdit()
+        else {
+            subs.setAudioSource(com.soundless.app.ui.subtitles.SubSource.Treated)
+            aiPending.value = true
+            subHost.generate()
+        }
+    }
+    val aiStatus = vm.aiEdit.value ?: if (aiPending.value) (su.phase as? com.soundless.app.ui.subtitles.SubPhase.Working)?.let { "${it.label} · ${(it.progress * 100).toInt()}%" } ?: "Transcrevendo a fala" else null
     val pickMusic = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) vm.setMusic(uri, displayName(vm, uri)) }
@@ -225,9 +240,18 @@ fun EditorScreen(
                     fxLane -> u.cuts.fx.map { f ->
                         com.soundless.app.ui.components.TlClip(
                             f.atMs, f.endMs, fxColor(f.move), fxShort(f),
-                            inEnd = if (f.move == com.soundless.app.core.CamMove.Zoom) f.atMs + f.inEff else null,
-                            outStart = if (!f.move.impact) f.endMs - f.outEff else null,
+                            inEnd = when (f.move) {
+                                com.soundless.app.core.CamMove.Zoom -> f.atMs + f.inEff
+                                // aproximar devagar: sobe o bloco inteiro até o começo da saída
+                                com.soundless.app.core.CamMove.SlowZoom -> f.endMs - f.outEff
+                                else -> null
+                            },
+                            outStart = when (f.move) {
+                                com.soundless.app.core.CamMove.ZoomOut -> f.atMs
+                                else -> if (!f.move.impact) f.endMs - f.outEff else null
+                            },
                             envelope = !f.move.impact,
+                            knobs = f.move != com.soundless.app.core.CamMove.ZoomOut,
                         )
                     }
                     tab == 2 -> sounds.map { snd ->
@@ -339,7 +363,7 @@ fun EditorScreen(
                 Box(Modifier.fillMaxSize()) {
                     when (t) {
                         0 -> AudioTools(vm, u, playing, Modifier.fillMaxSize())
-                        1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2 }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position)
+                        1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2 }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, onAiEdit = startAiEdit, aiStatus = aiStatus)
                         2 -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks)
                         else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
                     }

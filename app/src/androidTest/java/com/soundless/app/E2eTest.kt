@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -533,6 +534,47 @@ class E2eTest {
         plan.at(13800, st); assertEquals(0f, st.rgb, 0.0001f); assertEquals(0f, st.blurX, 0.0001f)
         // rampa rápida de zoom gera desfoque radial
         plan.at(1150, st); assertTrue("zoom sem desfoque: ${st.zoomBlur}", st.zoomBlur > 0f)
+
+        // afastar: começa perto e termina no quadro normal
+        val out = com.soundless.app.core.MotionPlan(listOf(0L..5000L), com.soundless.app.core.VideoEdit(fxManual = true,
+            fx = listOf(com.soundless.app.core.CamFx(1000, com.soundless.app.core.CamMove.ZoomOut, 1000, 1, amount = 1.2f))), emptyList(), null)
+        out.at(1010, st); assertTrue("afastar não começa perto: ${st.scale}", st.scale > 1.18f)
+        out.at(1990, st); assertTrue("afastar não termina aberto: ${st.scale}", st.scale < 1.01f)
+
+        // travar a cabeça: rosto andando de um lado a outro e mudando de tamanho fica no centro
+        // (horizontal), na altura natural e do mesmo tamanho
+        val fs = (0..100).map { i -> val t = i * 100L; t to com.soundless.app.core.FaceSample(t, 0.2f + 0.6f * i / 100f, 0.3f, 0.10f + 0.10f * i / 100f) }
+        val ft = com.soundless.app.core.FaceTrack.fromSamples(fs, precise = true)!!
+        val lockEdit = com.soundless.app.core.VideoEdit(followCam = true, followFace = true, followSmooth = 0f, followZoom = 1.2f)
+        val lp = com.soundless.app.core.MotionPlan(listOf(0L..10_000L), lockEdit, emptyList(), ft)
+        val m = FloatArray(9)
+        for (t in listOf(1500L, 5000L, 8500L)) {
+            lp.at(t, st)
+            com.soundless.app.core.Camera.matrix(9f / 16f, null, st, m)
+            val f = ft.at(t)!!
+            val ox = m[0] * (2f * f.first - 1f) + m[2]
+            val oy = m[4] * (1f - 2f * f.second) + m[5]
+            val outY = (1f - oy) / 2f
+            log("trava t=$t rosto=(${f.first}, ${f.second}) → tela x=${(ox + 1f) / 2f} y=$outY escala=${m[0]}")
+            assertEquals("cabeça fora do centro em $t", 0f, ox, 0.03f)
+            assertEquals("cabeça fora da altura em $t", st.lockY, outY, 0.03f)
+            // tamanho na tela quase constante: altura do rosto × escala
+            val shown = ft.sizeAt(t)!! * m[4]
+            log("  tamanho na tela ${shown}")
+        }
+        // nunca mostra borda: o quadro cobre a tela toda
+        lp.at(9000, st); com.soundless.app.core.Camera.matrix(9f / 16f, null, st, m)
+        assertTrue(m[0] - abs(m[2]) >= 0.999f && m[4] - abs(m[5]) >= 0.999f)
+
+        // diretor automático: troca de enquadramento nos cortes, zoom nas frases-chave sem exagero
+        val talk = words("Olha isso. Eu ganhei 300 reais em um dia! Você sabe como? Vou te mostrar o passo a passo agora. Primeiro abra o app. Depois escolha o vídeo. E pronto, acabou.", 0, 330)
+        val keep = listOf(0L..4000L, 4300L..9000L, 9300L..16000L)
+        val dir = com.soundless.app.core.AutoDirector.plan(keep, talk, null)
+        log("diretor: " + dir.joinToString { "${it.move.name}@${it.atMs}+${it.durMs} ${(it.scale * 100).toInt()}%" })
+        assertTrue(dir.isNotEmpty())
+        assertTrue("zoom em toda frase", dir.count { it.move == com.soundless.app.core.CamMove.Zoom && it.inMs > 0 } <= 2)
+        assertTrue("sem troca no corte", dir.any { it.atMs == 4300L && it.inMs == 0 })
+        assertTrue(dir.zipWithNext().all { (a, b) -> a.atMs <= b.atMs })
         // salvar e abrir de novo
         val js = com.soundless.app.data.EditCodec.editToJson(edit)
         val back = com.soundless.app.data.EditCodec.editFromJson(org.json.JSONObject(js.toString()))
