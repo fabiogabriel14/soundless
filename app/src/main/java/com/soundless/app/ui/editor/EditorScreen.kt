@@ -76,6 +76,7 @@ import com.soundless.app.ui.components.Segmented
 import com.soundless.app.ui.components.Timeline
 import com.soundless.app.ui.components.Toggle
 import com.soundless.app.ui.icons.Ph
+import com.soundless.app.core.label
 import com.soundless.app.ui.subtitles.OverlayEditing
 import com.soundless.app.ui.subtitles.SubtitleHost
 import com.soundless.app.ui.subtitles.SubtitleOverlay
@@ -226,6 +227,45 @@ fun EditorScreen(
                         tlView.show(8_000, position)
                     }
                 }
+                // efeitos (Cortes) e sons (Legendas) viram cartões em cima da onda
+                val editTrack = wordCards != null || fxLane || soundLane
+                val clips = when {
+                    fxLane -> u.cuts.fx.map { f ->
+                        com.soundless.app.ui.components.TlClip(
+                            f.atMs, f.endMs, fxColor(f.move), fxShort(f),
+                            inEnd = if (f.move == com.soundless.app.core.CamMove.Zoom) f.atMs + f.inEff else null,
+                            outStart = if (!f.move.impact) f.endMs - f.outEff else null,
+                            envelope = !f.move.impact,
+                        )
+                    }
+                    tab == 2 -> sounds.map { snd ->
+                        val l = com.soundless.app.core.SoundLib.find(snd.src)
+                        com.soundless.app.ui.components.TlClip(
+                            snd.atMs, snd.endMs, com.soundless.app.ui.subtitles.soundColor(snd), snd.label,
+                            markMs = l?.let { snd.atMs + it.syncMs },
+                            endEdge = snd.src != null || snd.kind.stretch,
+                        )
+                    }
+                    else -> emptyList()
+                }
+                val fxStart = remember { mutableStateOf<com.soundless.app.core.CamFx?>(null) }
+                val dragFx = { k: Int, part: Int, dms: Long, begin: Boolean ->
+                    if (begin) fxStart.value = u.cuts.fx.getOrNull(k)
+                    fxStart.value?.let { st -> fxDragged(st, part, dms) }?.let { nx ->
+                        vm.changeFx(k) { nx }
+                        vm.seekTo(when (part) { 2 -> nx.endMs; 4 -> nx.atMs + nx.inEff; 5 -> nx.endMs - nx.outEff; else -> nx.atMs })
+                    }
+                    Unit
+                }
+                val sndStart = remember { mutableStateOf<com.soundless.app.core.SubSound?>(null) }
+                val dragSound = { k: Int, part: Int, dms: Long, begin: Boolean ->
+                    if (begin) sndStart.value = sounds.getOrNull(k)
+                    sndStart.value?.let { st -> com.soundless.app.ui.subtitles.soundDragged(st, part, dms) }?.let { nx ->
+                        subs.changeSound(k) { nx }
+                        vm.seekTo(if (part == 2) nx.endMs else nx.atMs)
+                    }
+                    Unit
+                }
                 val track: @Composable () -> Unit = {
                     Timeline(
                         u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
@@ -235,11 +275,11 @@ fun EditorScreen(
                         // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
                         // (em Cortes a onda fica mais baixa e a faixa de efeitos ocupa o resto)
                         // com as palavras: régua + onda + cartões (mais alta, para ler e mirar)
-                        Modifier.fillMaxWidth().height(if (!media.hasVideo) (if (compact) 56.dp else 96.dp) else if (wordCards != null) (if (compact) 46.dp else 58.dp) else if (compact) 34.dp else 52.dp),
+                        Modifier.fillMaxWidth().height(if (!media.hasVideo) (if (compact) 56.dp else 96.dp) else if (editTrack) (if (compact) 70.dp else 100.dp) else if (compact) 34.dp else 52.dp),
                         cuts = u.cuts.marks,
                         onToggleCut = if (cutting) vm::toggleCut else null,
                         playing = playing,
-                        showZoomButtons = cutting || tab == 2,
+                        showZoomButtons = false,
                         view = tlView,
                         music = if (tab == 3 && u.music.enabled) u.music.let { m ->
                             val total = u.cuts.finalMs.takeIf { it > 0 } ?: (u.trim.end(media.durationMs) - u.trim.startMs)
@@ -249,40 +289,40 @@ fun EditorScreen(
                         } else null,
                         onHandleTap = { isStart -> handleOpen = isStart },
                         words = wordCards,
-                    )
-                    if (fxLane) FxLane(
-                        modifier = Modifier.padding(top = 4.dp),
-                        fx = u.cuts.fx, selected = vm.fxSel.intValue, view = tlView,
-                        onSelect = { k -> vm.fxSel.intValue = k },
-                        onChange = { k, f -> vm.changeFx(k) { f } },
-                        onSeek = vm::seekTo,
-                    )
-                    if (soundLane) com.soundless.app.ui.subtitles.SoundLane(
-                        modifier = Modifier.padding(top = 4.dp),
-                        sounds = sounds, selected = subs.soundSel.intValue, view = tlView,
-                        onSelect = { k -> subs.soundSel.intValue = k },
-                        onChange = { k, snd -> subs.changeSound(k) { snd } },
-                        onSeek = vm::seekTo,
-                        height = if (compact) 30.dp else 38.dp,
+                        clips = clips,
+                        clipSelected = if (fxLane) vm.fxSel.intValue else if (tab == 2) subs.soundSel.intValue else -1,
+                        onClipSelect = when {
+                            fxLane -> { k -> vm.fxSel.intValue = k }
+                            tab == 2 -> { k -> subs.soundSel.intValue = k }
+                            else -> null
+                        },
+                        onClipDrag = when {
+                            fxLane -> { k, part, dms, begin -> dragFx(k, part, dms, begin) }
+                            tab == 2 -> { k, part, dms, begin -> dragSound(k, part, dms, begin) }
+                            else -> null
+                        },
                     )
                 }
-                // play à esquerda, linha do tempo no meio, repetir à direita: uma linha só,
-                // sobra mais altura para o vídeo
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(52.dp)) {
-                        Box(
-                            Modifier.size(40.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = vm::togglePlay),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(18.dp))
-                        }
-                        Text(fmtTime(position), style = Type.Small.copy(color = Palette.TextDim, fontSize = 10.sp), modifier = Modifier.padding(top = 2.dp), maxLines = 1)
+                // controles numa linha acima: a onda fica com a largura toda
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = vm::togglePlay),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(16.dp))
                     }
-                    Column(Modifier.weight(1f)) { track() }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
-                        IconBtn(Ph.Repeat, "Repetir", vm::toggleLoop, active = u.loop, size = 36.dp)
+                    Text(
+                        "${fmtTime(position)} / ${fmtTime(media.durationMs)}",
+                        style = Type.Small.copy(color = Palette.TextDim, fontSize = 11.sp), maxLines = 1,
+                        modifier = Modifier.padding(start = 10.dp).weight(1f),
+                    )
+                    if (media.durationMs > 3_000) {
+                        IconBtn(Ph.Minus, "Afastar", { tlView.durationMs = media.durationMs; tlView.zoomAt(1 / 1.6f, ((position - tlView.viewStart).toFloat() / tlView.visible()).coerceIn(0f, 1f)) }, size = 34.dp)
+                        IconBtn(Ph.Plus, "Aproximar", { tlView.durationMs = media.durationMs; tlView.zoomAt(1.6f, ((position - tlView.viewStart).toFloat() / tlView.visible()).coerceIn(0f, 1f)) }, size = 34.dp)
                     }
+                    IconBtn(Ph.Repeat, "Repetir", vm::toggleLoop, active = u.loop, size = 34.dp)
                 }
+                Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) { Column { track() } }
             }
     }
     val toolsPart: @Composable (Modifier, Boolean) -> Unit = { sheetMod, showHandle ->

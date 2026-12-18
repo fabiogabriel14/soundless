@@ -169,3 +169,16 @@ fun SoundLane(
 
 /** A ponta direita mexe: estica (sons antigos que esticam) ou corta o final (sons da biblioteca). */
 private val SubSound.endAdjustable get() = src != null || kind.stretch
+
+/** Som depois de arrastar [part] (1 começo, 2 fim, 3 corpo) por [dms] a partir de [start]. */
+fun soundDragged(start: SubSound, part: Int, dms: Long): SubSound = when (part) {
+    1 -> if (start.src == null && start.kind.stretch) {
+        val newAt = (start.atMs + dms).coerceIn(0, start.endMs - 120)
+        start.copy(atMs = newAt, durMs = (start.endMs - newAt).toInt())
+    } else start.copy(atMs = (start.atMs + dms).coerceAtLeast(0))
+    2 -> if (start.src != null) {
+        val d = (start.lengthMs + dms).toInt().coerceIn(80, start.srcMs)
+        start.copy(durMs = if (d >= start.srcMs - 10) 0 else d)
+    } else start.copy(durMs = (start.lengthMs + dms).toInt().coerceIn(120, 8000))
+    else -> start.copy(atMs = (start.atMs + dms).coerceAtLeast(0))
+}

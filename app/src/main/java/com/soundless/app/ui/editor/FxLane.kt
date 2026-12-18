@@ -250,3 +250,15 @@ fun FxNowPill(fx: List<CamFx>, positionMs: Long) {
     }
 }
 
+
+/** Efeito depois de arrastar [part] (ClipPart) por [dms] a partir de [start]. */
+fun fxDragged(start: CamFx, part: Int, dms: Long): CamFx = when (part) {
+    1 -> { // começo: o fim fica onde está
+        val newAt = (start.atMs + dms).coerceIn(0, start.endMs - 120)
+        start.copy(atMs = newAt).withTotal(start.endMs - newAt)
+    }
+    2 -> start.withTotal(start.endMs - start.atMs + dms)
+    4 -> start.copy(inMs = (start.inEff + dms).toInt().coerceIn(0, start.durMs - start.outEff).let { if (it < 25) 0 else it })
+    5 -> start.copy(outMs = (start.outEff - dms).toInt().coerceIn(0, start.durMs - start.inEff).let { if (it < 25) 0 else it })
+    else -> start.copy(atMs = (start.atMs + dms).coerceAtLeast(0))
+}

@@ -117,6 +117,26 @@ fun Modifier.timelinePinch(view: TimelineView): Modifier = pointerInput(view) {
     }
 }
 
+/**
+ * Um cartão em cima da onda (efeito de câmera ou som). [inEnd]/[outStart]: fim da entrada e
+ * começo da saída (rampas com bolinhas para arrastar); null = sem essa rampa.
+ */
+data class TlClip(
+    val startMs: Long,
+    val endMs: Long,
+    val color: Color,
+    val label: String,
+    val inEnd: Long? = null,
+    val outStart: Long? = null,
+    val envelope: Boolean = false,
+    /** Ponto forte (sons): um risco no alto do cartão. */
+    val markMs: Long? = null,
+    val endEdge: Boolean = true,
+)
+
+/** Partes de um cartão que dá para arrastar. */
+object ClipPart { const val START = 1; const val END = 2; const val BODY = 3; const val IN = 4; const val OUT = 5 }
+
 /** Música na linha do tempo: entra em [start], fica cheia de [fullFrom] a [fullTo], sai em [end]. */
 data class MusicSpan(val start: Long, val fullFrom: Long, val fullTo: Long, val end: Long)
 
@@ -149,7 +169,19 @@ fun Timeline(
     view: TimelineView? = null,
     /** Palavras faladas (início, fim, texto): no lugar da onda, um cartão por palavra. */
     words: List<Triple<Long, Long, String>>? = null,
+    /** Cartões em cima da onda (efeitos ou sons). Tocar seleciona; no selecionado, arrastar edita. */
+    clips: List<TlClip> = emptyList(),
+    clipSelected: Int = -1,
+    onClipSelect: ((Int) -> Unit)? = null,
+    /** Arraste de [part] do cartão [k]: [dms] desde o começo do arraste; [begin] = primeiro passo. */
+    onClipDrag: ((k: Int, part: Int, dms: Long, begin: Boolean) -> Unit)? = null,
 ) {
+    val clipsNow by rememberUpdatedState(clips)
+    val clipSel by rememberUpdatedState(clipSelected)
+    val clipSelect by rememberUpdatedState(onClipSelect)
+    val clipDrag by rememberUpdatedState(onClipDrag)
+    val wordsOn = !words.isNullOrEmpty()
+    val editLayout = words != null || clips.isNotEmpty() || onClipSelect != null
     val wordLabel = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD) } }
     val handleTap by rememberUpdatedState(onHandleTap)
     val trimNow by rememberUpdatedState(trimStartMs to trimEndMs)
@@ -207,6 +239,16 @@ fun Timeline(
                             if (kotlin.math.abs(at - ts) <= tolH) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); ht(true); return@detectTapGestures }
                             if (kotlin.math.abs(at - te) <= tolH) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); ht(false); return@detectTapGestures }
                         }
+                        // toque num cartão (efeito ou som): seleciona; fora deles, tira a seleção
+                        clipSelect?.let { cs ->
+                            val k = clipsNow.indices.lastOrNull { i ->
+                                val a = (clipsNow[i].startMs - viewStart).toFloat() / vis * size.width
+                                val b = (clipsNow[i].endMs - viewStart).toFloat() / vis * size.width
+                                o.x >= a - 4f && o.x <= max(b, a + 20.dp.toPx()) + 4f
+                            }
+                            if (k != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); cs(k); seek(clipsNow[k].startMs); return@detectTapGestures }
+                            if (clipSel >= 0) cs(-1)
+                        }
                         // toque no losango de um efeito: abre o ajuste dele
                         val ft = fxTap
                         if (ft != null) {
@@ -235,11 +277,38 @@ fun Timeline(
                 }
                 .pointerInput(Unit) {
                     val grab = 28.dp.toPx()
+                    var clipX0 = 0f
+                    var clipBegin = false
                     detectDragGestures(
                         onDragStart = { o ->
                             val vis = visible()
                             val xs = (tStart - viewStart).toFloat() / vis * size.width
                             val xe = (tEnd - viewStart).toFloat() / vis * size.width
+                            // cartão selecionado primeiro: bolinhas, pontas e corpo
+                            val k = clipSel
+                            val part = if (k in clipsNow.indices) {
+                                val c = clipsNow[k]
+                                fun px(ms: Long) = (ms - viewStart).toFloat() / vis * size.width
+                                val a = px(c.startMs); val b = px(c.endMs)
+                                val knob = 24.dp.toPx(); val edge = 20.dp.toPx()
+                                val ky = bandTop(editLayout, density) + 10.dp.toPx()
+                                fun near(ms: Long?) = ms != null && abs(o.x - px(ms)) <= knob && abs(o.y - ky) <= knob
+                                val ri = c.inEnd; val ro = c.outStart
+                                when {
+                                    near(ri) && (!near(ro) || abs(o.x - px(ri!!)) < abs(o.x - px(ro!!))) -> ClipPart.IN
+                                    near(ro) -> ClipPart.OUT
+                                    abs(o.x - a) <= edge && o.x <= (a + b) / 2 -> ClipPart.START
+                                    c.endEdge && abs(o.x - b) <= edge -> ClipPart.END
+                                    o.x in a..b -> ClipPart.BODY
+                                    else -> 0
+                                }
+                            } else 0
+                            if (part != 0) {
+                                dragging.intValue = 10 + part
+                                clipX0 = o.x; clipBegin = true
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                return@detectDragGestures
+                            }
                             dragging.intValue = when {
                                 abs(o.x - xs) < grab && abs(o.x - xs) <= abs(o.x - xe) -> 1
                                 abs(o.x - xe) < grab -> 2
@@ -254,6 +323,12 @@ fun Timeline(
                         change.consume()
                         val vis = visible()
                         val ms = (viewStart + change.position.x / size.width * vis).toLong().coerceIn(0, dur)
+                        if (dragging.intValue > 10) {
+                            val dms = ((change.position.x - clipX0) / size.width * vis).toLong()
+                            clipDrag?.invoke(clipSel, dragging.intValue - 10, dms, clipBegin)
+                            clipBegin = false
+                            return@detectDragGestures
+                        }
                         when (dragging.intValue) {
                             1 -> { trim(ms, tEnd); seek(ms) }
                             2 -> { trim(tStart, ms); seek(ms) }
@@ -276,7 +351,9 @@ fun Timeline(
             val xe = x(trimEndMs)
 
             // régua de tempo (com as palavras, na faixa de edição): ajuda a acertar o ponto
-            val ruler = if (words != null) 13.dp.toPx() else 0f
+            val ruler = if (editLayout) 13.dp.toPx() else 0f
+            // tira das palavras embaixo; a onda e os cartões ocupam o resto
+            val strip = if (wordsOn) 18.dp.toPx() else 0f
             if (ruler > 0f) {
                 wordLabel.textSize = 9.dp.toPx(); wordLabel.color = Palette.TextFaint.toArgb()
                 val step = listOf(250L, 500L, 1000L, 2000L, 5000L, 10_000L, 30_000L, 60_000L, 120_000L).firstOrNull { it.toFloat() / vis * w > 58.dp.toPx() } ?: 300_000L
@@ -305,7 +382,7 @@ fun Timeline(
                     // escala em dB (como o ouvido): fala baixa aparece, silêncio fica rente
                     if (m <= 1e-4f) 0.03f else (((20f * kotlin.math.log10(m)) + 40f) / 40f).coerceIn(0.03f, 1f)
                 }
-                val bh = amp * (h - ruler) * 0.86f
+                val bh = amp * (h - ruler - strip) * 0.86f
                 val inside = bx + barW >= xs && bx <= xe
                 val color = when {
                     peaks == null -> Palette.LineStrong
@@ -314,27 +391,73 @@ fun Timeline(
                     // onda clara (a mesma da linha do tempo das legendas): bem visível sobre o vidro
                     else -> WaveIdle
                 }
-                drawRoundRect(color, Offset(bx, mid + ruler / 2 - bh / 2), Size(barW, bh), CornerRadius(barW / 2))
+                drawRoundRect(color, Offset(bx, ruler + (h - ruler - strip) / 2 - bh / 2), Size(barW, bh), CornerRadius(barW / 2))
             }
 
             if (!words.isNullOrEmpty()) {
-                // um cartão por palavra POR CIMA da onda (vidro): a onda continua aparecendo inteira
-                val top = ruler + 3.dp.toPx(); val bh = h - top - 3.dp.toPx()
-                val r = CornerRadius(5.dp.toPx())
-                wordLabel.textSize = min(12.dp.toPx(), bh * 0.42f)
+                // palavras numa tira embaixo da onda: dá para ver o que é dito em cada ponto
+                val top = h - strip + 2.dp.toPx(); val bh = strip - 3.dp.toPx()
+                val r = CornerRadius(4.dp.toPx())
+                wordLabel.textSize = 10.5.dp.toPx()
                 for ((a0, b0, t) in words) {
                     val a = x(a0) + 1f; val b = x(b0) - 1f
                     if (b < 0f || a > w || b - a < 1f) continue
                     val now = positionMs in a0 until b0
-                    drawRoundRect(if (now) Palette.Signal.copy(alpha = 0.16f) else Color(0x33000000), Offset(a, top), Size(b - a, bh), r)
-                    drawRoundRect(if (now) Palette.Signal else Palette.LineStrong, Offset(a, top), Size(b - a, bh), r, style = Stroke(1.dp.toPx()))
-                    val avail = b - a - 8.dp.toPx()
-                    if (avail > 10.dp.toPx()) {
+                    drawRoundRect(if (now) Palette.Signal.copy(alpha = 0.28f) else Color(0xFF2C2C31), Offset(a, top), Size(b - a, bh), r)
+                    val avail = b - a - 6.dp.toPx()
+                    if (avail > 8.dp.toPx()) {
                         val k = wordLabel.breakText(t, true, avail, null)
                         // só mostra se couber a palavra ou pelo menos 3 letras (sem "l…" solto)
                         val shown = if (k >= t.length) t else if (k >= 4) t.take(k - 1) + "…" else ""
                         wordLabel.color = (if (now) Palette.Text else Palette.TextDim).toArgb()
-                        drawContext.canvas.nativeCanvas.drawText(shown, a + 4.dp.toPx(), top + bh / 2 + wordLabel.textSize * 0.36f, wordLabel)
+                        drawContext.canvas.nativeCanvas.drawText(shown, a + 3.dp.toPx(), top + bh / 2 + wordLabel.textSize * 0.36f, wordLabel)
+                    }
+                }
+            }
+
+            // cartões em cima da onda (efeitos ou sons)
+            if (clips.isNotEmpty()) {
+                val top = bandTop(true, density); val bot = h - strip - 3.dp.toPx()
+                val path = androidx.compose.ui.graphics.Path()
+                val ky = top + 10.dp.toPx()
+                clips.forEachIndexed { k, c ->
+                    val a = x(c.startMs); val b = max(x(c.endMs), a + 6.dp.toPx())
+                    if (b < 0f || a > w) return@forEachIndexed
+                    val on = k == clipSelected
+                    val col = c.color
+                    val rr = CornerRadius(6.dp.toPx())
+                    drawRoundRect(col.copy(alpha = if (on) 0.20f else 0.11f), Offset(a, top), Size(b - a, bot - top), rr)
+                    if (c.envelope) {
+                        val ri = (c.inEnd?.let { x(it) } ?: a).coerceIn(a, b)
+                        val ro = (c.outStart?.let { x(it) } ?: b).coerceIn(ri, b)
+                        path.reset(); path.moveTo(a, bot); path.lineTo(ri, top); path.lineTo(ro, top); path.lineTo(b, bot); path.close()
+                        drawPath(path, col.copy(alpha = if (on) 0.38f else 0.22f))
+                        drawPath(path, col.copy(alpha = if (on) 0.95f else 0.6f), style = Stroke(1.5.dp.toPx()))
+                    }
+                    drawRoundRect(col.copy(alpha = if (on) 1f else 0.65f), Offset(a, top), Size(b - a, bot - top), rr, style = Stroke(if (on) 2.dp.toPx() else 1.dp.toPx()))
+                    c.markMs?.let { m -> val mx = x(m); if (mx in a..b) drawLine(col, Offset(mx, top + 2f), Offset(mx, top + 9.dp.toPx()), 2.dp.toPx()) }
+                    wordLabel.textSize = 11.dp.toPx(); wordLabel.color = Palette.Text.toArgb()
+                    val tw = wordLabel.measureText(c.label)
+                    if (b - a > tw + 10.dp.toPx()) {
+                        val lx = (a + b) / 2 - tw / 2
+                        val ly = bot - 5.dp.toPx()
+                        drawRoundRect(Color(0x99000000), Offset(lx - 4.dp.toPx(), ly - 11.dp.toPx()), Size(tw + 8.dp.toPx(), 15.dp.toPx()), CornerRadius(4.dp.toPx()))
+                        drawContext.canvas.nativeCanvas.drawText(c.label, lx, ly, wordLabel)
+                    }
+                    if (on) {
+                        // pontas: pegadores grossos
+                        val hw = 9.dp.toPx()
+                        val edges = if (c.endEdge) listOf(a, b) else listOf(a)
+                        for (hx in edges) {
+                            drawRoundRect(col, Offset(hx - hw / 2, top - 1f), Size(hw, bot - top + 2f), CornerRadius(3.dp.toPx()))
+                            drawLine(Palette.Bg, Offset(hx, (top + bot) / 2 - 6.dp.toPx()), Offset(hx, (top + bot) / 2 + 6.dp.toPx()), 1.5.dp.toPx())
+                        }
+                        // bolinhas grandes: fim da entrada e começo da saída
+                        for (m in listOfNotNull(c.inEnd, c.outStart)) {
+                            val kx = x(m).coerceIn(a, b)
+                            drawCircle(Palette.Bg, 10.dp.toPx(), Offset(kx, ky))
+                            drawCircle(col, 8.dp.toPx(), Offset(kx, ky))
+                        }
                     }
                 }
             }
@@ -428,3 +551,6 @@ private fun rulerLabel(ms: Long, step: Long): String {
     val s = ms / 1000; val m = s / 60
     return if (step < 1000) String.format(java.util.Locale.US, "%d:%02d,%d", m, s % 60, (ms % 1000) / 100) else String.format(java.util.Locale.US, "%d:%02d", m, s % 60)
 }
+
+/** Topo da faixa dos cartões (abaixo da régua). */
+private fun bandTop(edit: Boolean, density: Float) = (if (edit) 13f else 0f) * density + 3f * density
