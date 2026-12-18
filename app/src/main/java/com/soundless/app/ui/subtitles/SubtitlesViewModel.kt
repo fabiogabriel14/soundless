@@ -264,7 +264,7 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
         if (importing.value) return
         importing.value = true
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val made = runCatching { com.soundless.app.media.UserSounds.import(app, uri, name) }
+            val made = runCatching { com.soundless.app.media.UserSounds.import(getApplication(), uri, name) }
             importing.value = false
             library.value = com.soundless.app.core.SoundLib.all()
             made.onSuccess { list -> list.firstOrNull()?.let { previewLib(it.id) } }
