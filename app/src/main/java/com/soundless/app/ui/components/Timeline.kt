@@ -331,7 +331,8 @@ fun Timeline(
                     val avail = b - a - 8.dp.toPx()
                     if (avail > 10.dp.toPx()) {
                         val k = wordLabel.breakText(t, true, avail, null)
-                        val shown = if (k < t.length) t.take((k - 1).coerceAtLeast(1)) + "…" else t
+                        // só mostra se couber a palavra ou pelo menos 3 letras (sem "l…" solto)
+                        val shown = if (k >= t.length) t else if (k >= 4) t.take(k - 1) + "…" else ""
                         wordLabel.color = (if (now) Palette.Text else Palette.TextDim).toArgb()
                         drawContext.canvas.nativeCanvas.drawText(shown, a + 4.dp.toPx(), top + bh / 2 + wordLabel.textSize * 0.36f, wordLabel)
                     }
