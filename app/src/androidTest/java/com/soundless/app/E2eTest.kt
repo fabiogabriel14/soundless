@@ -548,6 +548,7 @@ class E2eTest {
         val lockEdit = com.soundless.app.core.VideoEdit(followCam = true, followFace = true, followSmooth = 0f, followZoom = 1.2f)
         val lp = com.soundless.app.core.MotionPlan(listOf(0L..10_000L), lockEdit, emptyList(), ft)
         val m = FloatArray(9)
+        val sizes = mutableListOf<Float>()
         for (t in listOf(1500L, 5000L, 8500L)) {
             lp.at(t, st)
             com.soundless.app.core.Camera.matrix(9f / 16f, null, st, m)
@@ -561,7 +562,9 @@ class E2eTest {
             // tamanho na tela quase constante: altura do rosto × escala
             val shown = ft.sizeAt(t)!! * m[4]
             log("  tamanho na tela ${shown}")
+            sizes += shown
         }
+        assertTrue("tamanho da cabeça mudou: $sizes", sizes.max() / sizes.min() < 1.15f)
         // nunca mostra borda: o quadro cobre a tela toda
         lp.at(9000, st); com.soundless.app.core.Camera.matrix(9f / 16f, null, st, m)
         assertTrue(m[0] - abs(m[2]) >= 0.999f && m[4] - abs(m[5]) >= 0.999f)
@@ -575,6 +578,7 @@ class E2eTest {
         assertTrue("zoom em toda frase", dir.count { it.move == com.soundless.app.core.CamMove.Zoom && it.inMs > 0 } <= 2)
         assertTrue("sem troca no corte", dir.any { it.atMs == 4300L && it.inMs == 0 })
         assertTrue(dir.zipWithNext().all { (a, b) -> a.atMs <= b.atMs })
+        assertTrue("sem fechamento", dir.any { it.move == com.soundless.app.core.CamMove.ZoomOut })
         // salvar e abrir de novo
         val js = com.soundless.app.data.EditCodec.editToJson(edit)
         val back = com.soundless.app.data.EditCodec.editFromJson(org.json.JSONObject(js.toString()))

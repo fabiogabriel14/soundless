@@ -196,6 +196,17 @@ class MotionPlan(
             val az = 1f - kotlin.math.exp(-(GRID / 1000f) / 0.18f)
             var c = zs[0]; for (i in 0 until n) { c += (zs[i] - c) * az; zs[i] = c }
             c = zs[n - 1]; for (i in n - 1 downTo 0) { c += (zs[i] - c) * az; zs[i] = c }
+            // aproximação base: a menor que deixa centralizar o rosto em quase todo o vídeo
+            // (95%) sem ter que aproximar a mais nos cantos, senão o tamanho da cabeça muda
+            val ty = 1f - 2f * (face.medianY.coerceIn(0.2f, 0.6f))
+            val ratio = FloatArray(n) { i ->
+                val fxN = abs(2f * x[i] - 1f); val fyN = 1f - 2f * y[i]
+                var k = 1f
+                while (k < 3f && (k * fxN > k - 1f || abs(ty - k * fyN) > k - 1f)) k += 0.02f
+                k / zs[i]
+            }
+            val base = maxOf(edit.followZoom, ratio.sorted()[(n * 0.95f).toInt().coerceAtMost(n - 1)]).coerceAtMost(2.4f)
+            for (i in 0 until n) zs[i] = zs[i] * base / edit.followZoom.coerceAtLeast(1f)
             lockZoom = zs
         }
         // "Travar a cabeça" (firmeza zero): a cabeça fica parada na tela e o cenário é que se

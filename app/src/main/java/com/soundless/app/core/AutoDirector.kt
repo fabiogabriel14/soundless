@@ -123,9 +123,10 @@ object AutoDirector {
             if (b - a > 1200) out += CamFx(a, CamMove.SlowZoom, (b - a).toInt(), 1, inMs = 0, outMs = 0, amount = (close - 0.02f).coerceAtLeast(1.06f))
         }
         if (sents.size >= 3) sents.last().let { s ->
-            val a = s.first().startMs - 80
             val b = min(s.last().endMs + 600, keep.last().last)
-            if (b - a > 1000 && out.none { it.atMs < b && a < it.endMs }) out += CamFx(a, CamMove.ZoomOut, (b - a).toInt(), 1, amount = close)
+            // começa depois do que já estiver acontecendo ali
+            val a = maxOf(s.first().startMs - 80, out.filter { it.atMs < b }.maxOfOrNull { it.endMs } ?: 0L)
+            if (b - a > 1000) out += CamFx(a, CamMove.ZoomOut, (b - a).toInt(), 1, amount = close)
         }
         return out.sortedBy { it.atMs }
     }
