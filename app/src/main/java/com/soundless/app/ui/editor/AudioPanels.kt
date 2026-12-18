@@ -155,6 +155,11 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                             { v -> vm.update { it.copy(engine = if (it.engine == Engine.Off) Engine.DeepFilter else it.engine, reductionDb = v) } },
                             hint = "Menos = mais natural.", step = 1f,
                         )
+                        ParamFader(
+                            "Foco na sua voz", s.focus, 0f..1f, 0.5f, { if (it < 0.01f) "desl." else pct(it) },
+                            { v -> vm.update { it.copy(focus = v) } },
+                            hint = "Quando você não está falando, o fundo que sobrou some.", step = 0.05f,
+                        )
                         Spacer(Modifier.height(8.dp))
                         LearnNoiseCard(vm, u)
                         Overline("Meus ajustes", Modifier.padding(top = 16.dp))

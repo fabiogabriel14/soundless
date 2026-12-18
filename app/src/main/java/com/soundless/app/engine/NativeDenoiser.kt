@@ -63,7 +63,7 @@ object NativeDenoiser {
             s.roomT60,
             s.stereo,
             monitor == Monitor.Removed,
-            0f,
+            if (original) 0f else s.focus,
             -100f,
         )
     }

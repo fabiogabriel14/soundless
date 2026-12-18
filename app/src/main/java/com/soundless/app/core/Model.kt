@@ -30,6 +30,11 @@ data class CleanSettings(
     val profileReduction: Float = 0f,
     // Sala
     val dereverb: Float = 0f,
+    /**
+     * Foco na voz principal (0..1): quando você não está falando, o que a IA deixou passar do
+     * fundo (conversa, música, o "som metálico") dá lugar ao ambiente original bem baixinho.
+     */
+    val focus: Float = 0.5f,
     val roomT60: Float = 0.6f,
     // Imagem
     val stereo: Boolean = true,
@@ -139,12 +144,12 @@ object BuiltInPresets {
         ),
         Preset(
             "leve", "Leve", "Mantém o ambiente",
-            CleanSettings(reductionDb = 14f, highPassHz = 70f, leveling = 15f),
+            CleanSettings(reductionDb = 14f, highPassHz = 70f, leveling = 15f, focus = 0f),
             true,
         ),
         Preset(
             "forte", "Forte", "Só a sua voz",
-            CleanSettings(reductionDb = 100f, highPassHz = 100f, gateDb = -58f, mudDb = -2f, presenceDb = 1.5f, leveling = 35f),
+            CleanSettings(reductionDb = 100f, highPassHz = 100f, gateDb = -58f, mudDb = -2f, presenceDb = 1.5f, leveling = 35f, focus = 1f),
             true,
         ),
         Preset(

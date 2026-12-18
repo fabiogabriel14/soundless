@@ -134,9 +134,12 @@ class MotionPlan(
         val n = ((face.endMs - t0) / GRID).toInt() + 2
         val x = FloatArray(n); val y = FloatArray(n)
         for (i in 0 until n) { val p = face.at(t0 + i * GRID)!!; x[i] = p.first; y[i] = p.second }
-        val tau = 0.12f + 1.4f * edit.followSmooth.coerceIn(0f, 1f) // segundos
+        // "Travar a cabeça" (firmeza zero): a cabeça fica parada na tela e o cenário é que se
+        // move, como o rastreamento de câmera dos editores de vídeo curto
+        val lock = edit.followSmooth < 0.05f
+        val tau = if (lock) 0.04f else 0.12f + 1.4f * edit.followSmooth.coerceIn(0f, 1f) // segundos
         val a = 1f - kotlin.math.exp(-(GRID / 1000f) / tau)
-        val dead = 0.01f + 0.05f * edit.followSmooth.coerceIn(0f, 1f)
+        val dead = if (lock) 0f else 0.01f + 0.05f * edit.followSmooth.coerceIn(0f, 1f)
         fun pass(v: FloatArray, range: IntProgression) {
             var cur = v[range.first]
             for (i in range) {

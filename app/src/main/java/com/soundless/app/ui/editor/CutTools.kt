@@ -367,16 +367,19 @@ private fun EffectsTool(vm: EditorViewModel, u: EditorUi) {
     }
 
     // 4) câmera que segue
-    Section("Câmera que segue você") {
+    Section("Rastreamento de câmera") {
         val following = e.followCam || e.followFace
-        Toggle("Seguir o rosto", following, { on -> vm.updateEdit { it.copy(followCam = on, followFace = on) } },
-            hint = "Mantém você no centro do quadro, mesmo andando.")
+        val mode = if (!following) 0 else if (e.followSmooth < 0.05f) 1 else 2
+        Text("A câmera acompanha você: dá para dançar, andar e se mexer que o rosto continua no quadro.", style = Type.Small, modifier = Modifier.padding(bottom = 10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill("Desligado", mode == 0, { vm.updateEdit { it.copy(followCam = false, followFace = false) } }, Modifier.weight(1f))
+            Pill("Travar a cabeça", mode == 1, { vm.updateEdit { it.copy(followCam = true, followFace = true, followSmooth = 0f, followZoom = maxOf(it.followZoom, 1.4f)) } }, Modifier.weight(1.3f))
+            Pill("Seguir suave", mode == 2, { vm.updateEdit { it.copy(followCam = true, followFace = true, followSmooth = 0.5f) } }, Modifier.weight(1.2f))
+        }
         if (following) {
-            ParamFader("Aproximação", e.followZoom, 1f..2f, 1.35f, { if (it < 1.02f) "sem zoom" else "${(it * 100).toInt()}%" },
-                { v -> vm.updateEdit { it.copy(followZoom = v) } }, step = 0.05f)
-            ParamFader("Movimento", e.followSmooth, 0f..1f, 0.5f,
-                { if (it < 0.25f) "colado" else if (it < 0.7f) "suave" else "firme (tripé)" },
-                { v -> vm.updateEdit { it.copy(followSmooth = v) } }, step = 0.01f)
+            ParamFader("Aproximação", e.followZoom, 1f..2f, 1.4f, { if (it < 1.02f) "sem zoom" else "${(it * 100).toInt()}%" },
+                { v -> vm.updateEdit { it.copy(followZoom = v) } }, step = 0.05f,
+                hint = if (mode == 1) "Mais perto deixa mais espaço para o cenário se mover." else null)
         }
     }
 }

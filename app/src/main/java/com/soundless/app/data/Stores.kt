@@ -24,7 +24,7 @@ object Codec {
     fun settingsToJson(s: CleanSettings) = JSONObject().apply {
         put("engine", s.engine.name); put("reductionDb", s.reductionDb); put("mix", s.mix)
         put("postFilter", s.postFilter); put("noiseFloorDb", s.noiseFloorDb); put("preserveDb", s.preserveDb); put("profileReduction", s.profileReduction)
-        put("dereverb", s.dereverb); put("roomT60", s.roomT60); put("stereo", s.stereo)
+        put("dereverb", s.dereverb); put("roomT60", s.roomT60); put("stereo", s.stereo); put("focus", s.focus)
         put("highPassHz", s.highPassHz); put("gateDb", s.gateDb); put("deEss", s.deEss)
         put("lowDb", s.lowDb); put("mudDb", s.mudDb); put("presenceDb", s.presenceDb); put("airDb", s.airDb)
         put("leveling", s.leveling); put("outputGainDb", s.outputGainDb); put("limiter", s.limiter)
@@ -39,7 +39,7 @@ object Codec {
             engine = runCatching { Engine.valueOf(o.optString("engine")) }.getOrDefault(d.engine),
             reductionDb = f("reductionDb", d.reductionDb), mix = f("mix", d.mix),
             postFilter = f("postFilter", d.postFilter), noiseFloorDb = f("noiseFloorDb", d.noiseFloorDb),
-            preserveDb = f("preserveDb", d.preserveDb), dereverb = f("dereverb", d.dereverb),
+            preserveDb = f("preserveDb", d.preserveDb), dereverb = f("dereverb", d.dereverb), focus = f("focus", d.focus),
             profileReduction = f("profileReduction", d.profileReduction),
             roomT60 = f("roomT60", d.roomT60), stereo = o.optBoolean("stereo", d.stereo),
             highPassHz = f("highPassHz", d.highPassHz), gateDb = f("gateDb", d.gateDb), deEss = f("deEss", d.deEss),
