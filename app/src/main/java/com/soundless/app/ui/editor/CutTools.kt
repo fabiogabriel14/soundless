@@ -135,6 +135,7 @@ fun CutTools(
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 private fun Summary(vm: EditorViewModel, u: EditorUi) {
     val media = u.media ?: return
     val c = u.cuts
@@ -157,15 +158,6 @@ private fun Summary(vm: EditorViewModel, u: EditorUi) {
             Text(if (n > 0) "$n" else "0", style = Type.Title.copy(fontFamily = Type.Value.fontFamily))
         }
     }
-    // começo e fim do vídeo: marca no ponto da agulha (no lugar das alças na linha do tempo)
-    val end = u.trim.end(media.durationMs)
-    val trimmed = u.trim.startMs > 0 || end < media.durationMs
-    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Chip("Começa em ${fmtTime(u.trim.startMs)}", false, vm::markIn)
-        Chip("Termina em ${fmtTime(end)}", false, vm::markOut)
-        if (trimmed) Chip("Vídeo inteiro", false, vm::clearTrim)
-    }
-    Text("Toque em Começa ou Termina para marcar no ponto da agulha.", style = Type.Small, modifier = Modifier.padding(bottom = 10.dp))
     when {
         c.waitingAnalysis -> Status(Ph.Hourglass, (u.analysis as? AnalysisState.Running)?.let { "Ouvindo o áudio para achar as pausas… ${(it.progress * 100).toInt()}%" } ?: "Ouvindo o áudio para achar as pausas…")
         c.face is FaceState.Running -> Status(Ph.UserFocus, if (u.edit.followCam) "Seguindo o rosto pelo vídeo… ${(c.face.progress * 100).toInt()}%" else "Encontrando o rosto… ${(c.face.progress * 100).toInt()}%")

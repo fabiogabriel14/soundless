@@ -233,7 +233,7 @@ fun Timeline(
                         val vis = visible()
                         fun msAt(x: Float) = viewStart + (x / size.width * vis).toLong()
                         // toque numa alça de corte: ajuste fino
-                        if (false) handleTap?.let { ht ->
+                        handleTap?.let { ht ->
                             val tolH = 18.dp.toPx() / size.width * vis
                             val (ts, te) = trimNow
                             val at = msAt(o.x)
@@ -313,6 +313,10 @@ fun Timeline(
                             // a agulha (ou a régua) arrasta o cursor; no resto, com zoom, arrastar rola
                             val px = (posNow - viewStart).toFloat() / vis * size.width
                             dragging.intValue = when {
+                                // a agulha tem prioridade; as alças de começo e fim do vídeo vêm depois
+                                abs(o.x - px) < 18.dp.toPx() -> 3
+                                abs(o.x - xs) < grab && abs(o.x - xs) <= abs(o.x - xe) -> 1
+                                abs(o.x - xe) < grab -> 2
                                 abs(o.x - px) < grab -> 3
                                 editLayout && o.y < bandTop(true, density) + 4.dp.toPx() -> 3
                                 zoom > 1.01f -> 4
@@ -509,6 +513,18 @@ fun Timeline(
             if (trimmed) {
                 drawRoundRect(Palette.Signal.copy(alpha = 0.7f), Offset(xs, 0.5f), Size(xe - xs, h - 1f), CornerRadius(6.dp.toPx()), style = Stroke(1.5.dp.toPx()))
             }
+            // alças de começo e fim do vídeo (arrastar; tocar abre o ajuste fino)
+            val handleW = 9.dp.toPx()
+            listOf(xs to 1, xe to 2).forEach { (hx, id) ->
+                if (hx < -handleW || hx > w + handleW) return@forEach
+                val active = dragging.intValue == id
+                val col = if (trimmed || active) Palette.Signal else Palette.TextFaint
+                val left = if (id == 1) hx else hx - handleW
+                val top = if (editLayout) 13.dp.toPx() else 0f
+                drawRoundRect(col, Offset(left, top), Size(handleW, h - top), CornerRadius(3.dp.toPx()))
+                drawLine(Palette.Bg, Offset(left + handleW / 2, top + (h - top) * 0.38f), Offset(left + handleW / 2, top + (h - top) * 0.62f), 1.5.dp.toPx())
+            }
+
             if (peaks != null && playX in 0f..w) {
                 drawLine(Palette.Text, Offset(playX, 0f), Offset(playX, h), 2.dp.toPx())
                 drawCircle(Palette.Text, if (editLayout) 6.dp.toPx() else 3.5.dp.toPx(), Offset(playX, if (editLayout) 6.dp.toPx() else 2.dp.toPx()))

@@ -123,7 +123,8 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
             val df = s.engine == Engine.DeepFilter
             when (tool) {
                 AudioTool.Clean -> {
-                    Overline("Quanto limpar", Modifier.padding(top = 6.dp))
+                    StudioVoiceCard(vm, media.durationMs)
+                    Overline("Quanto limpar", Modifier.padding(top = 18.dp))
                     LevelPicker(vm, u.presetId, s)
 
                     Overline("Corrigir também", Modifier.padding(top = 18.dp))
@@ -135,11 +136,11 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                         vm.update { it.copy(dereverb = if (on) 0.45f else 0f, roomT60 = 0.8f) }
                     }, hint = "Cômodos vazios e banheiros.")
                     Text(
-                        "Gente conversando ou música atrás? Use “Separar a voz” logo abaixo: a IA tira tudo que não é a sua voz.",
+                        "Música atrás? Use “Separar” logo abaixo: a IA isola a sua voz.",
                         style = Type.Small, modifier = Modifier.padding(top = 8.dp),
                     )
 
-                    Overline("Inteligência artificial", Modifier.padding(top = 18.dp))
+                    Overline("Música no fundo", Modifier.padding(top = 18.dp))
                     AiAudioPanel(vm, media.durationMs)
 
                     Row(
@@ -220,7 +221,7 @@ private fun MixerPanel(vm: EditorViewModel, s: CleanSettings, advanced: Boolean,
     com.soundless.app.core.MixPresets.all.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { m ->
-                val on = m.apply(s) == s
+                val on = if (m.id == "natural") com.soundless.app.core.MixPresets.isNatural(s) else m.apply(s) == s
                 ChoiceCard(m.name, m.description, on, Modifier.weight(1f)) { vm.update { m.apply(it) } }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))

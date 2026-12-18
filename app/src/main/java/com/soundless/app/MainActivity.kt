@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
             uri?.let { if (persist(it)) open(it) else vm.importAndOpen(it, onOpened = { route = Route.Editor }, onError = { e -> toast = e }) }
         }
         val videoPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            if (videoAccess() > 0) { galleryKey++; route = Route.Gallery } else pickLocalVideo.launch(arrayOf("video/*"))
+            if (videoAccess() > 0) { galleryKey++; route = Route.Gallery } else pickLocalVideo.launch(MEDIA_TYPES)
         }
         fun openGallery() {
             if (videoAccess() == 2) { galleryKey++; route = Route.Gallery; return }
@@ -206,7 +206,7 @@ class MainActivity : ComponentActivity() {
                         loadingLabel = ui.loadingLabel,
                         actions = HomeActions(
                             pickVideo = { openGallery() },
-                            pickAudio = { pickAudio.launch(arrayOf("audio/*")) },
+                            pickAudio = { pickAudio.launch(MEDIA_TYPES) },
                             record = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) route = Route.Recorder
                                 else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
                         onBack = { route = Route.Home },
                         // vídeo da galeria: o acesso vem da permissão (não precisa copiar)
                         onPick = { uri -> route = Route.Home; open(uri) },
-                        onOtherFiles = { pickLocalVideo.launch(arrayOf("video/*")) },
+                        onOtherFiles = { pickLocalVideo.launch(MEDIA_TYPES) },
                         partial = videoAccess() == 1,
                         onAskMore = { videoPermission.launch(arrayOf(Manifest.permission.READ_MEDIA_VIDEO, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")) },
                         reloadKey = galleryKey,
@@ -311,3 +311,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/**
+ * Tipos aceitos nos seletores: vídeo e áudio de qualquer formato, e também arquivos que o
+ * Android não reconhece pelo nome (".LRF" de drones DJI, ".MTS", ".INSV"...): são abertos
+ * pelo conteúdo, e se não forem mídia o app avisa.
+ */
+val MEDIA_TYPES = arrayOf("video/*", "audio/*", "application/octet-stream", "application/mp4", "application/ogg", "application/x-matroska", "application/vnd.rn-realmedia")

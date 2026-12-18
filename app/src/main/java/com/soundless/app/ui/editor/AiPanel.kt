@@ -13,6 +13,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -31,29 +37,55 @@ import com.soundless.app.ui.theme.Type
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** IA de áudio: voz de estúdio e separação de voz e música, tudo no aparelho. */
+/**
+ * Voz de estúdio em destaque, no topo da Limpeza: é o resultado mais forte do app.
+ * Um toque liga; o processamento (e o progresso) aparece dentro do próprio cartão.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun StudioVoiceCard(vm: EditorViewModel, durationMs: Long) {
+    val ai by vm.aiUi.collectAsState()
+    val s = ai.settings
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(top = 6.dp).clip(shape)
+            .border(1.5.dp, Palette.Hero, shape)
+            .background(Palette.SignalDeep).padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(Palette.Hero), contentAlignment = Alignment.Center) {
+                Icon(Ph.Sparkle, null, tint = Palette.Bg, modifier = Modifier.size(18.dp))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text("Voz de estúdio", style = Type.Title)
+                Text("A IA refaz a sua voz limpa e encorpada, como gravada em estúdio.", style = Type.Small)
+            }
+            androidx.compose.material3.Switch(
+                checked = s.studio, onCheckedChange = { on -> vm.setAi(s.copy(studio = on)) },
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Palette.Signal, checkedThumbColor = Palette.Bg),
+            )
+        }
+        if (s.studio) {
+            ParamFader(
+                "Intensidade", s.strengthDb, 6f..40f, 40f,
+                { if (it >= 39.5f) "máx." else String.format(Locale.US, "−%.0f dB", it) },
+                { v -> vm.setAi(s.copy(strengthDb = v)) },
+                hint = "Menos = mais natural.", step = 1f,
+            )
+            AiProcessStatus(vm, durationMs)
+        }
+    }
+}
+
+/** Separar a voz da música de fundo (IA). */
 @OptIn(UnstableApi::class)
 @Composable
 fun AiAudioPanel(vm: EditorViewModel, durationMs: Long) {
     val ai by vm.aiUi.collectAsState()
     val s = ai.settings
-    val busy = ai.busy != null
 
     Toggle(
-        "Voz de estúdio", s.studio, { on -> vm.setAi(s.copy(studio = on)) },
-        hint = "Para áudio difícil: reconstrói a voz limpa e encorpada.",
-    )
-    if (s.studio) {
-        ParamFader(
-            "Intensidade", s.strengthDb, 6f..40f, 40f,
-            { if (it >= 39.5f) "máx." else String.format(Locale.US, "−%.0f dB", it) },
-            { v -> vm.setAi(s.copy(strengthDb = v)) },
-            hint = "Menos = mais natural.", step = 1f,
-        )
-    }
-
-    Toggle(
-        "Tem música no fundo? Separar", s.separate, { on -> vm.setAi(s.copy(separate = on, voice = 1f, music = if (on) 0f else s.music)) },
+        "Separar a voz da música", s.separate, { on -> vm.setAi(s.copy(separate = on, voice = 1f, music = if (on) 0f else s.music)) },
         hint = "Isola a voz da música (ou fica só com a música).",
     )
     if (s.separate) {
@@ -72,7 +104,18 @@ fun AiAudioPanel(vm: EditorViewModel, durationMs: Long) {
         }
     }
 
-    Spacer(Modifier.height(14.dp))
+    // com a voz de estúdio ligada, o botão fica no cartão dela
+    if (!s.studio) AiProcessStatus(vm, durationMs)
+}
+
+/** Processar, progresso e resultado da IA de áudio. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun AiProcessStatus(vm: EditorViewModel, durationMs: Long) {
+    val ai by vm.aiUi.collectAsState()
+    val s = ai.settings
+    val busy = ai.busy != null
+    Spacer(Modifier.height(12.dp))
     when {
         busy -> {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.Raised).padding(14.dp)) {

@@ -219,14 +219,6 @@ fun EditorScreen(
                 val subDoc = su.doc
                 val wordCards = remember(subDoc?.words) { subDoc?.words?.map { Triple(it.startMs, it.endMs, it.text.trim()) } }
                     ?.takeIf { (tab == 1 || tab == 2) && it.isNotEmpty() }
-                // em Cortes e Legendas a faixa abre aproximada (~8 s na tela) em volta do cursor:
-                // é onde se acerta palavra, efeito e som. A pinça e "Ver tudo" mudam isso.
-                LaunchedEffect(tab, media.durationMs) {
-                    if ((tab == 1 || tab == 2) && media.durationMs > 12_000 && tlView.zoom < 1.01f) {
-                        tlView.durationMs = media.durationMs
-                        tlView.show(8_000, position)
-                    }
-                }
                 // efeitos (Cortes) e sons (Legendas) viram cartões em cima da onda
                 val editTrack = wordCards != null || fxLane || soundLane
                 val clips = when {

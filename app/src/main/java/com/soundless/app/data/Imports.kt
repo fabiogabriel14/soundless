@@ -21,7 +21,10 @@ object Imports {
                 if (!it.isNull(1)) size = it.getLong(1)
             }
         }
-        val ext = name.substringAfterLast('.', "mp4").lowercase().take(5)
+        // extensões que são MP4/MOV por dentro mas que o Android não reconhece pelo nome
+        val ext = name.substringAfterLast('.', "mp4").lowercase().take(5).let { e ->
+            when (e) { "lrf", "insv", "insp", "lrv", "thm", "glv" -> "mp4"; "mts", "m2ts", "m2t", "tod", "mod" -> "ts"; else -> e }
+        }
         val key = MessageDigest.getInstance("SHA-1").digest("$name|$size".toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
         // mantém um nome legível no arquivo (vira o nome do projeto)
         val friendly = MediaProbe.friendlyName(name).substringBeforeLast('.').replace(Regex("[^\\p{L}\\p{N} _-]"), "-")

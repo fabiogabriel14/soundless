@@ -90,13 +90,16 @@ data class CleanSettings(
 data class MixPreset(val id: String, val name: String, val description: String, val apply: (CleanSettings) -> CleanSettings)
 
 object MixPresets {
+    /** Natural = nenhum efeito de timbre (o volume nivelado da limpeza fica como está). */
+    fun isNatural(s: CleanSettings) = flat(s) == s
+
     private fun flat(s: CleanSettings) = s.copy(
         lowDb = 0f, bodyDb = 0f, mudDb = 0f, presenceDb = 0f, airDb = 0f, lowPassHz = CleanSettings.LPF_OFF,
         warmth = 0f, fullness = 0f, exciter = 0f, reverb = 0f, reverbSize = 0.5f, width = 100f,
     )
 
     val all = listOf(
-        MixPreset("natural", "Natural", "O som limpo, sem efeito.") { flat(it).copy(leveling = 0f) },
+        MixPreset("natural", "Natural", "O som limpo, sem efeito.") { flat(it).copy(leveling = 35f) },
         MixPreset("condenser", "Mic condensador", "Cheio e aberto, de estúdio.") {
             flat(it).copy(highPassHz = maxOf(it.highPassHz, 75f), lowDb = 4f, bodyDb = 4.5f, mudDb = -5f, presenceDb = 5f, airDb = 6f, warmth = 30f, fullness = 55f, exciter = 45f, leveling = 75f, deEss = maxOf(it.deEss, 30f))
         },
@@ -137,7 +140,6 @@ object BuiltInPresets {
             "studio", "Padrão", "Fundo bem baixo",
             CleanSettings(
                 reductionDb = 30f, highPassHz = 80f, deEss = 15f,
-                mudDb = -2f, presenceDb = 1.5f,
                 leveling = 35f, outputGainDb = 0.5f,
             ),
             true,
@@ -149,7 +151,7 @@ object BuiltInPresets {
         ),
         Preset(
             "forte", "Forte", "Só a sua voz",
-            CleanSettings(reductionDb = 100f, highPassHz = 100f, gateDb = -58f, mudDb = -2f, presenceDb = 1.5f, leveling = 35f, focus = 1f),
+            CleanSettings(reductionDb = 100f, highPassHz = 100f, gateDb = -58f, leveling = 35f, focus = 1f),
             true,
         ),
         Preset(
