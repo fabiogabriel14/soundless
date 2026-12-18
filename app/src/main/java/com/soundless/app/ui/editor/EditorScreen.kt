@@ -316,10 +316,6 @@ fun EditorScreen(
                         style = Type.Small.copy(color = Palette.TextDim, fontSize = 11.sp), maxLines = 1,
                         modifier = Modifier.padding(start = 10.dp).weight(1f),
                     )
-                    if (media.durationMs > 3_000) {
-                        IconBtn(Ph.Minus, "Afastar", { tlView.durationMs = media.durationMs; tlView.zoomAt(1 / 1.6f, ((position - tlView.viewStart).toFloat() / tlView.visible()).coerceIn(0f, 1f)) }, size = 34.dp)
-                        IconBtn(Ph.Plus, "Aproximar", { tlView.durationMs = media.durationMs; tlView.zoomAt(1.6f, ((position - tlView.viewStart).toFloat() / tlView.visible()).coerceIn(0f, 1f)) }, size = 34.dp)
-                    }
                     IconBtn(Ph.Repeat, "Repetir", vm::toggleLoop, active = u.loop, size = 34.dp)
                 }
                 Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) { Column { track() } }

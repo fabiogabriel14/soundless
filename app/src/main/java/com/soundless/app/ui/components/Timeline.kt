@@ -177,6 +177,7 @@ fun Timeline(
     onClipDrag: ((k: Int, part: Int, dms: Long, begin: Boolean) -> Unit)? = null,
 ) {
     val clipsNow by rememberUpdatedState(clips)
+    val posNow by rememberUpdatedState(positionMs)
     val clipSel by rememberUpdatedState(clipSelected)
     val clipSelect by rememberUpdatedState(onClipSelect)
     val clipDrag by rememberUpdatedState(onClipDrag)
@@ -232,7 +233,7 @@ fun Timeline(
                         val vis = visible()
                         fun msAt(x: Float) = viewStart + (x / size.width * vis).toLong()
                         // toque numa alça de corte: ajuste fino
-                        handleTap?.let { ht ->
+                        if (false) handleTap?.let { ht ->
                             val tolH = 18.dp.toPx() / size.width * vis
                             val (ts, te) = trimNow
                             val at = msAt(o.x)
@@ -246,7 +247,7 @@ fun Timeline(
                                 val b = (clipsNow[i].endMs - viewStart).toFloat() / vis * size.width
                                 o.x >= a - 4f && o.x <= max(b, a + 20.dp.toPx()) + 4f
                             }
-                            if (k != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); cs(k); seek(clipsNow[k].startMs); return@detectTapGestures }
+                            if (k != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); cs(k); seek(msAt(o.x).coerceIn(0, dur)); return@detectTapGestures }
                             if (clipSel >= 0) cs(-1)
                         }
                         // toque no losango de um efeito: abre o ajuste dele
@@ -309,9 +310,11 @@ fun Timeline(
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 return@detectDragGestures
                             }
+                            // a agulha (ou a régua) arrasta o cursor; no resto, com zoom, arrastar rola
+                            val px = (posNow - viewStart).toFloat() / vis * size.width
                             dragging.intValue = when {
-                                abs(o.x - xs) < grab && abs(o.x - xs) <= abs(o.x - xe) -> 1
-                                abs(o.x - xe) < grab -> 2
+                                abs(o.x - px) < grab -> 3
+                                editLayout && o.y < bandTop(true, density) + 4.dp.toPx() -> 3
                                 zoom > 1.01f -> 4
                                 else -> 3
                             }
@@ -445,13 +448,6 @@ fun Timeline(
                         drawContext.canvas.nativeCanvas.drawText(c.label, lx, ly, wordLabel)
                     }
                     if (on) {
-                        // pontas: pegadores grossos
-                        val hw = 9.dp.toPx()
-                        val edges = if (c.endEdge) listOf(a, b) else listOf(a)
-                        for (hx in edges) {
-                            drawRoundRect(col, Offset(hx - hw / 2, top - 1f), Size(hw, bot - top + 2f), CornerRadius(3.dp.toPx()))
-                            drawLine(Palette.Bg, Offset(hx, (top + bot) / 2 - 6.dp.toPx()), Offset(hx, (top + bot) / 2 + 6.dp.toPx()), 1.5.dp.toPx())
-                        }
                         // bolinhas grandes: fim da entrada e começo da saída
                         for (m in listOfNotNull(c.inEnd, c.outStart)) {
                             val kx = x(m).coerceIn(a, b)
@@ -513,19 +509,9 @@ fun Timeline(
             if (trimmed) {
                 drawRoundRect(Palette.Signal.copy(alpha = 0.7f), Offset(xs, 0.5f), Size(xe - xs, h - 1f), CornerRadius(6.dp.toPx()), style = Stroke(1.5.dp.toPx()))
             }
-            val handleW = 7.dp.toPx()
-            listOf(xs to 1, xe to 2).forEach { (hx, id) ->
-                if (hx < -handleW || hx > w + handleW) return@forEach
-                val active = dragging.intValue == id
-                val col = if (trimmed || active) Palette.Signal else Palette.TextFaint
-                val left = if (id == 1) hx else hx - handleW
-                drawRoundRect(col, Offset(left, 0f), Size(handleW, h), CornerRadius(3.dp.toPx()))
-                drawLine(Palette.Bg, Offset(left + handleW / 2, h * 0.38f), Offset(left + handleW / 2, h * 0.62f), 1.5.dp.toPx())
-            }
-
             if (peaks != null && playX in 0f..w) {
-                drawLine(Palette.Text, Offset(playX, 0f), Offset(playX, h), 1.5.dp.toPx())
-                drawCircle(Palette.Text, 3.5.dp.toPx(), Offset(playX, 2.dp.toPx()))
+                drawLine(Palette.Text, Offset(playX, 0f), Offset(playX, h), 2.dp.toPx())
+                drawCircle(Palette.Text, if (editLayout) 6.dp.toPx() else 3.5.dp.toPx(), Offset(playX, if (editLayout) 6.dp.toPx() else 2.dp.toPx()))
             }
         }
 
