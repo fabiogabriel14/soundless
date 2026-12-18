@@ -109,7 +109,7 @@ fun CutTools(
             TextCutTool(vm, u, words, positionMs, onSeek, onNeedSubtitles, Modifier.weight(1f))
             return@Column
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(remember(tool) { androidx.compose.foundation.ScrollState(0) }).padding(horizontal = 16.dp, vertical = 10.dp)) {
             Summary(u)
             if (u.cuts.marks.isNotEmpty()) {
                 Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {

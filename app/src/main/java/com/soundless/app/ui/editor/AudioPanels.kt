@@ -65,20 +65,31 @@ private enum class AudioTool(val label: String, val icon: androidx.compose.ui.gr
     Voice("Mixer de voz", Ph.Equalizer),
 }
 
-/** Ambientes, na ordem do mais comum. Cada um aplica um modelo de limpeza pronto. */
-private val Ambients = listOf(
-    Triple("studio", "Padrão", "Voz limpa e nítida"),
-    Triple("natural", "Natural", "Deixa um pouco do ambiente"),
-    Triple("street", "Rua e vento", "Trânsito, vento, rua"),
-    Triple("room", "Sala com eco", "Cômodos vazios"),
-    Triple("nt_fan", "Ventilador e chiado", "Ar, ventilador, chuva"),
-    Triple("nt_crowd", "Bar e restaurante", "Gente falando atrás"),
-    Triple("nt_drill", "Barulho alto", "Obra, latidos, buzina"),
-    Triple("nt_hum", "Zumbido elétrico", "Hum e chiado de cabo"),
-    Triple("nt_keys", "Cliques", "Teclado e mouse"),
-    Triple("interview", "Entrevista", "Duas ou mais vozes"),
-    Triple("max", "Áudio muito sujo", "Limpeza máxima"),
-)
+/** Três níveis de limpeza: cada um soa claramente diferente. */
+private val Levels = listOf("leve", "studio", "forte")
+
+/** Leve, Padrão e Forte lado a lado; vento e eco somam por cima sem trocar o nível. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun LevelPicker(vm: EditorViewModel, selected: String?, s: CleanSettings) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Levels.mapNotNull { id -> BuiltInPresets.all.firstOrNull { it.id == id } }.forEach { p ->
+            val on = selected == p.id || (selected == null && s.reductionDb == p.settings.reductionDb)
+            ChoiceCard(p.name, p.description, on, Modifier.weight(1f)) {
+                val wind = s.highPassHz >= 140f
+                val echo = s.dereverb > 0.05f
+                vm.applyPreset(p, keepMix = true)
+                if (wind || echo) vm.update {
+                    it.copy(
+                        highPassHz = if (wind) 160f else it.highPassHz, lowDb = if (wind) -3f else it.lowDb,
+                        dereverb = if (echo) 0.45f else it.dereverb, roomT60 = 0.8f,
+                    )
+                }
+            }
+        }
+    }
+}
+
 
 /**
  * Aba Áudio em 3 ferramentas, cada uma com UM objetivo:
@@ -107,18 +118,25 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
             // comparar: fixo no topo da limpeza (não rola)
             CompareCard(if (u.monitor == com.soundless.app.core.Monitor.Removed) com.soundless.app.core.Monitor.Processed else u.monitor, vm::setMonitor)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(remember(tool) { androidx.compose.foundation.ScrollState(0) }).padding(horizontal = 16.dp, vertical = 8.dp)) {
             val ai = s.engine != Engine.Off
             val df = s.engine == Engine.DeepFilter
             when (tool) {
                 AudioTool.Clean -> {
-                    Overline("Onde foi gravado?", Modifier.padding(top = 6.dp))
-                    AmbientGrid(vm, u.presetId)
+                    Overline("Quanto limpar", Modifier.padding(top = 6.dp))
+                    LevelPicker(vm, u.presetId, s)
 
-                    Overline("Quanto tirar", Modifier.padding(top = 18.dp))
-                    ParamFader(
-                        "Intensidade", s.reductionDb, 6f..100f, 40f, ::fmtReduction, { v -> vm.update { it.copy(engine = if (it.engine == Engine.Off) Engine.DeepFilter else it.engine, reductionDb = v) } },
-                        hint = "Menos = mais natural.", step = 1f,
+                    Overline("Corrigir também", Modifier.padding(top = 18.dp))
+                    val wind = s.highPassHz >= 140f
+                    Toggle("Vento ou trânsito", wind, { on ->
+                        vm.update { it.copy(highPassHz = if (on) 160f else 80f, lowDb = if (on) -3f else 0f) }
+                    }, hint = "Tira o ronco grave e os estouros de vento no microfone.")
+                    Toggle("Eco da sala", s.dereverb > 0.05f, { on ->
+                        vm.update { it.copy(dereverb = if (on) 0.45f else 0f, roomT60 = 0.8f) }
+                    }, hint = "Cômodos vazios e banheiros.")
+                    Text(
+                        "Gente conversando ou música atrás? Use “Separar a voz” logo abaixo: a IA tira tudo que não é a sua voz.",
+                        style = Type.Small, modifier = Modifier.padding(top = 8.dp),
                     )
 
                     Overline("Inteligência artificial", Modifier.padding(top = 18.dp))
@@ -133,8 +151,9 @@ fun AudioTools(vm: EditorViewModel, u: EditorUi, playing: Boolean, modifier: Mod
                     }
                     if (advanced) {
                         ParamFader(
-                            "Tirar eco da sala", s.dereverb, 0f..1f, 0f, { if (it <= 0f) "desl." else pct(it) },
-                            { v -> vm.update { it.copy(dereverb = v) } }, hint = "Salas vazias e banheiros. Use pouco.", step = 0.01f,
+                            "Intensidade (ajuste fino)", s.reductionDb, 6f..100f, 30f, ::fmtReduction,
+                            { v -> vm.update { it.copy(engine = if (it.engine == Engine.Off) Engine.DeepFilter else it.engine, reductionDb = v) } },
+                            hint = "Menos = mais natural.", step = 1f,
                         )
                         Spacer(Modifier.height(8.dp))
                         LearnNoiseCard(vm, u)
@@ -277,20 +296,6 @@ private fun ChoiceCard(title: String, note: String, on: Boolean, modifier: Modif
     }
 }
 
-/** Onde foi gravado: um ambiente por cartão; cada um aplica o modelo de limpeza certo. */
-@OptIn(UnstableApi::class)
-@Composable
-private fun AmbientGrid(vm: EditorViewModel, selected: String?) {
-    val all = BuiltInPresets.all + BuiltInPresets.noiseTypes
-    Ambients.mapNotNull { (id, name, note) -> all.firstOrNull { it.id == id }?.let { Triple(it, name, note) } }.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { (p, name, note) ->
-                ChoiceCard(name, note, p.id == selected, Modifier.weight(1f)) { vm.applyPreset(p, keepMix = true) }
-            }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
-        }
-    }
-}
 
 /**
  * Remove UM barulho específico: o usuário põe o cursor num trecho só com o barulho
@@ -347,12 +352,13 @@ private fun PresetRow(vm: EditorViewModel, selected: String?, user: List<Preset>
     var renaming by remember { mutableStateOf<Preset?>(null) }
     var deleting by remember { mutableStateOf<Preset?>(null) }
 
-    if (selected == null) Overline("Ajustes personalizados (não salvos)", color = Palette.Signal)
+    if (selected == null) Text("Ajustes personalizados, ainda não salvos.", style = Type.Small.copy(color = Palette.Signal))
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.padding(top = 10.dp),
     ) {
-        items(BuiltInPresets.all + user, key = { it.id }) { p ->
+        // só os ajustes salvos por você (os níveis prontos já estão em "Quanto limpar")
+        items(user, key = { it.id }) { p ->
             val on = p.id == selected
             Column(
                 Modifier

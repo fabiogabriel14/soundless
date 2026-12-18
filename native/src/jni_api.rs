@@ -71,6 +71,8 @@ pub extern "system" fn Java_com_soundless_app_engine_NativeDenoiser_nativeSetPar
     t60: jfloat,
     stereo: jni::sys::jboolean,
     delta: jni::sys::jboolean,
+    focus: jfloat,
+    voice_ref_db: jfloat,
 ) {
     if let Some(x) = handle(h) {
         let _ = catch_unwind(AssertUnwindSafe(|| {
@@ -86,6 +88,8 @@ pub extern "system" fn Java_com_soundless_app_engine_NativeDenoiser_nativeSetPar
                 t60,
                 stereo: stereo != 0,
                 delta: delta != 0,
+                focus,
+                voice_ref_db,
             })
         }));
     }

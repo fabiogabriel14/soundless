@@ -37,6 +37,7 @@ fn main() {
     let p = Params {
         engine: eng, atten_lim_db: f(4, 100.0), min_db_thresh: f(5, -15.0), pf_beta: f(6, 0.0),
         max_db_erb_thresh: f(7, 35.0), max_db_df_thresh: f(7, 35.0), dereverb: f(8, 0.0), stereo: false,
+        focus: f(9, 0.0), voice_ref_db: f(10, -100.0),
         ..Default::default()
     };
     let x = read_wav(&a[1]);

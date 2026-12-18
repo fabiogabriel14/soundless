@@ -126,13 +126,25 @@ data class Preset(
 
 object BuiltInPresets {
     val all = listOf(
+        // Padrão: tira bem o fundo sem realçar agudos (realce de agudos deixava o que sobra
+        // do ruído com som metálico)
         Preset(
-            "studio", "Estúdio", "Voz de podcast: ruído zerado, presença e volume nivelado.",
+            "studio", "Padrão", "Voz limpa, fundo bem baixo.",
             CleanSettings(
-                reductionDb = 40f, highPassHz = 85f, deEss = 30f,
-                lowDb = 1.5f, mudDb = -3f, presenceDb = 3f, airDb = 2f,
-                leveling = 60f, outputGainDb = 1f,
+                reductionDb = 30f, highPassHz = 80f, deEss = 15f,
+                mudDb = -2f, presenceDb = 1.5f,
+                leveling = 35f, outputGainDb = 0.5f,
             ),
+            true,
+        ),
+        Preset(
+            "leve", "Leve", "Tira o chiado e deixa um pouco do ambiente.",
+            CleanSettings(reductionDb = 14f, highPassHz = 70f, leveling = 15f),
+            true,
+        ),
+        Preset(
+            "forte", "Forte", "Só a sua voz. Para lugares muito barulhentos.",
+            CleanSettings(reductionDb = 100f, highPassHz = 100f, gateDb = -58f, mudDb = -2f, presenceDb = 1.5f, leveling = 35f),
             true,
         ),
         Preset(

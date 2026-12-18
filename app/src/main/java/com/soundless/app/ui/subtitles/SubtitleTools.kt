@@ -163,13 +163,16 @@ fun SubtitleTools(
         // (fica também com o teclado aberto: é nela que está o campo sendo digitado; se sumisse,
         // o campo perdia o foco e o teclado fechava na hora)
         if (tool == SubTool.Text && selected != null && selected in doc.words.indices) TextWordBar(vm, doc, selected)
-        // prévia fixa (não rola junto) nas ferramentas de visual: dá para ver o resultado enquanto ajusta
-        if (!compact && tool in setOf(SubTool.Effects, SubTool.Style, SubTool.Color, SubTool.Font)) {
+        // prévia fixa só quando o vídeo não mostra nenhuma legenda neste ponto (senão o próprio
+        // vídeo já é a prévia, e a faixa só ocuparia espaço)
+        val showingNow = remember(doc, positionMs / 200) { doc.cues().any { positionMs >= it.startMs && positionMs < it.endMs } }
+        if (!compact && !showingNow && tool in setOf(SubTool.Effects, SubTool.Style, SubTool.Color, SubTool.Font)) {
             val sample = remember(doc, selected) { previewSample(doc, selected) }
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { EffectPreview(vm, sample) }
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            // cada ferramenta abre sempre do começo
+            Modifier.weight(1f).verticalScroll(remember(tool) { androidx.compose.foundation.ScrollState(0) }).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             (u.phase as? SubPhase.Working)?.let { WorkingCard(it, vm::cancel) }
@@ -503,7 +506,8 @@ private fun TextTool(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int?, p
     val cues = remember(doc) { doc.cues() }
     Hint("Todas as legendas do vídeo, na ordem. Toque numa palavra para corrigir ou apagar só ela da legenda (o som não muda). ✂ separa, “Juntar” une com a de baixo. Para cortar o vídeo apagando falas, use Cortes → Pelo texto.")
     // navegação: qual legenda está tocando (ou a da palavra escolhida) e as vizinhas
-    var follow by rememberSaveable { mutableStateOf(true) }
+    // abre do começo da lista; "Seguir o vídeo" acompanha a fala só se for ligado
+    var follow by rememberSaveable { mutableStateOf(false) }
     val cur = cues.indexOfFirst { selected != null && selected in it.wordIdx }.takeIf { it >= 0 }
         ?: cues.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1247,7 +1251,7 @@ private fun EffectPreview(vm: SubtitlesViewModel, sample: SubtitleDoc) {
     val loop = rememberInfiniteTransition(label = "fx")
     val t by loop.animateFloat(0f, 2600f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "t")
     Box(
-        Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp))
             .videoBackdrop(vm),
     ) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -1497,7 +1501,8 @@ private fun LyricTool(vm: SubtitlesViewModel, v: com.soundless.app.core.LyricVid
 @Composable
 internal fun SourcePicker(selected: SubSource?, music: Boolean, onPick: (SubSource) -> Unit) {
     Overline("Qual áudio usar para escrever as legendas?")
-    val opts = if (music) SubSource.entries.toList() else listOf(SubSource.Original, SubSource.Treated, SubSource.Voice)
+    // duas escolhas: o som como foi gravado ou o som limpo (a separação de voz fica na aba Áudio)
+    val opts = listOf(SubSource.Original, SubSource.Treated)
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         opts.forEach { o ->
             val on = selected == o

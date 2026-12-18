@@ -38,9 +38,10 @@ sealed interface SubPhase {
 /** O que o arrasto na prévia move. */
 /** Áudio usado só para transcrever (a exportação não muda). */
 enum class SubSource(val key: String, val label: String, val detail: String) {
-    Original("original", "Áudio original", "Exatamente o som do vídeo enviado, sem a limpeza."),
-    Treated("tratado", "Áudio tratado", "O som depois da limpeza e dos ajustes do projeto."),
-    Voice("voz", "Só a voz", "Separa a voz da música antes de escrever. Para clipes e músicas."),
+    Original("original", "Áudio original", "O som do vídeo como foi gravado."),
+    Treated("tratado", "Áudio limpo", "O som depois da limpeza do projeto."),
+    /** Só para abrir projetos antigos (a opção não aparece mais). */
+    Voice("voz", "Só a voz", "Voz separada da música."),
 }
 
 enum class MoveScope(val label: String, val short: String, val hint: String) {

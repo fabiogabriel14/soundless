@@ -35,6 +35,8 @@ object NativeDenoiser {
         t60: Float,
         stereo: Boolean,
         delta: Boolean,
+        focus: Float,
+        voiceRefDb: Float,
     )
 
     /** Processa [frames] quadros intercalados. Retorna quadros escritos em [output]. */
@@ -61,6 +63,8 @@ object NativeDenoiser {
             s.roomT60,
             s.stereo,
             monitor == Monitor.Removed,
+            0f,
+            -100f,
         )
     }
 

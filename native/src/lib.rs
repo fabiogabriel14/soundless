@@ -72,6 +72,13 @@ pub struct Params {
     pub stereo: bool,
     /// Se true, a saída é só o que foi removido (original − processado).
     pub delta: bool,
+    /// 0..1: foco na voz principal. Quando ela não está falando, o resto que a IA deixou
+    /// passar (música, vozes ao fundo, chiado com cara de metal) vira só o ambiente
+    /// original bem baixo. 0 = desligado.
+    pub focus: f32,
+    /// Nível típico da voz principal no arquivo (dBFS), medido antes pelo app.
+    /// Abaixo de -99 = aprende sozinho durante a reprodução.
+    pub voice_ref_db: f32,
 }
 
 impl Default for Params {
@@ -88,6 +95,8 @@ impl Default for Params {
             t60: 0.6,
             stereo: true,
             delta: false,
+            focus: 0.0,
+            voice_ref_db: -100.0,
         }
     }
 }
@@ -246,6 +255,11 @@ pub struct Core {
     total_in: u64,
     total_out: u64,
     pub last_lsnr: f32,
+    /// Presença da voz principal (0..1), suavizada.
+    presence: f32,
+    /// Nível da voz principal aprendido durante a reprodução (dBFS).
+    auto_ref: f32,
+    lsnr_s: f32,
 }
 
 unsafe impl Send for Core {}
@@ -293,6 +307,9 @@ impl Core {
             total_in: 0,
             total_out: 0,
             last_lsnr: 0.0,
+            presence: 1.0,
+            auto_ref: -24.0,
+            lsnr_s: 0.0,
         };
         c.set_params(Params::default());
         Ok(c)
@@ -331,6 +348,8 @@ impl Core {
         }
         self.side_gain.iter_mut().for_each(|x| *x = 1.0);
         self.derev.reset();
+        self.presence = 1.0;
+        self.lsnr_s = 0.0;
         self.skip = self.latency;
         self.total_in = 0;
         self.total_out = 0;
@@ -397,6 +416,35 @@ impl Core {
         self.stft.analyze(&self.hist_w, &mut self.sw);
         self.stft.analyze(&self.hist_d, &mut self.sd);
         self.derev.process(&mut self.sw, p.dereverb, p.t60);
+
+        // foco na voz principal: sem ela, o resíduo da IA dá lugar ao ambiente original baixinho
+        if p.focus > 0.0 && !p.delta && self.active != Engine::Off {
+            let e: f32 = self.hist_w.iter().map(|v| v * v).sum::<f32>() / WIN as f32;
+            let lvl = 10.0 * (e + 1e-12).log10();
+            self.lsnr_s = 0.7 * self.lsnr_s + 0.3 * self.last_lsnr;
+            let r = if p.voice_ref_db > -99.0 {
+                p.voice_ref_db
+            } else {
+                if self.lsnr_s > 12.0 {
+                    let a = if lvl > self.auto_ref { 0.06 } else { 0.003 };
+                    self.auto_ref += a * (lvl - self.auto_ref);
+                }
+                self.auto_ref
+            };
+            let f = p.focus.clamp(0.0, 1.0);
+            // começa a fechar a (r - abaixo) dB e fecha de vez 10 dB depois
+            let below = 22.0 - 10.0 * f;
+            let t_level = ((lvl - (r - below - 10.0)) / 10.0).clamp(0.0, 1.0);
+            let t_snr = ((self.lsnr_s + 2.0) / 12.0).clamp(0.0, 1.0);
+            let target = t_level * (1.0 - f + f * t_snr);
+            let k = if target > self.presence { 0.5 } else { 0.06 };
+            self.presence += k * (target - self.presence);
+            let floor = if p.atten_lim_db >= 99.0 { 0.0 } else { 10f32.powf(-p.atten_lim_db / 20.0) };
+            let g = self.presence;
+            for k in 0..NF {
+                self.sw[k] = self.sw[k] * g + self.sd[k] * ((1.0 - g) * floor);
+            }
+        }
 
         let mix = p.mix.clamp(0.0, 1.0);
         let stereo = ch == 2 && p.stereo;
