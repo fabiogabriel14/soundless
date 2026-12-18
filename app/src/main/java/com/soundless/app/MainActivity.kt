@@ -288,8 +288,14 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.soundless.app.media.AppForeground.visible.value = true
+    }
+
     override fun onStop() {
         super.onStop()
+        com.soundless.app.media.AppForeground.visible.value = false
         vm.player.pause()
     }
 

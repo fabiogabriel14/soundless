@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -401,6 +402,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
     private var uri: Uri? = null
     private var job: Job? = null
+    /** Última fonte de áudio escolhida: o "Tentar de novo" usa a mesma, sem perguntar outra vez. */
+    private var lastSource: SubSource? = null
     private var saveJob: Job? = null
     private val undo = ArrayDeque<SubtitleDoc>()
     private val redo = ArrayDeque<SubtitleDoc>()
@@ -466,7 +469,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun generate(media: MediaInfo, settings: CleanSettings, trim: TrimRange) {
         val u = _ui.value
-        val source = u.audioSource ?: return   // a escolha é obrigatória
+        val source = u.audioSource ?: lastSource ?: SubSource.Treated
+        lastSource = source
         _ui.update { it.copy(audioSource = null) }   // na próxima vez, pergunta de novo
         job?.cancel()
         job = viewModelScope.launch {
@@ -492,9 +496,28 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                     srcSettings = CleanSettings().copy(engine = com.soundless.app.core.Engine.Off)
                 }
                 val musicOn = source == SubSource.Voice
-                val res = transcriber.run(srcMedia, srcSettings, trim, model, models.file(model), u.language, if (model.isParakeet) com.soundless.app.subtitles.Translation.None else u.translation, music = musicOn, original = source == SubSource.Original) { label, p ->
-                    _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
+                // Com o app minimizado, o Android pode tomar o decodificador de áudio de volta.
+                // Nesse caso esperamos o app voltar para a frente e continuamos sozinhos.
+                var attempt = 0
+                var got: com.soundless.app.subtitles.Transcriber.Result? = null
+                while (got == null) {
+                    try {
+                        got = transcriber.run(srcMedia, srcSettings, trim, model, models.file(model), u.language, if (model.isParakeet) com.soundless.app.subtitles.Translation.None else u.translation, music = musicOn, original = source == SubSource.Original) { label, p ->
+                            _ui.update { it.copy(phase = SubPhase.Working(label, p)) }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        if (++attempt > 3 || !interrupted(e)) throw e
+                        com.soundless.app.data.ErrorLog.record("Legendas interrompidas (tentando de novo)", e)
+                        if (!com.soundless.app.media.AppForeground.visible.value) {
+                            _ui.update { it.copy(phase = SubPhase.Working("Pausado: volte para o app para continuar", 0f)) }
+                            com.soundless.app.media.AppForeground.visible.first { it }
+                        }
+                        delay(400)
+                    }
                 }
+                val res = got!!
                 if (res.words.isEmpty()) {
                     _ui.update { it.copy(phase = SubPhase.Error("Não encontrei fala neste trecho.")) }
                     return@launch
@@ -531,11 +554,24 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
                 val msg = when (e) {
                     is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException ->
                         "Sem conexão com a internet para baixar o modelo (só precisa na primeira vez). Conecte e tente de novo."
-                    else -> e.message ?: "Falha ao gerar legendas"
+                    else -> e.message?.takeIf { it.isNotBlank() && !interrupted(e) }
+                        ?: "A legenda parou no meio (o Android pode interromper o app minimizado). Toque em Tentar de novo."
                 }
                 _ui.update { it.copy(phase = SubPhase.Error(msg)) }
             }
         }
+    }
+
+    /** Falha por o Android ter tomado o decodificador ou o processamento (app em segundo plano). */
+    private fun interrupted(e: Throwable): Boolean {
+        var t: Throwable? = e
+        while (t != null) {
+            if (t is android.media.MediaCodec.CodecException || t.message.isNullOrBlank() ||
+                t.message?.contains("codec", ignoreCase = true) == true ||
+                t.message?.contains("reclaim", ignoreCase = true) == true) return true
+            t = t.cause
+        }
+        return false
     }
 
     fun cancel() {
