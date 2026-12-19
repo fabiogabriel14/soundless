@@ -112,7 +112,6 @@ fun EditorScreen(
     val su by subs.ui.collectAsState()
     val media = u.media ?: return
     var tab by rememberSaveable { mutableStateOf(0) }
-    BackHandler { if (su.selected != null) subs.select(null) else onBack() }
     LaunchedEffect(media.uri) { subs.attach(media) }
     // as legendas alimentam os cortes de vícios, o zoom nas ênfases e o volume da música
     LaunchedEffect(su.doc) { vm.onSubtitles(su.doc) }
@@ -215,8 +214,9 @@ fun EditorScreen(
     LaunchedEffect(panel) { tab = panel?.tab ?: -1 }
     var selTrack by remember { mutableStateOf<Track?>(null) }
     var capSel by remember { mutableStateOf<Int?>(null) }
-    var capEdit by remember { mutableStateOf(false) }
-    LaunchedEffect(panel) { if (panel != EditorPanel.Captions) capEdit = false }
+    // ferramenta em que o menu Legendas abre (palavra tocada: "Text"; som: "Sounds")
+    var capStart by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(panel) { if (panel != EditorPanel.Captions) capStart = null }
     // bloco sendo arrastado: só na tela até soltar (o cálculo pesado roda uma vez no fim)
     var fxDraft by remember { mutableStateOf<Pair<Int, com.soundless.app.core.CamFx>?>(null) }
     var sndDraft by remember { mutableStateOf<Pair<Int, com.soundless.app.core.SubSound>?>(null) }
@@ -237,7 +237,7 @@ fun EditorScreen(
         if (ts?.track == Track.Captions) cues.getOrNull(ts.index)?.let {
             // legenda tocada: direto para a edição da palavra (sem passo intermediário)
             subs.select(it.wordIdx.first())
-            capEdit = true
+            capStart = "Text"
             panel = EditorPanel.Captions
         }
         if (ts != null) vm.player.pause()
@@ -289,7 +289,7 @@ fun EditorScreen(
                 when (t) {
                     Track.Camera -> panel = EditorPanel.Camera
                     Track.Captions -> panel = EditorPanel.Captions
-                    Track.Sounds -> panel = EditorPanel.Sounds
+                    Track.Sounds -> { capStart = "Sounds"; panel = EditorPanel.Captions }
                     Track.Music -> panel = EditorPanel.Music
                     else -> Unit
                 }
@@ -324,7 +324,7 @@ fun EditorScreen(
                 onAction = { a ->
                     when (a) {
                         ClipAction.Adjust -> panel = when (ts.track) {
-                            Track.Camera -> EditorPanel.Camera; Track.Sounds -> EditorPanel.Sounds
+                            Track.Camera -> EditorPanel.Camera; Track.Sounds -> { capStart = "Sounds"; EditorPanel.Captions }
                             Track.Captions -> EditorPanel.Captions; Track.Music -> EditorPanel.Music; else -> null
                         }
                         ClipAction.Speed -> panel = EditorPanel.Speed
@@ -356,8 +356,8 @@ fun EditorScreen(
         val closeOrBack: (Float) -> Unit = { v ->
             scope.launch {
                 if (drag.value > with(dens) { 70.dp.toPx() } || v > 900f) {
-                    drag.animateTo(drag.value + with(dens) { 400.dp.toPx() }, androidx.compose.animation.core.tween(160))
-                    panel = null; drag.snapTo(0f)
+                    // fecha a partir de onde o dedo largou (sem voltar ao topo antes de descer)
+                    panel = null
                 } else drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
             }
         }
@@ -388,8 +388,7 @@ fun EditorScreen(
                     EditorPanel.Cuts -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { panel = EditorPanel.Captions }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, only = setOf("Text", "Auto"))
                     EditorPanel.Camera -> CutTools(vm, u, onSeek = vm::seekTo, onNeedSubtitles = { panel = EditorPanel.Captions }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, only = setOf("Effects"))
                     EditorPanel.Format -> CutTools(vm, u, onSeek = vm::seekTo, onNeedSubtitles = {}, modifier = Modifier.fillMaxSize(), only = setOf("Frame"))
-                    EditorPanel.Captions -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks, exclude = setOf("Sounds"), start = if (capEdit) "Text" else null)
-                    EditorPanel.Sounds -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks, only = "Sounds")
+                    EditorPanel.Captions -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks, start = capStart)
                     EditorPanel.Music -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
                     EditorPanel.Speed -> trackSel?.takeIf { it.track == Track.Camera }?.let { ts ->
                         u.cuts.fx.getOrNull(ts.index)?.let { f -> SpeedPanel(f) { nx -> vm.changeFx(ts.index) { nx } } }
@@ -398,6 +397,19 @@ fun EditorScreen(
             }
         }
     }
+    // voltar do celular, passo a passo: fecha o menu, tira a seleção, avisa, e só então sai
+    var exitArmed by remember { mutableStateOf(false) }
+    LaunchedEffect(exitArmed) { if (exitArmed) { kotlinx.coroutines.delay(2500); exitArmed = false } }
+    BackHandler {
+        when {
+            panel != null -> panel = null
+            su.selected != null && trackSel == null -> subs.select(null)
+            trackSel != null -> select(null)
+            !exitArmed -> exitArmed = true
+            else -> onBack()
+        }
+    }
+
     // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no painel de Áudio)
     LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
 
@@ -460,6 +472,18 @@ fun EditorScreen(
             }
         }
     }
+    androidx.compose.animation.AnimatedVisibility(
+        exitArmed,
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+        exit = androidx.compose.animation.fadeOut(),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
+    ) {
+        Text(
+            "Volte de novo para sair do editor",
+            style = Type.Label,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xF02A2A2E)).padding(horizontal = 18.dp, vertical = 10.dp),
+        )
+    }
     }
 }
 
@@ -487,7 +511,6 @@ enum class EditorPanel(val title: String, val icon: androidx.compose.ui.graphics
     Cuts("Cortes", Ph.Scissors, 1),
     Camera("Câmera", Ph.Sparkle, 1, videoOnly = true),
     Captions("Legendas", Ph.Subtitles, 2),
-    Sounds("Sons", Ph.SpeakerSimpleHigh, 2),
     Music("Música", Ph.MusicNotes, 3),
     Format("Formato", Ph.FrameCorners, 1, videoOnly = true),
     /** Velocidade de um efeito selecionado (não aparece na barra). */
