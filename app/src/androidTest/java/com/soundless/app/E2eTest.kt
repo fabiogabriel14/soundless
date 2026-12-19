@@ -1531,18 +1531,22 @@ class E2eTest {
                 var found = dev.findObject(androidx.test.uiautomator.By.textContains("Aproxima e volta"))
                 // sobe um pouco; se passou do ponto, desce aos poucos até o cartão aparecer inteiro
                 for (dy in listOf(-8, 4, 4, 4, 4, 4)) {
-                    if (found != null && found!!.visibleBounds.height() >= 10) break
+                    if (found != null && runCatching { found!!.visibleBounds.height() >= 10 }.getOrDefault(false)) break
                     val y0 = dev.displayHeight * 78 / 100
                     dev.swipe(dev.displayWidth / 2, y0, dev.displayWidth / 2, y0 + dev.displayHeight * dy / 100, 150); Thread.sleep(700)
                     found = dev.findObject(androidx.test.uiautomator.By.textContains("Aproxima e volta"))
                 }
-                if (found?.let { it.click(); true } == true) {
+                if (found?.let { runCatching { it.click(); true }.getOrDefault(false) } == true) {
                     Thread.sleep(1500); shot("02c_zoom_colocado")
                     if (runCatching { dev.findObject(androidx.test.uiautomator.By.textContains("Forte 135")).click(); true }.getOrDefault(false)) { Thread.sleep(1200); shot("02d_zoom_forte") }
                 }
                 // fecha o painel: o efeito aparece como bloco na faixa Câmera
                 dev.findObject(androidx.test.uiautomator.By.desc("Pronto"))?.click(); Thread.sleep(900)
                 shot("02e_faixas_com_efeito")
+                // arrastar na parte de baixo das faixas (sem bloco) rola a linha do tempo
+                val yb = dev.displayHeight * 80 / 100
+                dev.swipe(dev.displayWidth * 7 / 10, yb, dev.displayWidth * 3 / 10, yb, 40); Thread.sleep(700)
+                shot("02f_faixas_roladas")
             }
         }
         if (tap("Música")) shot("03_musica")
