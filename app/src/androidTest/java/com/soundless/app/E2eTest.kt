@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import java.io.File
+import com.soundless.app.ui.editor.withTotal
 import kotlin.math.abs
 import kotlin.math.sqrt
 
