@@ -1547,6 +1547,11 @@ class E2eTest {
                 val yb = dev.displayHeight * 80 / 100
                 dev.swipe(dev.displayWidth * 7 / 10, yb, dev.displayWidth * 3 / 10, yb, 40); Thread.sleep(700)
                 shot("02f_faixas_roladas")
+                // tocar num cartão de legenda na faixa: abre o menu Legendas na palavra, pronto para corrigir
+                dev.click(dev.displayWidth * 16 / 100, dev.displayHeight * 523 / 640); Thread.sleep(1500)
+                shot("02g_legenda_tocada")
+                log("menu legenda aberto? " + (dev.findObject(androidx.test.uiautomator.By.text("Legendas")) != null) + " campo: " + (dev.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText")) != null))
+                dev.pressBack(); Thread.sleep(600); dev.pressBack(); Thread.sleep(600)
             }
         }
         if (tap("Música")) shot("03_musica")
