@@ -138,6 +138,8 @@ fun SubtitleTools(
     only: String? = null,
     /** Ferramentas que ficam de fora (têm o seu próprio botão no editor). */
     exclude: Set<String> = emptySet(),
+    /** Abre nesta ferramenta (com a barra normal), ex.: "Text" para corrigir a palavra tocada. */
+    start: String? = null,
 ) {
     val u by vm.ui.collectAsState()
     val doc = u.doc
@@ -153,7 +155,8 @@ fun SubtitleTools(
             return@Column
         }
         val fixed = only?.let { n -> SubTool.entries.firstOrNull { it.name == n } }
-        var tool by rememberSaveable(only) { mutableStateOf(fixed ?: if (u.dynamicApplied) SubTool.Dynamic else SubTool.Text) }
+        val startTool = start?.let { n -> SubTool.entries.firstOrNull { it.name == n } }
+        var tool by rememberSaveable(only, start) { mutableStateOf(fixed ?: startTool ?: if (u.dynamicApplied) SubTool.Dynamic else SubTool.Text) }
         LaunchedEffect(tool) { vm.setEditingHook(tool == SubTool.Hook) }
         val selected = u.selected?.takeIf { it in doc.words.indices }
 

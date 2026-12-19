@@ -13,6 +13,8 @@ import com.soundless.app.ui.theme.glass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -213,6 +215,11 @@ fun EditorScreen(
     LaunchedEffect(panel) { tab = panel?.tab ?: -1 }
     var selTrack by remember { mutableStateOf<Track?>(null) }
     var capSel by remember { mutableStateOf<Int?>(null) }
+    var capEdit by remember { mutableStateOf(false) }
+    LaunchedEffect(panel) { if (panel != EditorPanel.Captions) capEdit = false }
+    // bloco sendo arrastado: só na tela até soltar (o cálculo pesado roda uma vez no fim)
+    var fxDraft by remember { mutableStateOf<Pair<Int, com.soundless.app.core.CamFx>?>(null) }
+    var sndDraft by remember { mutableStateOf<Pair<Int, com.soundless.app.core.SubSound>?>(null) }
     val sounds = su.doc?.sounds.orEmpty()
     val cues = remember(su.doc) { su.doc?.cues().orEmpty() }
     val trackSel: TrackSel? = when (selTrack) {
@@ -227,7 +234,12 @@ fun EditorScreen(
         vm.fxSel.intValue = if (ts?.track == Track.Camera) ts.index else -1
         subs.soundSel.intValue = if (ts?.track == Track.Sounds) ts.index else -1
         capSel = if (ts?.track == Track.Captions) ts.index else null
-        if (ts?.track == Track.Captions) cues.getOrNull(ts.index)?.let { subs.select(it.wordIdx.first()) }
+        if (ts?.track == Track.Captions) cues.getOrNull(ts.index)?.let {
+            // legenda tocada: direto para a edição da palavra (sem passo intermediário)
+            subs.select(it.wordIdx.first())
+            capEdit = true
+            panel = EditorPanel.Captions
+        }
         if (ts != null) vm.player.pause()
     }
     val fxStart = remember { mutableStateOf<com.soundless.app.core.CamFx?>(null) }
@@ -237,11 +249,11 @@ fun EditorScreen(
             Track.Camera -> {
                 if (begin) fxStart.value = u.cuts.fx.getOrNull(ts.index)
                 // a tela não anda durante o arraste: a ponta fica embaixo do dedo
-                fxStart.value?.let { st -> fxDragged(st, part, dms) }?.let { nx -> vm.changeFx(ts.index) { nx } }
+                fxStart.value?.let { st -> fxDragged(st, part, dms) }?.let { nx -> fxDraft = ts.index to nx }
             }
             Track.Sounds -> {
                 if (begin) sndStart.value = sounds.getOrNull(ts.index)
-                sndStart.value?.let { st -> com.soundless.app.ui.subtitles.soundDragged(st, part, dms) }?.let { nx -> subs.changeSound(ts.index) { nx } }
+                sndStart.value?.let { st -> com.soundless.app.ui.subtitles.soundDragged(st, part, dms) }?.let { nx -> sndDraft = ts.index to nx }
             }
             else -> Unit
         }
@@ -258,17 +270,21 @@ fun EditorScreen(
             onSeek = vm::seekTo, onScrub = { on -> if (on) vm.player.pause() },
             trimStart = u.trim.startMs, trimEnd = u.trim.end(media.durationMs), onTrim = vm::setTrim,
             peaks = u.peaks, gaps = removed, thumbs = filmstrip, hasVideo = media.hasVideo,
-            fx = if (media.hasVideo) u.cuts.fx else emptyList(),
+            fx = if (media.hasVideo) u.cuts.fx.let { l -> fxDraft?.let { (k, f) -> l.mapIndexed { i, x -> if (i == k) f else x } } ?: l } else emptyList(),
             captions = cues.map { c ->
                 val d = su.doc!!
                 TrackBlock(c.startMs, c.endMs, c.wordIdx.joinToString(" ") { d.words[it].text.trim() }, Palette.Lilac, endEdge = false)
             },
-            sounds = sounds.map { snd ->
+            sounds = sounds.let { l -> sndDraft?.let { (k, x) -> l.mapIndexed { i, y -> if (i == k) x else y } } ?: l }.map { snd ->
                 val l = com.soundless.app.core.SoundLib.find(snd.src)
                 TrackBlock(snd.atMs, snd.endMs, snd.label, com.soundless.app.ui.subtitles.soundColor(snd), l?.let { snd.atMs + it.syncMs }, snd.src != null || snd.kind.stretch)
             },
             music = musicBlock,
             selected = trackSel, onSelect = ::select, onDrag = onDrag,
+            onDragEnd = { ts ->
+                fxDraft?.let { (k, f) -> vm.changeFx(k) { f } }; fxDraft = null
+                sndDraft?.let { (k, x) -> subs.changeSound(k) { x } }; sndDraft = null
+            },
             onAdd = { t ->
                 when (t) {
                     Track.Camera -> panel = EditorPanel.Camera
@@ -337,29 +353,34 @@ fun EditorScreen(
         val drag = remember { androidx.compose.animation.core.Animatable(0f) }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val dens = androidx.compose.ui.platform.LocalDensity.current
+        val closeOrBack: (Float) -> Unit = { v ->
+            scope.launch {
+                if (drag.value > with(dens) { 70.dp.toPx() } || v > 900f) {
+                    drag.animateTo(drag.value + with(dens) { 400.dp.toPx() }, androidx.compose.animation.core.tween(160))
+                    panel = null; drag.snapTo(0f)
+                } else drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
+            }
+        }
+        val headerDrag = Modifier.draggable(
+            rememberDraggableState { dy -> scope.launch { drag.snapTo((drag.value + dy).coerceAtLeast(0f)) } },
+            androidx.compose.foundation.gestures.Orientation.Vertical,
+            onDragStopped = { v -> closeOrBack(v) },
+        )
         Column(
             mod.offset { androidx.compose.ui.unit.IntOffset(0, drag.value.toInt()) }
                 .shadow(24.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .glass(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), tint = Color(0xF2141417)),
+                .glass(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), tint = Color(0xFC17171A)),
         ) {
-            if (!keyboard) Box(
-                Modifier.fillMaxWidth().height(22.dp)
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragEnd = {
-                                scope.launch {
-                                    if (drag.value > with(dens) { 90.dp.toPx() }) { panel = null; drag.snapTo(0f) }
-                                    else drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
-                                }
-                            },
-                        ) { ch, dy -> ch.consume(); scope.launch { drag.snapTo((drag.value + dy).coerceAtLeast(0f)) } }
-                    },
-                contentAlignment = Alignment.Center,
-            ) { Box(Modifier.width(40.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x59FFFFFF))) }
-            if (!keyboard) Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(p.icon, null, tint = Palette.Signal, modifier = Modifier.size(16.dp))
-                Text(p.title, style = Type.Title, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                IconBtn(Ph.Check, "Pronto", { panel = null }, size = 40.dp)
+            // barrinha e título: puxar (ou dar um puxão) para baixo fecha
+            if (!keyboard) Column(headerDrag) {
+                Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(40.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x59FFFFFF)))
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(p.icon, null, tint = Palette.Signal, modifier = Modifier.size(16.dp))
+                    Text(p.title, style = Type.Title, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    IconBtn(Ph.Check, "Pronto", { panel = null }, size = 40.dp)
+                }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (p) {
@@ -367,7 +388,7 @@ fun EditorScreen(
                     EditorPanel.Cuts -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { panel = EditorPanel.Captions }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, only = setOf("Text", "Auto"))
                     EditorPanel.Camera -> CutTools(vm, u, onSeek = vm::seekTo, onNeedSubtitles = { panel = EditorPanel.Captions }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, only = setOf("Effects"))
                     EditorPanel.Format -> CutTools(vm, u, onSeek = vm::seekTo, onNeedSubtitles = {}, modifier = Modifier.fillMaxSize(), only = setOf("Frame"))
-                    EditorPanel.Captions -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks, exclude = setOf("Sounds"))
+                    EditorPanel.Captions -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks, exclude = setOf("Sounds"), start = if (capEdit) "Text" else null)
                     EditorPanel.Sounds -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks, only = "Sounds")
                     EditorPanel.Music -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
                     EditorPanel.Speed -> trackSel?.takeIf { it.track == Track.Camera }?.let { ts ->
@@ -401,8 +422,19 @@ fun EditorScreen(
                 if (keyboard) 0.22f else if (open != null) 0.32f else 0.40f,
                 androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f), label = "stage",
             )
-            Column(Modifier.padding(horizontal = 12.dp)) { stagePart((screenH * stageH).dp) }
-            if (!keyboard) transport()
+            Box {
+                Column {
+                    Column(Modifier.padding(horizontal = 12.dp)) { stagePart((screenH * stageH).dp) }
+                    if (!keyboard) transport()
+                }
+                // menu aberto: tocar fora dele fecha
+                if (open != null && open != EditorPanel.Captions) Box(
+                    Modifier.matchParentSize().clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { panel = null },
+                )
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.fillMaxSize()) {
                     tracks(Modifier.weight(1f).fillMaxWidth())

@@ -63,6 +63,7 @@ import com.soundless.app.core.Ease
 import com.soundless.app.ui.icons.Ph
 import com.soundless.app.ui.theme.Palette
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -109,6 +110,8 @@ fun MultiTrack(
     onSelect: (TrackSel?) -> Unit,
     /** Arraste de um bloco selecionado: parte (1 começo, 2 fim, 3 corpo), ms desde o começo, primeiro passo. */
     onDrag: (TrackSel, Int, Long, Boolean) -> Unit,
+    /** Fim do arraste de um bloco (aí a edição é gravada de verdade). */
+    onDragEnd: (TrackSel) -> Unit = {},
     /** Toque no convite de uma faixa vazia: adicionar. */
     onAdd: (Track) -> Unit,
     modifier: Modifier = Modifier,
@@ -123,6 +126,8 @@ fun MultiTrack(
     var msPerPx by remember(durationMs) { mutableFloatStateOf(0f) }
     var viewStart by remember(durationMs) { mutableFloatStateOf(0f) }
     var scrubPos by remember { mutableStateOf<Long?>(null) }
+    // pontas do vídeo durante o arraste: só na tela; grava ao soltar (fluido)
+    var trimDraft by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     if (msPerPx <= 0f && widthPx > 1f) msPerPx = (min(dur, 12_000L) / widthPx).coerceAtLeast(1f)
     val mpp = msPerPx.coerceAtLeast(0.5f)
     val pos = scrubPos ?: positionMs
@@ -140,8 +145,9 @@ fun MultiTrack(
 
     val posNow by rememberUpdatedState(pos)
     val sel by rememberUpdatedState(selected)
-    val trimS by rememberUpdatedState(trimStart)
-    val trimE by rememberUpdatedState(trimEnd)
+    val trimS by rememberUpdatedState(trimDraft?.first ?: trimStart)
+    val trimE by rememberUpdatedState(trimDraft?.second ?: trimEnd)
+    val onDragEndNow by rememberUpdatedState(onDragEnd)
     val onTrimNow by rememberUpdatedState(onTrim)
     val onDragNow by rememberUpdatedState(onDrag)
     val onSelectNow by rememberUpdatedState(onSelect)
@@ -209,13 +215,15 @@ fun MultiTrack(
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 fun apply(x: Float, first: Boolean) {
                     when (part) {
-                        11 -> onTrimNow(gms(x).coerceIn(0, trimE - 300), trimE)
-                        12 -> onTrimNow(trimS, gms(x).coerceIn(trimS + 300, dur))
+                        11 -> trimDraft = gms(x).coerceIn(0, trimE - 300) to trimE
+                        12 -> trimDraft = trimS to gms(x).coerceIn(trimS + 300, dur)
                         else -> s?.let { onDragNow(it, part, ((x - x0) * msPerPx.coerceAtLeast(0.5f)).toLong(), first) }
                     }
                 }
                 apply(drag.position.x, true)
                 horizontalDrag(drag.id) { ch -> ch.consume(); apply(ch.position.x, false) }
+                if (part >= 11) { trimDraft?.let { (a, b) -> onTrimNow(a, b) }; trimDraft = null }
+                else s?.let(onDragEndNow)
             }
         }
 
@@ -303,11 +311,11 @@ fun MultiTrack(
                                 }
                             }
                             drawGaps(gaps, w, h) { xOf(it) }
-                            val xs = xOf(trimStart); val xe = xOf(trimEnd)
+                            val xs = xOf(trimS); val xe = xOf(trimE)
                             if (xs > a) drawRect(Color(0xAA000000), Offset(a, 0f), Size(xs - a, h))
                             if (xe < b) drawRect(Color(0xAA000000), Offset(xe, 0f), Size(b - xe, h))
                         }
-                        trimFrame(xOf(trimStart), xOf(trimEnd), h)
+                        trimFrame(xOf(trimS), xOf(trimE), h)
                     }
                 }
                 // ---------- áudio (onda) ----------
@@ -318,18 +326,25 @@ fun MultiTrack(
                         drawRoundRect(Color(0xFF1E2A2A), Offset(a, 0f), Size(b - a, h), CornerRadius(6.dp.toPx()))
                         val p = peaks
                         if (p != null && p.isNotEmpty()) {
-                            val step = 3.dp.toPx()
-                            var x = max(a, 0f)
-                            while (x < min(b, w)) {
-                                val t = viewStart + x * mpp
-                                val v = p[((t / dur) * (p.size - 1)).toInt().coerceIn(0, p.size - 1)]
+                            // barras presas ao tempo (não ao pixel): ao rolar, elas andam junto com o
+                            // conteúdo em vez de trocar de altura a cada quadro (sem tremer)
+                            val stepMs = (3.dp.toPx() * mpp).let { st -> listOf(10f, 20f, 40f, 80f, 160f, 320f, 640f, 1280f, 2560f).firstOrNull { it >= st } ?: st }
+                            val binMs = dur.toFloat() / p.size
+                            var t = (floor(viewStart / stepMs) * stepMs)
+                            val tEnd = viewStart + w * mpp
+                            while (t <= tEnd && t <= dur) {
+                                val i0 = (t / binMs).toInt().coerceIn(0, p.size - 1)
+                                val i1 = ((t + stepMs) / binMs).toInt().coerceIn(i0, p.size - 1)
+                                var v = 0f
+                                for (i in i0..i1) v = max(v, p[i])
+                                val x = xOf(t.toLong())
                                 val bh = (v.coerceIn(0f, 1f) * h * 0.85f).coerceAtLeast(1.5f)
                                 drawLine(Color(0xFF6EE7C8), Offset(x, h / 2 - bh / 2), Offset(x, h / 2 + bh / 2), 1.8.dp.toPx())
-                                x += step
+                                t += stepMs
                             }
                         }
                         drawGaps(gaps, w, h) { xOf(it) }
-                        if (!hasVideo) trimFrame(xOf(trimStart), xOf(trimEnd), h)
+                        if (!hasVideo) trimFrame(xOf(trimS), xOf(trimE), h)
                     }
                 }
 
