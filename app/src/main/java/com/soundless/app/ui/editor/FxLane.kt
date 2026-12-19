@@ -76,13 +76,20 @@ fun fxColor(m: CamMove): Color = when (m) {
 
 /** Nome curto para caber no bloco. */
 fun fxShort(f: CamFx): String = when (f.move) {
-    CamMove.Zoom, CamMove.SlowZoom -> "${(f.scale * 100).toInt()}%"
+    CamMove.Zoom -> "${((if (f.steps.isNotEmpty()) f.steps.maxOf { it.scale } else f.scale) * 100).toInt()}%"
+    CamMove.SlowZoom -> "${(f.scale * 100).toInt()}%"
     CamMove.ZoomOut -> "↘ ${(f.scale * 100).toInt()}%"
     else -> f.move.label
 }
 
 /** Muda a duração do bloco (as rampas continuam cabendo). */
-fun CamFx.withTotal(totalMs: Long): CamFx = copy(durMs = totalMs.coerceIn(120, 30_000).toInt())
+fun CamFx.withTotal(totalMs: Long): CamFx {
+    val d = totalMs.coerceIn(120, 30_000).toInt()
+    if (steps.isEmpty()) return copy(durMs = d)
+    // com etapas: todas esticam ou encolhem juntas (o desenho do movimento continua o mesmo)
+    val k = d.toFloat() / steps.sumOf { it.durMs }.coerceAtLeast(1)
+    return withSteps(steps.map { it.copy(durMs = (it.durMs * k).toInt()) })
+}
 
 /**
  * Faixa de efeitos, logo abaixo da linha do tempo e alinhada com ela: cada efeito é um bloco

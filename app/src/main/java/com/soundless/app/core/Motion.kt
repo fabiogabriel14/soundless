@@ -332,7 +332,21 @@ class MotionPlan(
             val dur = e.durMs.coerceAtLeast(40).toFloat()
             val str = e.level.coerceIn(0, 2) / 2f
             when (e.move) {
-                CamMove.Zoom, CamMove.SlowZoom -> {
+                CamMove.Zoom -> if (e.steps.isNotEmpty()) {
+                    // zoom em etapas: vai, segura, volta, vai de novo... cada etapa no seu ritmo
+                    val zz = e.zoomAt(t)
+                    z *= zz
+                    val peak = e.steps.maxOf { it.scale }.coerceAtLeast(1.001f)
+                    if (e.center) centerK = max(centerK, ((zz - 1f) / (peak - 1f)).coerceIn(0f, 1f))
+                    // desfoque radial nas mudanças rápidas
+                    val speed = abs(e.zoomAt(t + 20f) - e.zoomAt(t - 20f)) / 0.04f
+                    if (speed > 0.4f) out.zoomBlur = max(out.zoomBlur, (speed - 0.4f) * 0.015f)
+                } else zoomSimple(e, t, dur).let { (zz, k, blur) ->
+                    z *= zz
+                    if (e.center) centerK = max(centerK, k)
+                    if (blur > 0f) out.zoomBlur = max(out.zoomBlur, blur)
+                }
+                CamMove.SlowZoom -> {
                     val inT = e.inEff.toFloat(); val outT = e.outEff.toFloat()
                     val inK = if (e.move == CamMove.SlowZoom) Ease.Smooth.of(t / dur) else if (inT > 0f) Ease.Smooth.of(t / inT) else 1f
                     val outK = if (outT > 0f) Ease.Smooth.of((dur - t) / outT) else 1f
@@ -396,6 +410,26 @@ class MotionPlan(
             out.ax += (0.5f - out.ax) * centerK
             out.ay += (0.5f - out.ay) * centerK
         }
+    }
+
+    /** Zoom simples (entrada, meio, saída): (zoom, quanto do máximo, desfoque radial). */
+    private fun zoomSimple(e: CamFx, t: Float, dur: Float): Triple<Float, Float, Float> {
+        val inT = e.inEff.toFloat(); val outT = e.outEff.toFloat()
+        val inK = if (inT > 0f) Ease.Smooth.of(t / inT) else 1f
+        val outK = if (outT > 0f) Ease.Smooth.of((dur - t) / outT) else 1f
+        val k = min(inK, outK)
+        val ramp = when {
+            inT > 0f && t < inT -> (e.scale - 1f) / (inT / 1000f)
+            outT > 0f && dur - t < outT -> (e.scale - 1f) / (outT / 1000f)
+            else -> 0f
+        }
+        val phase = when {
+            inT > 0f && t < inT -> t / inT
+            outT > 0f && dur - t < outT -> (dur - t) / outT
+            else -> 1f
+        }
+        val blur = if (ramp > 0.4f) (ramp - 0.4f) * 0.03f * sin(phase * PI.toFloat()) else 0f
+        return Triple(1f + (e.scale - 1f) * k, k, blur)
     }
 
     companion object {

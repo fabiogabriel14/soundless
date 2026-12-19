@@ -42,6 +42,31 @@ enum class Ease {
     }
 }
 
+/** Como a câmera anda numa etapa do zoom. */
+enum class StepCurve(val label: String) {
+    /** Acelera e freia (o padrão). */
+    Smooth("Suave"),
+    /** Sai rápido e assenta (punch). */
+    Fast("Rápido"),
+    /** Velocidade constante (aproximação lenta, sem freio). */
+    Linear("Constante");
+
+    fun of(x0: Float): Float {
+        val x = x0.coerceIn(0f, 1f)
+        return when (this) {
+            Smooth -> Ease.Smooth.of(x)
+            Fast -> 1f - (1f - x).let { it * it * it }
+            Linear -> x
+        }
+    }
+}
+
+/**
+ * Uma etapa do zoom: vai até [scale] (1 = quadro normal) em [durMs]. Duração 0 = seco (corte).
+ * Uma etapa que repete o zoom anterior é "segurar".
+ */
+data class ZoomStep(val durMs: Int, val scale: Float, val curve: StepCurve = StepCurve.Smooth)
+
 /**
  * Efeito de câmera num bloco da linha do tempo (tempo do ORIGINAL): começa em [atMs] e dura
  * [durMs]. [level] 0 leve, 1 médio, 2 forte. [inMs] e [outMs] são a entrada e a saída do zoom
@@ -58,6 +83,11 @@ data class CamFx(
     val amount: Float = 0f,
     /** true = aproxima no centro do quadro; false = no rosto (quando há rosto). */
     val center: Boolean = false,
+    /**
+     * Etapas do zoom (aproxima, segura, volta, aproxima de novo...). Vazio = o zoom simples
+     * de entrada, meio e saída ([inMs]/[outMs]).
+     */
+    val steps: List<ZoomStep> = emptyList(),
 ) {
     val endMs get() = atMs + durMs
     /** Quanto aproxima no ponto máximo (1,10 = 110%). */
@@ -65,6 +95,32 @@ data class CamFx(
         CamMove.SlowZoom -> floatArrayOf(1.06f, 1.10f, 1.15f)[level.coerceIn(0, 2)]
         else -> floatArrayOf(1.10f, 1.20f, 1.35f)[level.coerceIn(0, 2)]
     }
+    /** Etapas valendo: as escolhidas, ou as equivalentes ao zoom simples. */
+    val stepsEff: List<ZoomStep> get() = steps.ifEmpty {
+        val i = inEff; val o = outEff
+        listOf(
+            ZoomStep(i, scale, if (i <= 150) StepCurve.Fast else StepCurve.Smooth),
+            ZoomStep((durMs - i - o).coerceAtLeast(0), scale),
+            ZoomStep(o, 1f, StepCurve.Smooth),
+        )
+    }
+
+    /** Zoom (≥ 1) em [t] ms desde o começo do efeito, seguindo as etapas. */
+    fun zoomAt(t: Float): Float {
+        var from = 1f
+        var acc = 0f
+        for (st in stepsEff) {
+            val d = st.durMs.toFloat()
+            if (t < acc + d) return from + (st.scale - from) * st.curve.of((t - acc) / d)
+            acc += d
+            from = st.scale
+        }
+        return from
+    }
+
+    /** Com etapas próprias, a duração é a soma delas. */
+    fun withSteps(list: List<ZoomStep>): CamFx = copy(steps = list, durMs = list.sumOf { it.durMs }.coerceAtLeast(120))
+
     /** Entrada e saída que cabem no bloco. */
     val inEff get() = if (move.impact) 0 else inMs.coerceIn(0, durMs / 2)
     val outEff get() = if (move.impact) 0 else outMs.coerceIn(0, durMs - inEff)

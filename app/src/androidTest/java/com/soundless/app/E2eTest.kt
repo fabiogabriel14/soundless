@@ -579,6 +579,28 @@ class E2eTest {
         assertTrue("sem troca no corte", dir.any { it.atMs == 4300L && it.inMs == 0 })
         assertTrue(dir.zipWithNext().all { (a, b) -> a.atMs <= b.atMs })
         assertTrue("sem fechamento", dir.any { it.move == com.soundless.app.core.CamMove.ZoomOut })
+
+        // zoom em etapas: devagar até 130%, segura, volta seco, aproxima rápido de novo
+        val S = com.soundless.app.core.StepCurve.Linear
+        val steps = listOf(
+            com.soundless.app.core.ZoomStep(1000, 1.3f, S),
+            com.soundless.app.core.ZoomStep(500, 1.3f),
+            com.soundless.app.core.ZoomStep(0, 1f),
+            com.soundless.app.core.ZoomStep(200, 1.2f, com.soundless.app.core.StepCurve.Fast),
+        )
+        val sz = com.soundless.app.core.CamFx(2000, com.soundless.app.core.CamMove.Zoom).withSteps(steps)
+        assertEquals(1700, sz.durMs)
+        assertEquals(1.15f, sz.zoomAt(500f), 0.01f)       // meio da subida constante
+        assertEquals(1.3f, sz.zoomAt(1200f), 0.001f)       // segurando
+        assertTrue(sz.zoomAt(1505f) < 1.05f)               // voltou seco
+        assertEquals(1.2f, sz.zoomAt(1700f), 0.001f)       // aproximou de novo
+        val sp = com.soundless.app.core.MotionPlan(listOf(0L..6000L), com.soundless.app.core.VideoEdit(fxManual = true, fx = listOf(sz)), emptyList(), null)
+        sp.at(3200, st); assertEquals(1.3f, st.scale, 0.01f)
+        // salvar e abrir mantém as etapas; esticar o bloco estica todas juntas
+        val sj = com.soundless.app.data.EditCodec.editToJson(com.soundless.app.core.VideoEdit(fxManual = true, fx = listOf(sz)))
+        assertEquals(listOf(sz), com.soundless.app.data.EditCodec.editFromJson(sj).fx)
+        val longer = sz.withTotal(3400)
+        assertEquals(listOf(2000, 1000, 0, 400), longer.steps.map { it.durMs })
         // salvar e abrir de novo
         val js = com.soundless.app.data.EditCodec.editToJson(edit)
         val back = com.soundless.app.data.EditCodec.editFromJson(org.json.JSONObject(js.toString()))

@@ -134,6 +134,8 @@ data class TlClip(
     val endEdge: Boolean = true,
     /** Bolinhas de entrada/saída arrastáveis (false = só a forma). */
     val knobs: Boolean = true,
+    /** Forma livre do movimento (0..1 ao longo do cartão), no lugar das rampas. */
+    val curve: FloatArray? = null,
 )
 
 /** Partes de um cartão que dá para arrastar. */
@@ -436,7 +438,15 @@ fun Timeline(
                     val col = c.color
                     val rr = CornerRadius(6.dp.toPx())
                     drawRoundRect(col.copy(alpha = if (on) 0.20f else 0.11f), Offset(a, top), Size(b - a, bot - top), rr)
-                    if (c.envelope) {
+                    if (c.curve != null && c.curve.size >= 2) {
+                        // o desenho do movimento em etapas (vai, segura, volta, vai de novo)
+                        path.reset(); path.moveTo(a, bot)
+                        val n = c.curve.size
+                        for (i in 0 until n) path.lineTo(a + (b - a) * i / (n - 1), bot - (bot - top) * c.curve[i].coerceIn(0f, 1f))
+                        path.lineTo(b, bot); path.close()
+                        drawPath(path, col.copy(alpha = if (on) 0.38f else 0.22f))
+                        drawPath(path, col.copy(alpha = if (on) 0.95f else 0.6f), style = Stroke(1.5.dp.toPx()))
+                    } else if (c.envelope) {
                         val ri = (c.inEnd?.let { x(it) } ?: a).coerceIn(a, b)
                         val ro = (c.outStart?.let { x(it) } ?: b).coerceIn(ri, b)
                         path.reset(); path.moveTo(a, bot); path.lineTo(ri, top); path.lineTo(ro, top); path.lineTo(b, bot); path.close()

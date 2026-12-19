@@ -27,6 +27,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,10 +81,6 @@ fun CutTools(
     modifier: Modifier = Modifier,
     words: List<com.soundless.app.core.SubWord>? = null,
     positionMs: Long = 0,
-    /** Edição com IA num toque (gera as legendas antes, se faltar). */
-    onAiEdit: () -> Unit = {},
-    /** Andamento da edição com IA (null = parada). */
-    aiStatus: String? = null,
 ) {
     val media = u.media ?: return
     val e = u.edit
@@ -128,7 +125,7 @@ fun CutTools(
                 }
             }
             when (tool) {
-                CutTool.Auto -> { AiEditCard(media.hasVideo, words != null, aiStatus, onAiEdit); AutoTool(vm, u, media.hasVideo, onSeek, onNeedSubtitles) }
+                CutTool.Auto -> AutoTool(vm, u, media.hasVideo, onSeek, onNeedSubtitles)
                 CutTool.Text -> Unit
                 CutTool.Effects -> EffectsTool(vm, u, words != null, onNeedSubtitles)
                 CutTool.Frame -> FrameTool(vm, u)
@@ -327,43 +324,6 @@ private fun FillersTool(vm: EditorViewModel, u: EditorUi, onSeek: (Long) -> Unit
     if (found.size > 200) Text("+${found.size - 200} itens", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
 }
 
-/**
- * Edição com IA: o vídeo pronto num toque. Transcreve (se faltar), corta pausas, vícios e
- * tomadas repetidas, encontra o rosto e monta a câmera pelo que é falado.
- */
-@Composable
-private fun AiEditCard(video: Boolean, hasWords: Boolean, status: String?, onRun: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        Modifier.fillMaxWidth().padding(bottom = 14.dp).clip(shape).border(1.5.dp, Palette.Hero, shape)
-            .background(Palette.SignalDeep).padding(14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Palette.Hero), contentAlignment = Alignment.Center) {
-                Icon(Ph.Sparkle, null, tint = Palette.Bg, modifier = Modifier.size(18.dp))
-            }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text("Editar com IA", style = Type.Title)
-                Text(
-                    if (video) "Corta pausas e vícios e coloca zoom nas frases-chave e no rosto. Tudo no celular."
-                    else "Corta pausas, vícios e tomadas repetidas. Tudo no celular.",
-                    style = Type.Small,
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        if (status != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = Palette.Signal, strokeWidth = 2.dp)
-                Text(status, style = Type.Label, modifier = Modifier.padding(start = 10.dp))
-            }
-        } else {
-            com.soundless.app.ui.components.PrimaryButton(Ph.Sparkle, "Editar meu vídeo", Modifier.fillMaxWidth(), onClick = onRun)
-            if (!hasWords) Text("Primeiro a IA transcreve a fala (uma vez só).", style = Type.Small, modifier = Modifier.padding(top = 6.dp))
-        }
-    }
-}
-
 // ---------------------------------------------------------------- efeitos de corte
 
 @kotlin.OptIn(ExperimentalLayoutApi::class)
@@ -509,31 +469,104 @@ private fun FxEditor(vm: EditorViewModel, k: Int, f: com.soundless.app.core.CamF
                 (0..2).forEach { l -> Pill(com.soundless.app.core.CamFx.LEVELS[l], f.level == l, { change { it.copy(level = l) } }, Modifier.weight(1f)) }
             }
         }
-        if (!f.move.impact) {
+        if (f.move == com.soundless.app.core.CamMove.Zoom) {
+            ZoomSteps(f) { n -> vm.changeFx(k) { n } }
+        } else if (!f.move.impact) {
             ParamFader(
                 "Quanto aproxima", f.scale, 1.04f..1.6f, 1.15f, { "${(it * 100).toInt()}%" },
                 { v -> vm.changeFx(k) { it.copy(amount = v) } }, step = 0.01f,
             )
+        }
+        if (!f.move.impact) {
             Text("Onde", style = Type.Small, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill("No rosto", !f.center, { change { it.copy(center = false) } }, Modifier.weight(1f))
                 Pill("No centro", f.center, { change { it.copy(center = true) } }, Modifier.weight(1f))
             }
-            // entrada e saída: as mesmas rampas que dá para arrastar no bloco da faixa
-            if (f.move == com.soundless.app.core.CamMove.Zoom) ParamFader(
-                "Entrada", f.inEff.toFloat(), 0f..1500f, 120f, { if (it < 20f) "seca (corte)" else fmtSec(it.toLong()) },
-                { v -> vm.changeFx(k) { it.copy(inMs = if (v < 20f) 0 else v.toInt()) } }, step = 10f,
-            )
-            ParamFader(
+            if (f.move != com.soundless.app.core.CamMove.Zoom) ParamFader(
                 "Saída", f.outEff.toFloat(), 0f..1500f, 350f, { if (it < 20f) "seca (corte)" else fmtSec(it.toLong()) },
                 { v -> vm.changeFx(k) { it.copy(outMs = if (v < 20f) 0 else v.toInt()) } }, step = 10f,
             )
         }
-        Text("Na onda: arraste o efeito para mudar o lugar, a beirada para o começo e o fim, e as bolinhas para a entrada e a saída.", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
+        Text("Na onda: arraste o efeito para mudar o lugar e a beirada para encurtar ou alongar (as etapas acompanham).", style = Type.Small, modifier = Modifier.padding(top = 12.dp))
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             com.soundless.app.ui.components.SecondaryButton(Ph.Play, "Ver", Modifier.weight(1f)) { vm.playFx(f) }
             com.soundless.app.ui.components.SecondaryButton(Ph.Trash, "Apagar", Modifier.weight(1f)) { onClose(); vm.removeFx(k) }
         }
+    }
+}
+
+/**
+ * Zoom em etapas, como os quadros-chave dos editores profissionais, só que em frases:
+ * "aproxima até 120% em 0,2 s", "segura 1 s", "volta em 0,4 s", "aproxima de novo"...
+ * Atalhos prontos em cima; cada etapa se abre com um toque.
+ */
+@Composable
+private fun ZoomSteps(f: com.soundless.app.core.CamFx, onChange: (com.soundless.app.core.CamFx) -> Unit) {
+    val steps = f.stepsEff
+    val peak = steps.maxOf { it.scale }.coerceAtLeast(1.1f)
+    var open by remember(f.atMs) { mutableStateOf(-1) }
+    fun set(list: List<com.soundless.app.core.ZoomStep>) = onChange(f.withSteps(list))
+    val C = com.soundless.app.core.StepCurve.Smooth
+    val F = com.soundless.app.core.StepCurve.Fast
+    val L = com.soundless.app.core.StepCurve.Linear
+    fun st(d: Int, s: Float, c: com.soundless.app.core.StepCurve = C) = com.soundless.app.core.ZoomStep(d, s, c)
+
+    Text("Movimento", style = Type.Small, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chip("Vai e volta", false, { set(listOf(st(150, peak, F), st(900, peak), st(400, 1f))) })
+        Chip("Entra e fica", false, { set(listOf(st(150, peak, F), st(1600, peak))) })
+        Chip("Devagar, volta rápido", false, { set(listOf(st(1500, peak, L), st(160, 1f, F))) })
+        Chip("Duas vezes", false, { set(listOf(st(130, peak, F), st(450, peak), st(160, 1f, F), st(300, 1f), st(130, (peak + 0.08f).coerceAtMost(1.6f), F), st(600, (peak + 0.08f).coerceAtMost(1.6f)), st(350, 1f))) })
+        Chip("Seco (corte)", false, { set(listOf(st(0, peak), st(1300, peak), st(0, 1f))) })
+    }
+
+    Column(Modifier.padding(top = 8.dp)) {
+        var prev = 1f
+        steps.forEachIndexed { i, s ->
+            val from = prev
+            prev = s.scale
+            val what = when {
+                kotlin.math.abs(s.scale - from) < 0.005f -> "Segura"
+                s.scale <= 1.005f -> "Volta ao normal"
+                s.scale > from -> "Aproxima até ${(s.scale * 100).toInt()}%"
+                else -> "Abre até ${(s.scale * 100).toInt()}%"
+            }
+            val time = if (s.durMs < 20) "seco" else fmtSec(s.durMs.toLong())
+            val isOpen = open == i
+            Column(
+                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (isOpen) Palette.Raised else Palette.Panel)
+                    .border(1.dp, if (isOpen) Palette.Signal else Palette.Line, RoundedCornerShape(12.dp)),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { open = if (isOpen) -1 else i }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(fxColor(f.move)), contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", style = Type.Small.copy(color = Palette.OnSignal))
+                    }
+                    Text(what, style = Type.Label, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    Text(if (kotlin.math.abs(s.scale - from) < 0.005f) time else "$time · ${s.curve.label.lowercase()}", style = Type.Small)
+                    Icon(if (isOpen) Ph.CaretUp else Ph.CaretDown, null, tint = Palette.TextDim, modifier = Modifier.padding(start = 6.dp).size(14.dp))
+                }
+                if (isOpen) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                    fun upd(n: com.soundless.app.core.ZoomStep) = set(steps.mapIndexed { j, x -> if (j == i) n else x })
+                    ParamFader("Até", s.scale, 1f..1.6f, from, { if (it <= 1.005f) "normal" else "${(it * 100).toInt()}%" }, { v -> upd(s.copy(scale = v)) }, step = 0.01f)
+                    ParamFader("Tempo", s.durMs.toFloat(), 0f..3000f, 300f, { if (it < 20f) "seco (corte)" else fmtSec(it.toLong()) }, { v -> upd(s.copy(durMs = if (v < 20f) 0 else v.toInt())) }, step = 10f)
+                    if (kotlin.math.abs(s.scale - from) >= 0.005f) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.soundless.app.core.StepCurve.entries.forEach { c -> Pill(c.label, s.curve == c, { upd(s.copy(curve = c)) }, Modifier.weight(1f)) }
+                    }
+                    if (steps.size > 1) Chip("Tirar esta etapa", false, { open = -1; set(steps.filterIndexed { j, _ -> j != i }) }, icon = Ph.Trash, modifier = Modifier.padding(top = 10.dp))
+                }
+            }
+        }
+    }
+    val last = steps.last().scale
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Pill("+ Aproximar", false, { open = steps.size; set(steps + st(250, (last + 0.1f).coerceAtMost(1.6f), F)) }, Modifier.weight(1f))
+        Pill("+ Segurar", false, { open = steps.size; set(steps + st(800, last)) }, Modifier.weight(1f))
+        Pill("+ Voltar", false, { open = steps.size; set(steps + st(350, 1f)) }, Modifier.weight(1f))
     }
 }
 

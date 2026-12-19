@@ -744,48 +744,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun applyCutStyle(style: com.soundless.app.core.CutStyle) = updateEdit(style.apply)
 
-    /** Andamento da edição com IA (null = parada). */
-    val aiEdit = androidx.compose.runtime.mutableStateOf<String?>(null)
-    private var aiEditJob: Job? = null
-
-    /**
-     * Edição com IA, num toque: corta pausas, vícios e tomadas repetidas, encontra o rosto e
-     * monta a câmera pelo que é falado (AutoDirector). Precisa das legendas (as palavras com tempo).
-     */
-    fun autoEdit() {
-        val media = _ui.value.media ?: return
-        val d = doc ?: return
-        if (aiEditJob?.isActive == true) return
-        aiEditJob = viewModelScope.launch {
-            try {
-                aiEdit.value = "Cortando pausas e vícios"
-                updateEdit {
-                    it.copy(
-                        pauses = true, fillers = true, repeats = true, retakes = true, sounds = true,
-                        minPauseMs = 380, breathMs = 100, transition = com.soundless.app.core.Transition.None,
-                        slowZoom = false, emphasisZoom = false, followFace = true, restored = emptyList(), keep = emptySet(),
-                    )
-                }
-                if (media.hasVideo && faceTrack == null) {
-                    aiEdit.value = "Encontrando o rosto"
-                    faceJob?.cancel()
-                    val track = runCatching {
-                        com.soundless.app.media.FaceTracker.track(getApplication(), media.uri, 0L..media.durationMs, dense = false) { p ->
-                            aiEdit.value = "Encontrando o rosto · ${(p * 100).toInt()}%"
-                        }
-                    }.getOrNull()
-                    if (track != null) faceTrack = track
-                }
-                aiEdit.value = "Montando a câmera"
-                recompute()
-                val keep = keepNow ?: listOf(_ui.value.trim.startMs.._ui.value.trim.end(media.durationMs))
-                if (media.hasVideo) setFx(com.soundless.app.core.AutoDirector.plan(keep, d.words, faceTrack))
-            } finally {
-                aiEdit.value = null
-            }
-        }
-    }
-
     /** Toque num corte da linha do tempo: mantém aquele trecho, ou volta a cortar. */
     fun toggleCut(mark: com.soundless.app.core.CutMark) = updateEdit { e ->
         if (mark.restored) {
