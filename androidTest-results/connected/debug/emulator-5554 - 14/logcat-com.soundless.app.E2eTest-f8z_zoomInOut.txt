@@ -1,0 +1,2 @@
+12-19 13:14:10.037  4623  4644 I TestRunner: started: f8z_zoomInOut(com.soundless.app.E2eTest)
+12-19 13:14:10.039  4623  4644 I TestRunner: finished: f8z_zoomInOut(com.soundless.app.E2eTest)

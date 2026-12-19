@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuite name="com.soundless.app.E2eTest" tests="32" failures="0" errors="0" skipped="0" time="325.924" timestamp="2026-12-19T13:16:16" hostname="localhost">
+  <properties>
+    <property name="device" value="emulator-5554 - 14" />
+    <property name="flavor" value="" />
+    <property name="project" value=":app" />
+  </properties>
+  <testcase name="a1_detectLanguage" classname="com.soundless.app.E2eTest" time="0.011" />
+  <testcase name="a2_translateSwitchAndBack" classname="com.soundless.app.E2eTest" time="26.778" />
+  <testcase name="b1_parakeetTranscribes" classname="com.soundless.app.E2eTest" time="65.12" />
+  <testcase name="c1_separationAndStudio" classname="com.soundless.app.E2eTest" time="29.051" />
+  <testcase name="c2_musicModeTranscribesVocals" classname="com.soundless.app.E2eTest" time="5.497" />
+  <testcase name="d1_lyricVideoExport" classname="com.soundless.app.E2eTest" time="8.509" />
+  <testcase name="d2_videoExportManyCutsMemory" classname="com.soundless.app.E2eTest" time="36.547" />
+  <testcase name="e1_mixerPresets" classname="com.soundless.app.E2eTest" time="1.054" />
+  <testcase name="e2_mixerIsAudible" classname="com.soundless.app.E2eTest" time="0.504" />
+  <testcase name="e3_mixerWithCleanerExport" classname="com.soundless.app.E2eTest" time="6.148" />
+  <testcase name="e4_recorderCleans" classname="com.soundless.app.E2eTest" time="2.31" />
+  <testcase name="f1_subtitleEffectsRender" classname="com.soundless.app.E2eTest" time="8.402" />
+  <testcase name="f2_subtitleSfx" classname="com.soundless.app.E2eTest" time="1.005" />
+  <testcase name="f3_projectRecovery" classname="com.soundless.app.E2eTest" time="0.028" />
+  <testcase name="f4_contextCuts" classname="com.soundless.app.E2eTest" time="0.856" />
+  <testcase name="f5_personMask" classname="com.soundless.app.E2eTest" time="1.634" />
+  <testcase name="f6_aestheticThemes" classname="com.soundless.app.E2eTest" time="0.227" />
+  <testcase name="f6l_letteringThemes" classname="com.soundless.app.E2eTest" time="1.282" />
+  <testcase name="f7_titleEffects" classname="com.soundless.app.E2eTest" time="0.528" />
+  <testcase name="f8_modelMirror" classname="com.soundless.app.E2eTest" time="3.742" />
+  <testcase name="f8m_manualCameraFx" classname="com.soundless.app.E2eTest" time="0.026" />
+  <testcase name="f8u_musicWindow" classname="com.soundless.app.E2eTest" time="0.077" />
+  <testcase name="f8z_zoomInOut" classname="com.soundless.app.E2eTest" time="0.004" />
+  <testcase name="f9_wall3d" classname="com.soundless.app.E2eTest" time="0.127" />
+  <testcase name="f9m_malocaTheme" classname="com.soundless.app.E2eTest" time="0.077" />
+  <testcase name="f9s_wall3dSelectionBox" classname="com.soundless.app.E2eTest" time="0.1" />
+  <testcase name="f9t_wordTogether" classname="com.soundless.app.E2eTest" time="0.0" />
+  <testcase name="f9u_targetScopes" classname="com.soundless.app.E2eTest" time="0.127" />
+  <testcase name="f9v_wall3dBigFits" classname="com.soundless.app.E2eTest" time="0.053" />
+  <testcase name="f9w_hookTimingAndLogo" classname="com.soundless.app.E2eTest" time="0.155" />
+  <testcase name="f9z_wallShadowAndRetention" classname="com.soundless.app.E2eTest" time="0.2" />
+  <testcase name="g1_uiScreens" classname="com.soundless.app.E2eTest" time="124.709" />
+</testsuite>

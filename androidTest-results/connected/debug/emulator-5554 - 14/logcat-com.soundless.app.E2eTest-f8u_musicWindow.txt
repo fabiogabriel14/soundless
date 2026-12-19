@@ -1,0 +1,4 @@
+12-19 13:14:09.962  4623  4644 I TestRunner: started: f8u_musicWindow(com.soundless.app.E2eTest)
+12-19 13:14:09.995  4623  4632 W System  : A resource failed to call end.
+12-19 13:14:10.023  4623  4644 I E2E     : abafada: 5 kHz 4.241378392465781E-4, 200 Hz 0.9739889498865888
+12-19 13:14:10.036  4623  4644 I TestRunner: finished: f8u_musicWindow(com.soundless.app.E2eTest)

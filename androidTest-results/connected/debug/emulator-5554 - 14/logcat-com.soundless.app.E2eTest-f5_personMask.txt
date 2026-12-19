@@ -1,0 +1,187 @@
+12-19 13:14:02.511  4623  4644 I TestRunner: started: f5_personMask(com.soundless.app.E2eTest)
+12-19 13:14:02.553   466   492 D MediaBufferGroup: creating MemoryDealer
+12-19 13:14:02.555  4623  4660 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-19 13:14:02.555  4623  4660 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-19 13:14:02.555  4623  6755 D CCodec  : allocate(c2.goldfish.h264.decoder)
+12-19 13:14:02.556  4623  6755 I CCodec  : setting up 'default' as default (vendor) store
+12-19 13:14:02.556   365   365 I GoldfishComponentStore: in init
+12-19 13:14:02.556   365   365 I GoldfishComponentStore: loading dll of path libcodec2_goldfish_avcdec.so
+12-19 13:14:02.557   365   365 I GoldfishComponentStore: Create()
+12-19 13:14:02.557   365   365 I GoldfishComponentStore: created interface
+12-19 13:14:02.557   365   365 I GoldfishComponentStore: created component
+12-19 13:14:02.564  4623  6755 I CCodec  : Created component [c2.goldfish.h264.decoder]
+12-19 13:14:02.567  4623  6755 D CCodecConfig: read media type: video/avc
+12-19 13:14:02.567  4623  6755 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-19 13:14:02.568  4623  6755 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-19 13:14:02.568  4623  6755 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-19 13:14:02.569  4623  6755 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-19 13:14:02.569  4623  6755 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-19 13:14:02.569  4623  6755 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-19 13:14:02.569  4623  6755 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-19 13:14:02.570  4623  6755 D ReflectedParamUpdater: ignored struct field coded.color-format.locations
+12-19 13:14:02.571  4623  6755 D CCodecConfig: ignoring local param raw.size (0xd2001800) as it is already supported
+12-19 13:14:02.571  4623  6755 D CCodecConfig: ignoring local param default.color (0x5200180b) as it is already supported
+12-19 13:14:02.571  4623  6755 D ReflectedParamUpdater: ignored struct field raw.hdr-static-info.mastering
+12-19 13:14:02.572  4623  6755 I CCodecConfig: query failed after returning 12 values (BAD_INDEX)
+12-19 13:14:02.572  4623  6755 D CCodecConfig: c2 config diff is Dict {
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 coded.pl.level = 20496
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 coded.pl.profile = 20481
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 coded.vui.color.matrix = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 coded.vui.color.primaries = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 coded.vui.color.range = 2
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 coded.vui.color.transfer = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 default.color.matrix = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 default.color.primaries = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 default.color.range = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 default.color.transfer = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 6291456
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   string input.media-type.value = "video/avc"
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 output.delay.value = 8
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   string output.media-type.value = "video/raw"
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.color.matrix = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.color.primaries = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.color.range = 2
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.color.transfer = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.max-size.height = 240
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.max-size.width = 320
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.pixel-format.value = 35
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::i32 raw.rotation.flip = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::i32 raw.rotation.value = 0
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.sar.height = 1
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.sar.width = 1
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.size.height = 240
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2::u32 raw.size.width = 320
+12-19 13:14:02.572  4623  6755 D CCodecConfig:   c2:
+12-19 13:14:02.573  4623  6755 W ColorUtils: expected specified color aspects (2:0:0:0)
+12-19 13:14:02.575  4623  6754 D MediaCodec: flushMediametrics
+12-19 13:14:02.575  4623  6755 D CCodec  : [c2.goldfish.h264.decoder] buffers are bound to CCodec for this session
+12-19 13:14:02.575  4623  6755 D CCodecConfig: no c2 equivalents for color-format
+12-19 13:14:02.575  4623  6755 D CCodecConfig: no c2 equivalents for track-id
+12-19 13:14:02.576  4623  6755 D CCodecConfig: no c2 equivalents for frame-count
+12-19 13:14:02.576  4623  6755 D CCodecConfig: no c2 equivalents for language
+12-19 13:14:02.576  4623  6755 D CCodecConfig: no c2 equivalents for color-standard
+12-19 13:14:02.576  4623  6755 D CCodecConfig: no c2 equivalents for display-width
+12-19 13:14:02.576  4623  6755 D CCodecConfig: no c2 equivalents for csd-1
+12-19 13:14:02.577  4623  6755 D CCodecConfig: no c2 equivalents for durationUs
+12-19 13:14:02.577  4623  6755 D CCodecConfig: no c2 equivalents for display-height
+12-19 13:14:02.577  4623  6755 D CCodecConfig: no c2 equivalents for flags
+12-19 13:14:02.577  4623  6755 D CCodecConfig: c2 config diff is   c2::u32 coded.pl.level = 20492
+12-19 13:14:02.577  4623  6755 D CCodecConfig:   c2::u32 default.color.matrix = 1
+12-19 13:14:02.577  4623  6755 D CCodecConfig:   c2::u32 default.color.primaries = 1
+12-19 13:14:02.577  4623  6755 D CCodecConfig:   c2::u32 default.color.range = 2
+12-19 13:14:02.577  4623  6755 D CCodecConfig:   c2::u32 default.color.transfer = 3
+12-19 13:14:02.577  4623  6755 D CCodecConfig:   c2::u32 raw.size.height = 1920
+12-19 13:14:02.577  4623  6755 D CCodecConfig:   c2::u32 raw.size.width = 1080
+12-19 13:14:02.578  4623  6755 W ColorUtils: expected specified color aspects (2:0:0:0)
+12-19 13:14:02.578  4623  6755 W Codec2Client: query -- param skipped: index = 1107298332.
+12-19 13:14:02.578  4623  6755 D CCodec  : client requested max input size 48492, which is smaller than what component recommended (6291456); overriding with component recommendation.
+12-19 13:14:02.578  4623  6755 W CCodec  : This behavior is subject to change. It is recommended that app developers double check whether the requested max input size is in reasonable range.
+12-19 13:14:02.579  4623  6755 D CCodec  : encoding statistics level = 0
+12-19 13:14:02.579  4623  6755 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t height = 1920
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t level = 4096
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t max-input-size = 6291456
+12-19 13:14:02.579  4623  6755 D CCodec  :   string mime = "video/avc"
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t profile = 65536
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t width = 1080
+12-19 13:14:02.579  4623  6755 D CCodec  :   Rect crop(0, 0, 1079, 1919)
+12-19 13:14:02.579  4623  6755 D CCodec  : }
+12-19 13:14:02.579  4623  6755 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t android._color-format = 2135033992
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t android._video-scaling = 1
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t rotation-degrees = 0
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t color-standard = 0
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t color-range = 2
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t color-transfer = 0
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t sar-height = 1
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t sar-width = 1
+12-19 13:14:02.579  4623  6755 D CCodec  :   Rect crop(0, 0, 1079, 1919)
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t width = 1080
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t height = 1920
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t max-height = 240
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t max-width = 320
+12-19 13:14:02.579  4623  6755 D CCodec  :   string mime = "video/raw"
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t android._dataspace = 268435456
+12-19 13:14:02.579  4623  6755 D CCodec  :   int32_t color-format = 2135033992
+12-19 13:14:02.579  4623  6755 D CCodec  : }
+12-19 13:14:02.579  4623  6755 I CCodecConfig: query failed after returning 12 values (BAD_INDEX)
+12-19 13:14:02.580  4623  6755 D CCodecConfig: c2 config diff is   c2::u32 raw.color.matrix = 1
+12-19 13:14:02.580  4623  6755 D CCodecConfig:   c2::u32 raw.color.primaries = 1
+12-19 13:14:02.580  4623  6755 D CCodecConfig:   c2::u32 raw.color.transfer = 3
+12-19 13:14:02.580  4623  6755 D CCodecConfig:   c2::u32 raw.max-size.height = 1920
+12-19 13:14:02.580  4623  6755 D CCodecConfig:   c2::u32 raw.max-size.width = 1080
+12-19 13:14:02.580   365  6756 D C2GoldfishAvcDec: calling onInit
+12-19 13:14:02.581  4623  6755 W Codec2Client: query -- param skipped: index = 1342179345.
+12-19 13:14:02.581  4623  6755 W Codec2Client: query -- param skipped: index = 2415921170.
+12-19 13:14:02.581  4623  6755 W Codec2Client: query -- param skipped: index = 1610614798.
+12-19 13:14:02.582  4623  4655 D TransportRuntime.SQLiteEventStore: Storing event with priority=DEFAULT, name=FIREBASE_ML_SDK for destination cct
+12-19 13:14:02.587  4623  6755 W Codec2Client: query -- param skipped: index = 2684356609.
+12-19 13:14:02.587  4623  6755 D CCodecBufferChannel: [c2.goldfish.h264.decoder#559] Created input block pool with allocatorID 16 => poolID 91 - OK (0)
+12-19 13:14:02.588  4623  6755 D CCodecBufferChannel: [c2.goldfish.h264.decoder#559] Configured output block pool ids 1 => OK
+12-19 13:14:02.590   469  4025 W ResourceManagerService: Ignoring request to add new resource entry with value <= 0
+12-19 13:14:02.592  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f2a4e88 : 0(0 size) total buffers - 0(0 size) used buffers - 22/27 (recycle/alloc) - 5/24 (fetch/transfer)
+12-19 13:14:02.592  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f2a4e88 cached: 0/0M, 0/0% in use; allocs: 27, 81% recycled; transfers: 24, 79% unfetched
+12-19 13:14:02.593  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f249908 : 0(0 size) total buffers - 0(0 size) used buffers - 24/29 (recycle/alloc) - 5/28 (fetch/transfer)
+12-19 13:14:02.593   365  6756 D SimpleC2Component: Using output block pool with poolID 1 => got 1 - 0
+12-19 13:14:02.594  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f249908 cached: 0/0M, 0/0% in use; allocs: 29, 83% recycled; transfers: 28, 82% unfetched
+12-19 13:14:02.594  4623  4655 D TransportRuntime.JobInfoScheduler: Scheduling upload for context TransportContext(cct, DEFAULT, MSRodHRwczovL2ZpcmViYXNlbG9nZ2luZy5nb29nbGVhcGlzLmNvbS92MGNjL2xvZy9iYXRjaD9mb3JtYXQ9anNvbl9wcm90bzNc) with jobId=-920574377 in 739013ms(Backend next call timestamp 1797686781605). Attempt 1
+12-19 13:14:02.595  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f29fd98 : 0(0 size) total buffers - 0(0 size) used buffers - 30/35 (recycle/alloc) - 5/32 (fetch/transfer)
+12-19 13:14:02.595  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f29fd98 cached: 0/0M, 0/0% in use; allocs: 35, 86% recycled; transfers: 32, 84% unfetched
+12-19 13:14:02.596  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f28e818 : 0(0 size) total buffers - 0(0 size) used buffers - 33/38 (recycle/alloc) - 5/35 (fetch/transfer)
+12-19 13:14:02.596  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f28e818 cached: 0/0M, 0/0% in use; allocs: 38, 87% recycled; transfers: 35, 86% unfetched
+12-19 13:14:02.596  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f292b28 : 0(0 size) total buffers - 0(0 size) used buffers - 37/42 (recycle/alloc) - 5/39 (fetch/transfer)
+12-19 13:14:02.596  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f292b28 cached: 0/0M, 0/0% in use; allocs: 42, 88% recycled; transfers: 39, 87% unfetched
+12-19 13:14:02.597  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f234078 : 0(0 size) total buffers - 0(0 size) used buffers - 39/44 (recycle/alloc) - 5/42 (fetch/transfer)
+12-19 13:14:02.597  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f234078 cached: 0/0M, 0/0% in use; allocs: 44, 89% recycled; transfers: 42, 88% unfetched
+12-19 13:14:02.597  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f1ef858 : 0(0 size) total buffers - 0(0 size) used buffers - 43/48 (recycle/alloc) - 5/46 (fetch/transfer)
+12-19 13:14:02.597  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f1ef858 cached: 0/0M, 0/0% in use; allocs: 48, 90% recycled; transfers: 46, 89% unfetched
+12-19 13:14:02.598  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f1f7098 : 0(0 size) total buffers - 0(0 size) used buffers - 49/54 (recycle/alloc) - 5/50 (fetch/transfer)
+12-19 13:14:02.598  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f1f7098 cached: 0/0M, 0/0% in use; allocs: 54, 91% recycled; transfers: 50, 90% unfetched
+12-19 13:14:02.605  4623  6753 I native  : I0000 00:00:1797686042.605950    6753 register_natives.cc:68] Skipping registration and clearing exception. Class or native methods not found, may be unused and/or trimmed by Proguard.
+12-19 13:14:02.618  4623  4655 D TransportRuntime.SQLiteEventStore: Storing event with priority=VERY_LOW, name=FIREBASE_ML_SDK for destination cct
+12-19 13:14:02.623  4623  6753 I native  : I0000 00:00:1797686042.623258    6753 asset_manager_util.cc:61] Created global reference to asset manager.
+12-19 13:14:02.629  4623  4655 D TransportRuntime.JobInfoScheduler: Upload for context TransportContext(cct, VERY_LOW, MSRodHRwczovL2ZpcmViYXNlbG9nZ2luZy5nb29nbGVhcGlzLmNvbS92MGNjL2xvZy9iYXRjaD9mb3JtYXQ9anNvbl9wcm90bzNc) is already scheduled. Returning...
+12-19 13:14:02.635  4623  6755 D CCodecConfig: c2 config diff is   c2::u32 raw.crop.height = 1920
+12-19 13:14:02.635  4623  6755 D CCodecConfig:   c2::u32 raw.crop.left = 0
+12-19 13:14:02.635  4623  6755 D CCodecConfig:   c2::u32 raw.crop.top = 0
+12-19 13:14:02.635  4623  6755 D CCodecConfig:   c2::u32 raw.crop.width = 1080
+12-19 13:14:02.638  4623  6755 D CCodecBuffers: [c2.goldfish.h264.decoder#559:2D-BB-Output] updating image-data
+12-19 13:14:02.638  4623  6755 D CCodecBuffers: [c2.goldfish.h264.decoder#559:2D-BB-Output] updating stride = 1080, width: 1080, height: 1920
+12-19 13:14:02.639  4623  6755 D CCodecBuffers: [c2.goldfish.h264.decoder#559:2D-BB-Output] updating vstride = 1920
+12-19 13:14:02.655  4623  6753 W dless.app.debug: Accessing hidden method Ldalvik/system/VMStack;->getStackClass2()Ljava/lang/Class; (unsupported, reflection, allowed)
+12-19 13:14:02.668  4623  6753 I native  : I0000 00:00:1797686042.668044    6753 graph.cc:502] Start running the graph, waiting for inputs.
+12-19 13:14:02.672  4623  6759 I tflite  : Initialized TensorFlow Lite runtime.
+12-19 13:14:02.691  4623  6759 I tflite  : Created TensorFlow Lite XNNPACK delegate for CPU.
+12-19 13:14:02.692  4623  6759 I tflite  : Replacing 246 out of 246 node(s) with delegate (TfLiteXNNPackDelegate) node, yielding 1 partitions for the whole graph.
+12-19 13:14:02.749  4623  4655 D TransportRuntime.SQLiteEventStore: Storing event with priority=VERY_LOW, name=FIREBASE_ML_SDK for destination cct
+12-19 13:14:02.752  4623  4655 D TransportRuntime.JobInfoScheduler: Upload for context TransportContext(cct, VERY_LOW, MSRodHRwczovL2ZpcmViYXNlbG9nZ2luZy5nb29nbGVhcGlzLmNvbS92MGNjL2xvZy9iYXRjaD9mb3JtYXQ9anNvbl9wcm90bzNc) is already scheduled. Returning...
+12-19 13:14:02.756  4623  6758 I native  : I0000 00:00:1797686042.756315    6758 jni_util.cc:41] GetEnv: not attached
+12-19 13:14:02.766  4623  4655 D TransportRuntime.SQLiteEventStore: Storing event with priority=VERY_LOW, name=FIREBASE_ML_SDK for destination cct
+12-19 13:14:02.771  4623  4655 D TransportRuntime.JobInfoScheduler: Upload for context TransportContext(cct, VERY_LOW, MSRodHRwczovL2ZpcmViYXNlbG9nZ2luZy5nb29nbGVhcGlzLmNvbS92MGNjL2xvZy9iYXRjaD9mb3JtYXQ9anNvbl9wcm90bzNc) is already scheduled. Returning...
+12-19 13:14:02.786  4623  4655 D TransportRuntime.SQLiteEventStore: Storing event with priority=VERY_LOW, name=FIREBASE_ML_SDK for destination cct
+12-19 13:14:02.789  4623  4655 D TransportRuntime.JobInfoScheduler: Upload for context TransportContext(cct, VERY_LOW, MSRodHRwczovL2ZpcmViYXNlbG9nZ2luZy5nb29nbGVhcGlzLmNvbS92MGNjL2xvZy9iYXRjaD9mb3JtYXQ9anNvbl9wcm90bzNc) is already scheduled. Returning...
+12-19 13:14:02.892  4623  6757 I native  : I0000 00:00:1797686042.892578    6757 jni_util.cc:41] GetEnv: not attached
+12-19 13:14:04.100  4623  6754 D CCodecBufferChannel: [c2.goldfish.h264.decoder#559] MediaCodec discarded an unknown buffer
+12-19 13:14:04.102  4623  6754 D CCodecBufferChannel: [c2.goldfish.h264.decoder#559] MediaCodec discarded an unknown buffer
+12-19 13:14:04.102  4623  6754 D CCodecBufferChannel: [c2.goldfish.h264.decoder#559] MediaCodec discarded an unknown buffer
+12-19 13:14:04.103  4623  6754 D CCodecBufferChannel: [c2.goldfish.h264.decoder#559] MediaCodec discarded an unknown buffer
+12-19 13:14:04.103  4623  6754 D CCodecBufferChannel: [c2.goldfish.h264.decoder#559] MediaCodec discarded an unknown buffer
+12-19 13:14:04.104  4623  6753 I native  : I0000 00:00:1797686044.104697    6753 graph.cc:562] Close all input streams.
+12-19 13:14:04.106  4623  6754 D MediaCodec: flushMediametrics
+12-19 13:14:04.106  4623  6754 D MediaCodec: flushMediametrics
+12-19 13:14:04.106  4623  6754 W MediaCodec: no metrics handle found
+12-19 13:14:04.107  4623  6757 I native  : I0000 00:00:1797686044.107617    6757 jni_util.cc:91] Exiting thread. Detach thread.
+12-19 13:14:04.107  4623  6758 I native  : I0000 00:00:1797686044.107712    6758 jni_util.cc:91] Exiting thread. Detach thread.
+12-19 13:14:04.107  4623  6762 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-19 13:14:04.107   365   365 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-19 13:14:04.108   365   365 I GoldfishComponentStore: in ~ComponentModule
+12-19 13:14:04.108   365   365 I GoldfishComponentStore: unloading dll
+12-19 13:14:04.112  4623  4644 I E2E     : máscara: 1588 ms para 3840 ms de vídeo, 642836 bytes
+12-19 13:14:04.114  4623  4655 D TransportRuntime.SQLiteEventStore: Storing event with priority=VERY_LOW, name=FIREBASE_ML_SDK for destination cct
+12-19 13:14:04.118  4623  4655 D TransportRuntime.JobInfoScheduler: Upload for context TransportContext(cct, VERY_LOW, MSRodHRwczovL2ZpcmViYXNlbG9nZ2luZy5nb29nbGVhcGlzLmNvbS92MGNjL2xvZy9iYXRjaD9mb3JtYXQ9anNvbl9wcm90bzNc) is already scheduled. Returning...
+12-19 13:14:04.145  4623  4644 I E2E     : pixels visíveis com a pessoa na frente: 0
+12-19 13:14:04.150  4623  4644 I E2E     : palavra atrás: 0 px · palavra na frente: 4288 px
+12-19 13:14:04.152  4623  4644 I E2E     : palavra movida: 499.19998 -> 371.19998
+12-19 13:14:04.154  4623  4644 I E2E     : caixa sobre palavra que ainda não apareceu: 0 px
+12-19 13:14:04.155  4623  4644 I TestRunner: finished: f5_personMask(com.soundless.app.E2eTest)

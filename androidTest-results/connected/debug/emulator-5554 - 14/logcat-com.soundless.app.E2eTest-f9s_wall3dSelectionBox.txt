@@ -1,0 +1,4 @@
+12-19 13:14:10.246  4623  4644 I TestRunner: started: f9s_wall3dSelectionBox(com.soundless.app.E2eTest)
+12-19 13:14:10.285  4623  4644 I E2E     : parede 3D parada: seleção RectF(124.34901, 642.4893, 435.1532, 787.7168), texto RectF(126.0, 658.0, 438.0, 778.0), IoU 0.82
+12-19 13:14:10.309  4623  4644 I E2E     : parede 3D andando: seleção RectF(66.02901, 590.64923, 376.83322, 735.8768), texto RectF(68.0, 606.0, 380.0, 726.0), IoU 0.81
+12-19 13:14:10.344  4623  4644 I TestRunner: finished: f9s_wall3dSelectionBox(com.soundless.app.E2eTest)

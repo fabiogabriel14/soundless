@@ -1,0 +1,34 @@
+12-19 13:14:04.389  4623  4644 I TestRunner: started: f6l_letteringThemes(com.soundless.app.E2eTest)
+12-19 13:14:04.409  4623  4644 I E2E     : letreiro lt_manchete: deco=plate saída=1 anim=Wipe destaque=true
+12-19 13:14:04.431  4623  4644 I E2E     : letreiro lt_placar: deco=plate saída=1 anim=LetterFlip destaque=true
+12-19 13:14:04.456  4623  4644 I E2E     : letreiro lt_terminal: deco=cursor saída=1 anim=Typewriter destaque=true
+12-19 13:14:04.472  4623  4644 I E2E     : letreiro lt_cinema: deco=rule saída=1 anim=Tracking destaque=true
+12-19 13:14:04.487  4623  4644 I E2E     : letreiro lt_carimbo2: deco=stamp saída=1 anim=Slam destaque=true
+12-19 13:14:04.507  4623  4644 I E2E     : letreiro lt_neon: deco=frame saída=1 anim=Flicker destaque=true
+12-19 13:14:04.526  4623  4644 I E2E     : letreiro lt_colagem: deco=tape saída=1 anim=LetterSlam destaque=true
+12-19 13:14:04.543  4623  4644 I E2E     : letreiro lt_profundo: deco=null saída=1 anim=LetterFlip destaque=true
+12-19 13:14:04.712  4623  4644 I E2E     : letreiro lt_pow: deco=burst saída=6 anim=Slam destaque=true
+12-19 13:14:04.730  4623  4644 I E2E     : letreiro lt_estouro: deco=sparks saída=6 anim=Slam destaque=true
+12-19 13:14:04.758  4623  4644 I E2E     : letreiro lt_oferta: deco=ribbon saída=2 anim=Slam destaque=true
+12-19 13:14:04.776  4623  4644 I E2E     : letreiro lt_gibi: deco=null saída=1 anim=Cascade destaque=true
+12-19 13:14:04.793  4623  4644 I E2E     : letreiro lt_tremor: deco=null saída=6 anim=Slam destaque=true
+12-19 13:14:04.806  4623  4644 I E2E     : letreiro lt_bloco: deco=brutal saída=1 anim=Drop destaque=true
+12-19 13:14:04.823  4623  4644 I E2E     : letreiro lt_tabloide: deco=plate saída=2 anim=ZoomOut destaque=true
+12-19 13:14:04.845  4623  4644 I E2E     : letreiro lt_faixa: deco=ribbon saída=5 anim=Wipe destaque=true
+12-19 13:14:04.995  4623  4644 I E2E     : letreiro lt_balao: deco=bubble saída=3 anim=Pop destaque=true
+12-19 13:14:05.011  4623  4644 I E2E     : letreiro lt_figurinha: deco=sticker saída=3 anim=Elastic destaque=true
+12-19 13:14:05.024  4623  4644 I E2E     : letreiro lt_marcador: deco=marker saída=4 anim=Rise destaque=true
+12-19 13:14:05.037  4623  4644 I E2E     : letreiro lt_visor: deco=corners saída=4 anim=ZoomOut destaque=true
+12-19 13:14:05.050  4623  4644 I E2E     : letreiro lt_seta: deco=arrow saída=1 anim=BlurIn destaque=true
+12-19 13:14:05.063  4623  4644 I E2E     : letreiro lt_sublinhado: deco=underline saída=4 anim=Rise destaque=true
+12-19 13:14:05.082  4623  4644 I E2E     : letreiro lt_holofote: deco=spot saída=4 anim=BlurIn destaque=true
+12-19 13:14:05.100  4623  4644 I E2E     : letreiro lt_decodificar: deco=corners saída=4 anim=Scramble destaque=true
+12-19 13:14:05.261  4623  4644 I E2E     : letreiro lt_onda: deco=null saída=2 anim=LetterWave destaque=true
+12-19 13:14:05.275  4623  4644 I E2E     : letreiro lt_montagem: deco=null saída=6 anim=Assemble destaque=true
+12-19 13:14:05.287  4623  4644 I E2E     : letreiro lt_voo: deco=null saída=2 anim=LetterFly destaque=true
+12-19 13:14:05.299  4623  4644 I E2E     : letreiro lt_partir: deco=null saída=5 anim=Split destaque=true
+12-19 13:14:05.317  4623  4644 I E2E     : letreiro lt_vhs: deco=null saída=4 anim=Glitch destaque=true
+12-19 13:14:05.338  4623  4644 I E2E     : letreiro lt_synth: deco=spot saída=2 anim=LetterFly destaque=true
+12-19 13:14:05.355  4623  4644 I E2E     : letreiro lt_gelatina: deco=null saída=3 anim=Jelly destaque=true
+12-19 13:14:05.370  4623  4644 I E2E     : letreiro lt_joia: deco=underline saída=4 anim=LetterFly destaque=true
+12-19 13:14:05.660  4623  4644 I TestRunner: finished: f6l_letteringThemes(com.soundless.app.E2eTest)

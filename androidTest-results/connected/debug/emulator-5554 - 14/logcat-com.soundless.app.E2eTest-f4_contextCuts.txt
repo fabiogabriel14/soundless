@@ -1,0 +1,8 @@
+12-19 13:14:01.674  4623  4644 I TestRunner: started: f4_contextCuts(com.soundless.app.E2eTest)
+12-19 13:14:01.682  4623  4644 I E2E     : tomadas: [Hoje eu vou mostrar.]
+12-19 13:14:01.685  4623  4644 I E2E     : recomeço: [eu fui no…]
+12-19 13:14:01.689  4623  4644 I E2E     : trechos: [0..1942, 2490..2950]
+12-19 13:14:01.693  4623  4644 I E2E     : câmera que segue: centro da tela vem de x=0.4, y=0.45 · zoom 1.5
+12-19 13:14:02.507  4623  4644 I E2E     : saída única: voltas=0
+12-19 13:14:02.509  4623  4644 I E2E     : destaques [2, 5] · cores no modelo [-11205] · cor do modelo ffffd43b
+12-19 13:14:02.510  4623  4644 I TestRunner: finished: f4_contextCuts(com.soundless.app.E2eTest)

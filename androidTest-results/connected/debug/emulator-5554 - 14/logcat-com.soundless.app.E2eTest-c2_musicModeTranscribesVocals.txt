@@ -1,0 +1,286 @@
+12-19 13:12:51.641  4623  4644 I TestRunner: started: c2_musicModeTranscribesVocals(com.soundless.app.E2eTest)
+12-19 13:12:51.659   466   901 D MediaBufferGroup: creating MemoryDealer
+12-19 13:12:51.660  4623  4660 D MediaCodecList: codecHandlesFormat: no format, so no extra checks
+12-19 13:12:51.660  4623  6041 D CCodec  : allocate(c2.android.raw.decoder)
+12-19 13:12:51.661  4623  6041 I CCodec  : setting up 'default' as default (vendor) store
+12-19 13:12:51.662  4623  6041 I CCodec  : Created component [c2.android.raw.decoder]
+12-19 13:12:51.662  4623  6041 D CCodecConfig: read media type: audio/raw
+12-19 13:12:51.663  4623  6041 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-19 13:12:51.663  4623  6041 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-19 13:12:51.663  4623  6041 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-19 13:12:51.663  4623  6041 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-19 13:12:51.663  4623  6041 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-19 13:12:51.663  4623  6041 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-19 13:12:51.663  4623  6041 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-19 13:12:51.664  4623  6041 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-19 13:12:51.664  4623  6041 D CCodecConfig: c2 config diff is Dict {
+12-19 13:12:51.664  4623  6041 D CCodecConfig:   c2::u32 coded.bitrate.value = 64000
+12-19 13:12:51.664  4623  6041 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 65536
+12-19 13:12:51.664  4623  6041 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-19 13:12:51.664  4623  6041 D CCodecConfig:   string input.media-type.value = "audio/raw"
+12-19 13:12:51.664  4623  6041 D CCodecConfig:   string output.media-type.value = "audio/raw"
+12-19 13:12:51.664  4623  6041 D CCodecConfig:   c2::u32 raw.channel-count.value = 2
+12-19 13:12:51.664  4623  6041 D CCodecConfig:   c2::u32 raw.pcm-encoding.value = 0
+12-19 13:12:51.664  4623  6041 D CCodecConfig:   c2::u32 raw.sample-rate.value = 44100
+12-19 13:12:51.664  4623  6041 D CCodecConfig: }
+12-19 13:12:51.666  4623  6041 D MediaCodec: flushMediametrics
+12-19 13:12:51.666  4623  6041 D CCodec  : [c2.android.raw.decoder] buffers are bound to CCodec for this session
+12-19 13:12:51.666  4623  6041 D CCodecConfig: no c2 equivalents for track-id
+12-19 13:12:51.666  4623  6041 D CCodecConfig: no c2 equivalents for durationUs
+12-19 13:12:51.666  4623  6041 D CCodecConfig: no c2 equivalents for bits-per-sample
+12-19 13:12:51.666  4623  6041 D CCodecConfig: no c2 equivalents for flags
+12-19 13:12:51.667  4623  6041 D CCodecConfig: c2 config diff is   c2::u32 raw.sample-rate.value = 48000
+12-19 13:12:51.667  4623  6041 W Codec2Client: query -- param skipped: index = 1107298332.
+12-19 13:12:51.667  4623  6041 D CCodec  : encoding statistics level = 0
+12-19 13:12:51.667  4623  6041 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t android._codec-pcm-encoding = 2
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t bitrate = 64000
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t channel-count = 2
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t max-input-size = 65536
+12-19 13:12:51.667  4623  6041 D CCodec  :   string mime = "audio/raw"
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t pcm-encoding = 2
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t sample-rate = 48000
+12-19 13:12:51.667  4623  6041 D CCodec  : }
+12-19 13:12:51.667  4623  6041 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t android._codec-pcm-encoding = 2
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t channel-count = 2
+12-19 13:12:51.667  4623  6041 D CCodec  :   string mime = "audio/raw"
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t pcm-encoding = 2
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t sample-rate = 48000
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t channel-mask = 0
+12-19 13:12:51.667  4623  6041 D CCodec  :   int32_t android._config-pcm-encoding = 2
+12-19 13:12:51.667  4623  6041 D CCodec  : }
+12-19 13:12:51.667  4623  6041 I CCodecConfig: query failed after returning 8 values (BAD_INDEX)
+12-19 13:12:51.667  4623  6041 W Codec2Client: query -- param skipped: index = 1342179345.
+12-19 13:12:51.667  4623  6041 W Codec2Client: query -- param skipped: index = 2415921170.
+12-19 13:12:51.669  4623  6041 D CCodecBufferChannel: [c2.android.raw.decoder#146] Created input block pool with allocatorID 16 => poolID 19 - OK (0)
+12-19 13:12:51.669  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f19db78 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/12 (fetch/transfer)
+12-19 13:12:51.670  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f19db78 cached: 0/0M, 0/0% in use; allocs: 11, 55% recycled; transfers: 12, 58% unfetched
+12-19 13:12:51.670  4623  6041 I CCodecBufferChannel: [c2.android.raw.decoder#146] Created output block pool with allocatorID 16 => poolID 28 - OK
+12-19 13:12:51.670  4623  6041 D CCodecBufferChannel: [c2.android.raw.decoder#146] Configured output block pool ids 28 => OK
+12-19 13:12:51.671   476  6042 D SimpleC2Component: Using output block pool with poolID 28 => got 28 - 0
+12-19 13:12:51.988  4123  4123 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_EXECUTE_QUEUED_CountryCodeDetectorAction elapsedRealTime: 192131 currentTimeMillis: 1797685971988
+12-19 13:12:51.988  4123  4123 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_EXECUTE_QUEUED_SelfParticipantsRefreshAction elapsedRealTime: 192131 currentTimeMillis: 1797685971988
+12-19 13:12:52.052  4123  4914 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_BACKGROUND_QUEUED_CountryCodeDetectorAction elapsedRealTime: 192196 currentTimeMillis: 1797685972052
+12-19 13:12:52.055  4123  4914 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_BACKGROUND_QUEUED_SelfParticipantsRefreshAction elapsedRealTime: 192198 currentTimeMillis: 1797685972055
+12-19 13:12:52.056  4123  4282 I Bugle   : CountryCodeDetector: updateMainDeviceCountry from default subscription network country. detected country: us
+12-19 13:12:52.064  4123  4282 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_RESPONSE_QUEUED_CountryCodeDetectorAction elapsedRealTime: 192207 currentTimeMillis: 1797685972064
+12-19 13:12:52.072  4123  4282 I BugleDataModel: ParticipantRefresh: ContactContentObserver created
+12-19 13:12:52.075  4123  4282 I BugleDataModel: ParticipantFullRefresh: Start participant refresh. refreshMode: SELF_ONLY
+12-19 13:12:52.083  4123  4282 I BugleDataModel: SelfParticipantsData#refreshSelfParticipantList([1])
+12-19 13:12:52.090  4123  4282 I BugleDataModel: SelfParticipantsData#findSelfParticipantForSim cant find self by serial for sub=1
+12-19 13:12:52.101  4123  4282 I BugleDataModel: SelfParticipantsData: insertSelfParticipant. participantId: 2, selfParticipantId: 2, subId: 1
+12-19 13:12:52.115  4123  4282 I Bugle   : CountryCodeDetector: updateMainDeviceCountry from default subscription network country. detected country: us
+12-19 13:12:52.192  4123  4282 I BugleDataModel: SubscriptionsTracker bindToTrackingMap bound participants: [ParticipantId=1 subId=-1, ParticipantId=2 subId=1]
+12-19 13:12:52.252  4623  6041 D CCodecBufferChannel: [c2.android.raw.decoder#146] MediaCodec discarded an unknown buffer
+12-19 13:12:52.252  4623  6041 D CCodecBufferChannel: [c2.android.raw.decoder#146] MediaCodec discarded an unknown buffer
+12-19 13:12:52.252  4623  6041 D CCodecBufferChannel: [c2.android.raw.decoder#146] MediaCodec discarded an unknown buffer
+12-19 13:12:52.253  4623  6041 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-19 13:12:52.253   476   890 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-19 13:12:52.254   476  1328 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x761c070d03a8 cached: 0/0M, 0/0% in use; allocs: 0, 0% recycled; transfers: 0, 0% unfetched
+12-19 13:12:52.254  4623  6041 D MediaCodec: flushMediametrics
+12-19 13:12:52.255  4623  6041 D MediaCodec: flushMediametrics
+12-19 13:12:52.255  4623  6041 W MediaCodec: no metrics handle found
+12-19 13:12:52.520  4123  4282 I BugleDataModel: ParticipantFullRefresh: Number of participants refreshed: 2
+12-19 13:12:52.526  4123  4282 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_RESPONSE_QUEUED_SelfParticipantsRefreshAction elapsedRealTime: 192669 currentTimeMillis: 1797685972526
+12-19 13:12:52.672   133   133 I lowmemorykiller: Kill 'com.android.carrierconfig' (1442), uid 10163, oom_score_adj 999 to free 74488kB rss, 15128kB swap; reason: low watermark is breached and swap is low (203792kB < 301236kB)
+12-19 13:12:52.677   133   133 I lowmemorykiller: Kill 'com.android.cellbroadcastreceiver' (1302), uid 10091, oom_score_adj 999 to free 73492kB rss, 15900kB swap; reason: low watermark is breached and swap is low (203688kB < 301236kB)
+12-19 13:12:52.677   340   340 I Zygote  : Process 1442 exited due to signal 9 (Killed)
+12-19 13:12:52.682   523   552 I libprocessgroup: Successfully killed process cgroup uid 10163 pid 1442 in 0ms
+12-19 13:12:52.684   133   133 I lowmemorykiller: Kill 'com.android.keychain' (1848), uid 1000, oom_score_adj 999 to free 73908kB rss, 15316kB swap; reason: low watermark is breached and swap is low (205280kB < 301236kB)
+12-19 13:12:52.684   340   340 I Zygote  : Process 1302 exited due to signal 9 (Killed)
+12-19 13:12:52.687   133   139 W lowmemorykiller: Failed to open /proc/1442/task; errno=2: process pid(1442) might have died
+12-19 13:12:52.687   133   139 E lowmemorykiller: process_mrelease 1442 failed: No such process
+12-19 13:12:52.687   133   140 W lowmemorykiller: Failed to open /proc/1302/task; errno=2: process pid(1302) might have died
+12-19 13:12:52.687   133   140 E lowmemorykiller: process_mrelease 1302 failed: No such process
+12-19 13:12:52.697   133   133 I lowmemorykiller: Kill 'com.google.android.googlesdksetup' (1674), uid 10158, oom_score_adj 999 to free 77976kB rss, 17072kB swap; reason: low watermark is breached and swap is low (204832kB < 301236kB)
+12-19 13:12:52.697   340   340 I Zygote  : Process 1848 exited due to signal 9 (Killed)
+12-19 13:12:52.714   133   139 E lowmemorykiller: process_mrelease 1674 failed: No such process
+12-19 13:12:52.728   133   133 I lowmemorykiller: Kill 'com.android.localtransport' (2324), uid 1000, oom_score_adj 999 to free 73888kB rss, 15324kB swap; reason: low watermark is breached and swap is low (206448kB < 301236kB)
+12-19 13:12:52.728   340   340 I Zygote  : Process 1674 exited due to signal 9 (Killed)
+12-19 13:12:52.733   133   140 E lowmemorykiller: process_mrelease 2324 failed: No such process
+12-19 13:12:52.733   133   133 I lowmemorykiller: Kill 'com.android.printspooler' (1832), uid 10104, oom_score_adj 999 to free 73152kB rss, 15780kB swap; reason: low watermark is breached and swap is low (210480kB < 301236kB)
+12-19 13:12:52.733   340   340 I Zygote  : Process 2324 exited due to signal 9 (Killed)
+12-19 13:12:52.746   133   133 I lowmemorykiller: Kill 'com.android.carrierdefaultapp' (1668), uid 10107, oom_score_adj 999 to free 72616kB rss, 15976kB swap; reason: low watermark is breached and swap is low (217188kB < 301236kB)
+12-19 13:12:52.746   340   340 I Zygote  : Process 1832 exited due to signal 9 (Killed)
+12-19 13:12:52.751   133   133 I lowmemorykiller: Kill 'com.android.camera2' (3330), uid 10142, oom_score_adj 999 to free 73436kB rss, 15472kB swap; reason: low watermark is breached and swap is low (221824kB < 301236kB)
+12-19 13:12:52.751   340   340 I Zygote  : Process 1668 exited due to signal 9 (Killed)
+12-19 13:12:52.758   133   133 I lowmemorykiller: Kill 'com.android.managedprovisioning' (1837), uid 10099, oom_score_adj 999 to free 75056kB rss, 15860kB swap; reason: low watermark is breached and swap is low (227768kB < 301236kB)
+12-19 13:12:52.759   340   340 I Zygote  : Process 3330 exited due to signal 9 (Killed)
+12-19 13:12:52.776   133   139 W lowmemorykiller: Failed to open /proc/3330/task; errno=2: process pid(3330) might have died
+12-19 13:12:52.776   133   139 E lowmemorykiller: process_mrelease 3330 failed: No such process
+12-19 13:12:52.776   133   140 W lowmemorykiller: Failed to open /proc/1668/task; errno=2: process pid(1668) might have died
+12-19 13:12:52.776   133   140 E lowmemorykiller: process_mrelease 1668 failed: No such process
+12-19 13:12:52.786   523  1808 W system_server: Long monitor contention with owner binder:523_2 (537) at void com.android.server.am.ActivityManagerService$AppDeathRecipient.binderDied()(ActivityManagerService.java:1584) waiters=0 in void com.android.server.am.ActivityManagerService$AppDeathRecipient.binderDied() for 102ms
+12-19 13:12:52.786   523   552 I libprocessgroup: Successfully killed process cgroup uid 10091 pid 1302 in 0ms
+12-19 13:12:52.794   133   133 I lowmemorykiller: Kill 'com.google.android.onetimeinitializer' (3290), uid 10125, oom_score_adj 999 to free 71292kB rss, 15312kB swap; reason: low watermark is breached and swap is low (223196kB < 301236kB)
+12-19 13:12:52.794   340   340 I Zygote  : Process 1837 exited due to signal 9 (Killed)
+12-19 13:12:52.813   523   552 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 1848 in 0ms
+12-19 13:12:52.827   133   139 E lowmemorykiller: process_mrelease 3290 failed: No such process
+12-19 13:12:52.827   523   552 I libprocessgroup: Successfully killed process cgroup uid 10158 pid 1674 in 0ms
+12-19 13:12:52.828   523   552 I libprocessgroup: Successfully killed process cgroup uid 10107 pid 1668 in 0ms
+12-19 13:12:52.831   523   552 I libprocessgroup: Successfully killed process cgroup uid 10104 pid 1832 in 0ms
+12-19 13:12:52.832   133   133 I lowmemorykiller: Kill 'com.google.android.webview:webview_service' (2906), uid 10134, oom_score_adj 999 to free 78848kB rss, 17580kB swap; reason: low watermark is breached and swap is low (230620kB < 301236kB)
+12-19 13:12:52.832   340   340 I Zygote  : Process 3290 exited due to signal 9 (Killed)
+12-19 13:12:52.838   133   140 E lowmemorykiller: process_mrelease 2906 failed: No such process
+12-19 13:12:52.842   133   133 I lowmemorykiller: Kill 'com.android.dynsystem:dynsystem' (3429), uid 1000, oom_score_adj 999 to free 74472kB rss, 15404kB swap; reason: low watermark is breached and swap is low (234152kB < 301236kB)
+12-19 13:12:52.842   340   340 I Zygote  : Process 2906 exited due to signal 9 (Killed)
+12-19 13:12:52.843   133   139 E lowmemorykiller: process_mrelease 3429 failed: No such process
+12-19 13:12:52.851   133   133 I lowmemorykiller: Kill 'com.android.dynsystem' (3395), uid 1000, oom_score_adj 999 to free 70440kB rss, 15380kB swap; reason: low watermark is breached and swap is low (241716kB < 301236kB)
+12-19 13:12:52.851   340   340 I Zygote  : Process 3429 exited due to signal 9 (Killed)
+12-19 13:12:52.855   133   133 I lowmemorykiller: Kill 'com.android.imsserviceentitlement' (2186), uid 10118, oom_score_adj 999 to free 73924kB rss, 15472kB swap; reason: low watermark is breached and swap is low (246252kB < 301236kB)
+12-19 13:12:52.855   340   340 I Zygote  : Process 3395 exited due to signal 9 (Killed)
+12-19 13:12:52.865   133   133 I lowmemorykiller: Kill 'com.android.bluetooth' (1146), uid 1002, oom_score_adj 999 to free 71340kB rss, 15412kB swap; reason: low watermark is breached and swap is low (245760kB < 301236kB)
+12-19 13:12:52.865   340   340 I Zygote  : Process 2186 exited due to signal 9 (Killed)
+12-19 13:12:52.867   133   140 W lowmemorykiller: Failed to open /proc/3395/task; errno=2: process pid(3395) might have died
+12-19 13:12:52.867   133   139 W lowmemorykiller: Failed to open /proc/2186/task; errno=2: process pid(2186) might have died
+12-19 13:12:52.867   133   139 E lowmemorykiller: process_mrelease 2186 failed: No such process
+12-19 13:12:52.867   133   140 E lowmemorykiller: process_mrelease 3395 failed: No such process
+12-19 13:12:52.869   523   552 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 2324 in 0ms
+12-19 13:12:52.869   523   552 I libprocessgroup: Successfully killed process cgroup uid 10142 pid 3330 in 0ms
+12-19 13:12:52.871   523   552 I libprocessgroup: Successfully killed process cgroup uid 10099 pid 1837 in 0ms
+12-19 13:12:52.874   523   552 I libprocessgroup: Successfully killed process cgroup uid 10125 pid 3290 in 0ms
+12-19 13:12:52.875   133   133 I lowmemorykiller: Kill 'com.google.android.devicelockcontroller' (2050), uid 10183, oom_score_adj 999 to free 80672kB rss, 16164kB swap; reason: low watermark is breached and swap is low (246644kB < 301236kB)
+12-19 13:12:52.875   340   340 I Zygote  : Process 1146 exited due to signal 9 (Killed)
+12-19 13:12:52.887   523   552 I libprocessgroup: Successfully killed process cgroup uid 10134 pid 2906 in 0ms
+12-19 13:12:52.896   133   139 E lowmemorykiller: process_mrelease 2050 failed: No such process
+12-19 13:12:52.899   133   133 I lowmemorykiller: Kill 'com.android.shell' (3551), uid 2000, oom_score_adj 999 to free 72384kB rss, 15200kB swap; reason: low watermark is breached and swap is low (239432kB < 301236kB)
+12-19 13:12:52.899   340   340 I Zygote  : Process 2050 exited due to signal 9 (Killed)
+12-19 13:12:52.903   133   133 I lowmemorykiller: Kill 'com.android.externalstorage' (2682), uid 10084, oom_score_adj 999 to free 75148kB rss, 16060kB swap; reason: low watermark is breached and swap is low (242456kB < 301236kB)
+12-19 13:12:52.903   340   340 I Zygote  : Process 3551 exited due to signal 9 (Killed)
+12-19 13:12:52.903   133   140 W lowmemorykiller: Failed to open /proc/3551/task; errno=2: process pid(3551) might have died
+12-19 13:12:52.904   133   140 E lowmemorykiller: process_mrelease 3551 failed: No such process
+12-19 13:12:52.913   133   133 I lowmemorykiller: Kill 'com.android.providers.calendar' (2348), uid 10089, oom_score_adj 999 to free 79476kB rss, 15964kB swap; reason: low watermark is breached and swap is low (248256kB < 301236kB)
+12-19 13:12:52.913   340   340 I Zygote  : Process 2682 exited due to signal 9 (Killed)
+12-19 13:12:52.918   133   133 I lowmemorykiller: Kill 'com.google.android.packageinstaller' (3623), uid 10096, oom_score_adj 999 to free 71676kB rss, 15524kB swap; reason: low watermark is breached and swap is low (253296kB < 301236kB)
+12-19 13:12:52.918   340   340 I Zygote  : Process 2348 exited due to signal 9 (Killed)
+12-19 13:12:52.919   133   139 E lowmemorykiller: process_mrelease 3623 failed: No such process
+12-19 13:12:52.919   133   140 E lowmemorykiller: process_mrelease 2348 failed: No such process
+12-19 13:12:52.922   133   133 I lowmemorykiller: Kill 'com.google.android.documentsui' (3063), uid 10098, oom_score_adj 999 to free 78788kB rss, 18384kB swap; reason: low watermark is breached and swap is low (255916kB < 301236kB)
+12-19 13:12:52.922   340   340 I Zygote  : Process 3623 exited due to signal 9 (Killed)
+12-19 13:12:52.926   133   139 E lowmemorykiller: process_mrelease 3063 failed: No such process
+12-19 13:12:52.927   133   133 I lowmemorykiller: Kill 'com.google.android.healthconnect.controller' (4134), uid 10177, oom_score_adj 999 to free 70124kB rss, 16320kB swap; reason: low watermark is breached and swap is low (260452kB < 301236kB)
+12-19 13:12:52.928   340   340 I Zygote  : Process 3063 exited due to signal 9 (Killed)
+12-19 13:12:52.942   133   140 E lowmemorykiller: process_mrelease 4134 failed: No such process
+12-19 13:12:52.943   523   552 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 3429 in 0ms
+12-19 13:12:52.946   523   552 I libprocessgroup: Successfully killed process cgroup uid 1000 pid 3395 in 0ms
+12-19 13:12:52.949   133   133 I lowmemorykiller: Kill 'com.google.android.cellbroadcastreceiver' (1238), uid 10170, oom_score_adj 999 to free 76556kB rss, 17232kB swap; reason: low watermark is breached and swap is low (260772kB < 301236kB)
+12-19 13:12:52.949   340   340 I Zygote  : Process 4134 exited due to signal 9 (Killed)
+12-19 13:12:52.954   133   133 I lowmemorykiller: Kill 'com.android.traceur' (3242), uid 10116, oom_score_adj 999 to free 73064kB rss, 15688kB swap; reason: low watermark is breached and swap is low (264804kB < 301236kB)
+12-19 13:12:52.954   340   340 I Zygote  : Process 1238 exited due to signal 9 (Killed)
+12-19 13:12:52.960   133   133 I lowmemorykiller: Kill 'com.android.emergency' (4117), uid 10167, oom_score_adj 999 to free 72712kB rss, 16068kB swap; reason: low watermark is breached and swap is low (270348kB < 301236kB)
+12-19 13:12:52.960   340   340 I Zygote  : Process 3242 exited due to signal 9 (Killed)
+12-19 13:12:52.965   133   139 W lowmemorykiller: Failed to open /proc/1238/task; errno=2: process pid(1238) might have died
+12-19 13:12:52.965   133   139 E lowmemorykiller: process_mrelease 1238 failed: No such process
+12-19 13:12:52.965   133   140 W lowmemorykiller: Failed to open /proc/3242/task; errno=2: process pid(3242) might have died
+12-19 13:12:52.965   133   140 E lowmemorykiller: process_mrelease 3242 failed: No such process
+12-19 13:12:52.968   133   133 I lowmemorykiller: Kill 'com.google.android.webview' (4964), uid 10134, oom_score_adj 995 to free 72068kB rss, 15016kB swap; reason: low watermark is breached and swap is low (274144kB < 301236kB)
+12-19 13:12:52.969   340   340 I Zygote  : Process 4117 exited due to signal 9 (Killed)
+12-19 13:12:52.971   523   552 I libprocessgroup: Successfully killed process cgroup uid 10118 pid 2186 in 0ms
+12-19 13:12:52.979   523   552 I libprocessgroup: Successfully killed process cgroup uid 1002 pid 1146 in 0ms
+12-19 13:12:52.979   133   139 E lowmemorykiller: process_mrelease 4964 failed: No such process
+12-19 13:12:52.980   523   552 I libprocessgroup: Successfully killed process cgroup uid 2000 pid 3551 in 0ms
+12-19 13:12:52.984   523   552 I libprocessgroup: Successfully killed process cgroup uid 10183 pid 2050 in 0ms
+12-19 13:12:52.986   523   552 I libprocessgroup: Successfully killed process cgroup uid 10084 pid 2682 in 0ms
+12-19 13:12:52.986   523   552 I libprocessgroup: Successfully killed process cgroup uid 10089 pid 2348 in 0ms
+12-19 13:12:52.989   523   552 I libprocessgroup: Successfully killed process cgroup uid 10096 pid 3623 in 2ms
+12-19 13:12:52.990   133   133 I lowmemorykiller: Kill 'com.android.chrome' (2795), uid 10150, oom_score_adj 995 to free 83328kB rss, 18732kB swap; reason: low watermark is breached and swap is low (267548kB < 301236kB)
+12-19 13:12:52.990   340   340 I Zygote  : Process 4964 exited due to signal 9 (Killed)
+12-19 13:12:52.991   133   140 E lowmemorykiller: process_mrelease 2795 failed: No such process
+12-19 13:12:52.999   523   552 I libprocessgroup: Successfully killed process cgroup uid 10098 pid 3063 in 0ms
+12-19 13:12:53.000   523   552 I libprocessgroup: Successfully killed process cgroup uid 10177 pid 4134 in 0ms
+12-19 13:12:53.003   523   552 I libprocessgroup: Successfully killed process cgroup uid 10170 pid 1238 in 0ms
+12-19 13:12:53.004   523   552 I libprocessgroup: Successfully killed process cgroup uid 10116 pid 3242 in 0ms
+12-19 13:12:53.005   523   552 I libprocessgroup: Successfully killed process cgroup uid 10167 pid 4117 in 0ms
+12-19 13:12:53.005   523   552 I libprocessgroup: Successfully killed process cgroup uid 10134 pid 4964 in 0ms
+12-19 13:12:53.012   133   133 I lowmemorykiller: Kill 'com.google.android.configupdater' (3569), uid 10129, oom_score_adj 985 to free 79648kB rss, 16220kB swap; reason: low watermark is breached and swap is low (277104kB < 301236kB)
+12-19 13:12:53.012   340   340 I Zygote  : Process 2795 exited due to signal 9 (Killed)
+12-19 13:12:53.016   133   133 I lowmemorykiller: Kill 'com.google.android.partnersetup' (1976), uid 10124, oom_score_adj 985 to free 80516kB rss, 16176kB swap; reason: low watermark is breached and swap is low (281640kB < 301236kB)
+12-19 13:12:53.016   340   340 I Zygote  : Process 3569 exited due to signal 9 (Killed)
+12-19 13:12:53.022   523   552 I libprocessgroup: Successfully killed process cgroup uid 10150 pid 2795 in 0ms
+12-19 13:12:53.026   133   133 I lowmemorykiller: Kill 'com.google.android.gms.ui' (5504), uid 10131, oom_score_adj 975 to free 98624kB rss, 19296kB swap; reason: low watermark is breached and swap is low (284056kB < 301236kB)
+12-19 13:12:53.026   340   340 I Zygote  : Process 1976 exited due to signal 9 (Killed)
+12-19 13:12:53.027   133   139 W lowmemorykiller: Failed to open /proc/3569/task; errno=2: process pid(3569) might have died
+12-19 13:12:53.027   133   139 E lowmemorykiller: process_mrelease 3569 failed: No such process
+12-19 13:12:53.031   133   140 W lowmemorykiller: Failed to open /proc/1976/task; errno=2: process pid(1976) might have died
+12-19 13:12:53.031   133   140 E lowmemorykiller: process_mrelease 1976 failed: No such process
+12-19 13:12:53.035   133   133 I lowmemorykiller: Kill 'com.google.android.apps.wallpaper' (2558), uid 10161, oom_score_adj 975 to free 83888kB rss, 15516kB swap; reason: low watermark is breached and swap is low (292120kB < 301236kB)
+12-19 13:12:53.035   340   340 I Zygote  : Process 5504 exited due to signal 9 (Killed)
+12-19 13:12:53.040   523   552 I libprocessgroup: Successfully killed process cgroup uid 10129 pid 3569 in 0ms
+12-19 13:12:53.053   133   139 E lowmemorykiller: process_mrelease 2558 failed: No such process
+12-19 13:12:53.053   523   552 I libprocessgroup: Successfully killed process cgroup uid 10124 pid 1976 in 0ms
+12-19 13:12:53.056   523   552 I libprocessgroup: Successfully killed process cgroup uid 10131 pid 5504 in 0ms
+12-19 13:12:53.066   523   552 I libprocessgroup: Successfully killed process cgroup uid 10161 pid 2558 in 0ms
+12-19 13:12:53.067   133   133 I lowmemorykiller: Kill 'com.google.android.as.oss' (2202), uid 10120, oom_score_adj 965 to free 83720kB rss, 17840kB swap; reason: low watermark is breached and swap is low (288960kB < 301236kB)
+12-19 13:12:53.067   340   340 I Zygote  : Process 2558 exited due to signal 9 (Killed)
+12-19 13:12:53.072   133   133 I lowmemorykiller: Kill 'android.process.media' (2177), uid 10086, oom_score_adj 965 to free 94580kB rss, 15568kB swap; reason: low watermark is breached and swap is low (293496kB < 301236kB)
+12-19 13:12:53.072   340   340 I Zygote  : Process 2202 exited due to signal 9 (Killed)
+12-19 13:12:53.074   133   139 E lowmemorykiller: process_mrelease 2177 failed: No such process
+12-19 13:12:53.074   133   140 W lowmemorykiller: Failed to open /proc/2202/task; errno=2: process pid(2202) might have died
+12-19 13:12:53.074   133   140 E lowmemorykiller: process_mrelease 2202 failed: No such process
+12-19 13:12:53.080   340   340 I Zygote  : Process 2177 exited due to signal 9 (Killed)
+12-19 13:12:53.085   523   552 I libprocessgroup: Successfully killed process cgroup uid 10120 pid 2202 in 0ms
+12-19 13:12:53.085   523   552 I libprocessgroup: Successfully killed process cgroup uid 10086 pid 2177 in 0ms
+12-19 13:12:54.038   340   340 D Zygote  : Forked child process 6046
+12-19 13:12:54.103  6046  6046 I .android.chrome: Using CollectorTypeCC GC.
+12-19 13:12:54.126  6046  6046 W .android.chrome: Unexpected CPU variant for x86: x86_64.
+12-19 13:12:54.126  6046  6046 W .android.chrome: Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, tremont, kabylake, default
+12-19 13:12:54.147  6046  6046 E .android.chrome: Not starting debugger since process cannot load the jdwp agent.
+12-19 13:12:54.229  6046  6046 D CompatibilityChangeReporter: Compat change id reported: 171979766; UID 10150; state: ENABLED
+12-19 13:12:54.229  6046  6046 D CompatibilityChangeReporter: Compat change id reported: 242716250; UID 10150; state: ENABLED
+12-19 13:12:54.258  6046  6046 W ziparchive: Unable to open '/data/app/~~Y-IrvsCa-Huc3nGNh-7VYA==/com.google.android.trichromelibrary_567263637-ySDu-wVOxdW_eFMfz-ySAg==/TrichromeLibrary.dm': No such file or directory
+12-19 13:12:54.258  6046  6046 W ziparchive: Unable to open '/data/app/~~Y-IrvsCa-Huc3nGNh-7VYA==/com.google.android.trichromelibrary_567263637-ySDu-wVOxdW_eFMfz-ySAg==/TrichromeLibrary.dm': No such file or directory
+12-19 13:12:54.259  6046  6046 W .android.chrome: Entry not found
+12-19 13:12:54.261  6046  6046 D nativeloader: Configuring clns-6 for other apk /data/app/~~Y-IrvsCa-Huc3nGNh-7VYA==/com.google.android.trichromelibrary_567263637-ySDu-wVOxdW_eFMfz-ySAg==/TrichromeLibrary.apk. target_sdk_version=34, uses_libraries=ALL, library_path=/data/app/~~4Kn97EngzjsdBwem7ab2TQ==/com.android.chrome-NqN94tY4jmLAk_YpvLR2xA==/lib/x86_64:/data/app/~~4Kn97EngzjsdBwem7ab2TQ==/com.android.chrome-NqN94tY4jmLAk_YpvLR2xA==/Chrome.apk!/lib/x86_64:/data/app/~~Y-IrvsCa-Huc3nGNh-7VYA==/com.google.android.trichromelibrary_567263637-ySDu-wVOxdW_eFMfz-ySAg==/TrichromeLibrary.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.android.chrome
+12-19 13:12:54.285  6046  6046 D nativeloader: Configuring clns-7 for other apk /data/app/~~4Kn97EngzjsdBwem7ab2TQ==/com.android.chrome-NqN94tY4jmLAk_YpvLR2xA==/Chrome.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~4Kn97EngzjsdBwem7ab2TQ==/com.android.chrome-NqN94tY4jmLAk_YpvLR2xA==/lib/x86_64:/data/app/~~4Kn97EngzjsdBwem7ab2TQ==/com.android.chrome-NqN94tY4jmLAk_YpvLR2xA==/Chrome.apk!/lib/x86_64:/data/app/~~Y-IrvsCa-Huc3nGNh-7VYA==/com.google.android.trichromelibrary_567263637-ySDu-wVOxdW_eFMfz-ySAg==/TrichromeLibrary.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.android.chrome
+12-19 13:12:54.322  6046  6046 V GraphicsEnvironment: Currently set values for:
+12-19 13:12:54.323  6046  6046 V GraphicsEnvironment:   angle_gl_driver_selection_pkgs=[]
+12-19 13:12:54.324  6046  6046 V GraphicsEnvironment:   angle_gl_driver_selection_values=[]
+12-19 13:12:54.324  6046  6046 V GraphicsEnvironment: ANGLE GameManagerService for com.android.chrome: false
+12-19 13:12:54.324  6046  6046 V GraphicsEnvironment: com.android.chrome is not listed in per-application setting
+12-19 13:12:54.324  6046  6046 V GraphicsEnvironment: Neither updatable production driver nor prerelease driver is supported.
+12-19 13:12:54.327  6046  6046 I LoadedApk: No resource references to update in package com.google.android.trichromelibrary
+12-19 13:12:54.332  6046  6046 I cr_SplitCompatApp: Launched version=113.0.5672.136 minSdkVersion=29 isBundle=true processName=com.android.chrome isIsolated=false
+12-19 13:12:54.529  4123  4123 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_EXECUTE_QUEUED_GenericWorkerQueueAction elapsedRealTime: 194673 currentTimeMillis: 1797685974529
+12-19 13:12:54.531  4123  4914 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_BACKGROUND_QUEUED_GenericWorkerQueueAction elapsedRealTime: 194674 currentTimeMillis: 1797685974531
+12-19 13:12:54.537  4123  4248 I BugleJobs: GenericWorkerQueueAction: Work found
+12-19 13:12:54.539  4123  4281 I BugleJobs: GenericWorkerQueueAction: Rescheduling immediately to continue processing since we didn't yet reach the end.
+12-19 13:12:54.544  4123  4248 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_RESPONSE_QUEUED_GenericWorkerQueueAction elapsedRealTime: 194687 currentTimeMillis: 1797685974544
+12-19 13:12:54.555  4123  4123 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_EXECUTE_QUEUED_GenericWorkerQueueAction elapsedRealTime: 194699 currentTimeMillis: 1797685974555
+12-19 13:12:54.556  4123  4262 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_BACKGROUND_QUEUED_GenericWorkerQueueAction elapsedRealTime: 194699 currentTimeMillis: 1797685974556
+12-19 13:12:54.561  4123  4914 I BugleJobs: GenericWorkerQueueAction: Bailing early, no work found, no failed work found
+12-19 13:12:54.561  4123  4914 I BugleDataModel: ActionExecutorImpl: Timestamp for ACTION_RESPONSE_QUEUED_GenericWorkerQueueAction elapsedRealTime: 194705 currentTimeMillis: 1797685974561
+12-19 13:12:54.579  6046  6067 I cr_LibraryLoader: Loading monochrome_64 from within /data/app/~~4Kn97EngzjsdBwem7ab2TQ==/com.android.chrome-NqN94tY4jmLAk_YpvLR2xA==/Chrome.apk
+12-19 13:12:54.594  6046  6062 D CompatibilityChangeReporter: Compat change id reported: 183155436; UID 10150; state: ENABLED
+12-19 13:12:54.597  6046  6062 W DynamiteModule: Local module descriptor class for com.google.android.gms.googlecertificates not found.
+12-19 13:12:54.597  6046  6067 I cr_Linker: loadLibraryImplLocked: monochrome_64, relroMode=1
+12-19 13:12:54.619  5265  5554 I FontLog : Received query Google Sans, URI content://com.google.android.gms.fonts [CONTEXT service_id=132 ]
+12-19 13:12:54.624  5265  5554 I FontLog : Query [Google Sans] resolved to {Google Sans, wdth 100.0, wght 400, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-19 13:12:54.636  4123  4237 W Bugle   : TextClassifierLibManagerImpl: Reclaiming memory at level: 40
+12-19 13:12:54.639  5265  5554 I FontLog : Font PFD returned from cache for {Google Sans, wdth 100.0, wght 400, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-19 13:12:54.639  5265  5554 I FontLog : Fetch {Google Sans, wdth 100.0, wght 400, ital 0.0, bestEffort false} end status Status{statusCode=SUCCESS, resolution=null} [CONTEXT service_id=132 ]
+12-19 13:12:54.641  6046  6062 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.dm': No such file or directory
+12-19 13:12:54.641  6046  6062 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000002/DynamiteLoader.dm': No such file or directory
+12-19 13:12:54.654  5265  5554 I FontLog : Pulling font file for id = 1, cache size = 1 [CONTEXT service_id=132 ]
+12-19 13:12:54.684  6046  6067 I cr_LibraryLoader: Successfully loaded native library
+12-19 13:12:54.709  6046  6067 I cr_CachingUmaRecorder: Flushed 22 samples from 21 histograms.
+12-19 13:12:54.717  6046  6062 I DynamiteModule: Considering local module com.google.android.gms.googlecertificates:0 and remote module com.google.android.gms.googlecertificates:7
+12-19 13:12:54.717  6046  6062 I DynamiteModule: Selected remote version of com.google.android.gms.googlecertificates, version >= 7
+12-19 13:12:54.795  5265  5573 I FontLog : Received query Google Sans:500, URI content://com.google.android.gms.fonts [CONTEXT service_id=132 ]
+12-19 13:12:54.803   523  2477 D WifiNl80211Manager: Scan result ready event
+12-19 13:12:54.805   523  2477 D WifiNative: Scan result ready event
+12-19 13:12:54.809  5265  5573 I FontLog : Query [Google Sans:500] resolved to {Google Sans, wdth 100.0, wght 500, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-19 13:12:54.814  6046  6062 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.dm': No such file or directory
+12-19 13:12:54.814  6046  6062 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000005/GoogleCertificates.dm': No such file or directory
+12-19 13:12:54.837  5265  5573 I FontLog : Font PFD returned from cache for {Google Sans, wdth 100.0, wght 500, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-19 13:12:54.839  5265  5573 I FontLog : Fetch {Google Sans, wdth 100.0, wght 500, ital 0.0, bestEffort false} end status Status{statusCode=SUCCESS, resolution=null} [CONTEXT service_id=132 ]
+12-19 13:12:54.841  5265  5382 I FontLog : Pulling font file for id = 2, cache size = 2 [CONTEXT service_id=132 ]
+12-19 13:12:54.843  5265  5382 I FontLog : Received query Google Sans:700, URI content://com.google.android.gms.fonts [CONTEXT service_id=132 ]
+12-19 13:12:54.843  5265  5382 I FontLog : Query [Google Sans:700] resolved to {Google Sans, wdth 100.0, wght 700, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+12-19 13:12:54.846  5265  5382 I FontLog : Fetch {Google Sans, wdth 100.0, wght 700, ital 0.0, bestEffort false} end status Status{statusCode=SUCCESS, resolution=null} [CONTEXT service_id=132 ]
+12-19 13:12:54.848  5265  5606 I FontLog : Pulling font file for id = 3, cache size = 3 [CONTEXT service_id=132 ]
+12-19 13:12:56.670   476   846 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 0
+12-19 13:12:56.670  4623  5791 D BufferPoolAccessor2.0: bufferpool2 0x77412f0e7518 : 0(0 size) total buffers - 0(0 size) used buffers - 23/28 (recycle/alloc) - 5/46 (fetch/transfer)
+12-19 13:12:56.671  4623  5791 D BufferPoolAccessor2.0: evictor expired: 2, evicted: 1
+12-19 13:12:57.140  4623  4644 I E2E     : modo música: Ask not what your country can do for you, ask what you can do for your country.
+12-19 13:12:57.141  4623  4644 I TestRunner: finished: c2_musicModeTranscribesVocals(com.soundless.app.E2eTest)

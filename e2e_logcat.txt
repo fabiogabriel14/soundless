@@ -1,0 +1,100 @@
+12-19 13:10:49.282 D/AndroidRuntime( 4601): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-19 13:10:49.292 I/AndroidRuntime( 4601): Using default boot image
+12-19 13:10:49.292 I/AndroidRuntime( 4601): Leaving lock profiling enabled
+12-19 13:10:49.501 D/AndroidRuntime( 4601): Calling main entry com.android.commands.am.Am
+12-19 13:10:50.241 I/AndroidJUnitRunner( 4623): newApplication com.soundless.app.SoundlessApp
+12-19 13:10:50.528 I/TestRunner( 4623): run started: 32 tests
+12-19 13:10:50.535 I/TestRunner( 4623): started: a1_detectLanguage(com.soundless.app.E2eTest)
+12-19 13:10:50.602 I/TestRunner( 4623): finished: a1_detectLanguage(com.soundless.app.E2eTest)
+12-19 13:10:50.603 I/TestRunner( 4623): started: a2_translateSwitchAndBack(com.soundless.app.E2eTest)
+12-19 13:11:17.460 I/TestRunner( 4623): finished: a2_translateSwitchAndBack(com.soundless.app.E2eTest)
+12-19 13:11:17.464 I/TestRunner( 4623): started: b1_parakeetTranscribes(com.soundless.app.E2eTest)
+12-19 13:12:22.588 I/TestRunner( 4623): finished: b1_parakeetTranscribes(com.soundless.app.E2eTest)
+12-19 13:12:22.589 I/TestRunner( 4623): started: c1_separationAndStudio(com.soundless.app.E2eTest)
+12-19 13:12:30.795 W/onnxruntime( 4623):  [W:onnxruntime:, session_state.cc:1280 VerifyEachNodeIsAssignedToAnEp] Some nodes were not assigned to the preferred execution providers which may or may not have an negative impact on performance. e.g. ORT explicitly assigns shape related ops to CPU to improve perf.
+12-19 13:12:30.795 W/onnxruntime( 4623):  [W:onnxruntime:, session_state.cc:1282 VerifyEachNodeIsAssignedToAnEp] Rerunning with verbose output on a non-minimal build will show node assignments.
+12-19 13:12:51.639 I/TestRunner( 4623): finished: c1_separationAndStudio(com.soundless.app.E2eTest)
+12-19 13:12:51.641 I/TestRunner( 4623): started: c2_musicModeTranscribesVocals(com.soundless.app.E2eTest)
+12-19 13:12:57.141 I/TestRunner( 4623): finished: c2_musicModeTranscribesVocals(com.soundless.app.E2eTest)
+12-19 13:12:57.144 I/TestRunner( 4623): started: d1_lyricVideoExport(com.soundless.app.E2eTest)
+12-19 13:13:05.585 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Movies/Soundless/.pending-1798290785-arquivo_soundless_20261219_131257.mp4. Uid: 10192
+12-19 13:13:05.592 D/MediaProvider( 1650): Moving /storage/emulated/0/Movies/Soundless/.pending-1798290785-arquivo_soundless_20261219_131257.mp4 to /storage/emulated/0/Movies/Soundless/arquivo_soundless_20261219_131257.mp4
+12-19 13:13:05.651 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Movies/Soundless/arquivo_soundless_20261219_131257.mp4. Uid: 10192
+12-19 13:13:05.659 I/TestRunner( 4623): finished: d1_lyricVideoExport(com.soundless.app.E2eTest)
+12-19 13:13:05.662 I/TestRunner( 4623): started: d2_videoExportManyCutsMemory(com.soundless.app.E2eTest)
+12-19 13:13:12.814 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Movies/Soundless/.pending-1798290792-arquivo_soundless_20261219_131305.mp4. Uid: 10192
+12-19 13:13:12.817 D/MediaProvider( 1650): Moving /storage/emulated/0/Movies/Soundless/.pending-1798290792-arquivo_soundless_20261219_131305.mp4 to /storage/emulated/0/Movies/Soundless/arquivo_soundless_20261219_131305.mp4
+12-19 13:13:12.835 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Movies/Soundless/arquivo_soundless_20261219_131305.mp4. Uid: 10192
+12-19 13:13:42.163 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Movies/Soundless/.pending-1798290822-arquivo_soundless_20261219_131312.mp4. Uid: 10192
+12-19 13:13:42.169 D/MediaProvider( 1650): Moving /storage/emulated/0/Movies/Soundless/.pending-1798290822-arquivo_soundless_20261219_131312.mp4 to /storage/emulated/0/Movies/Soundless/arquivo_soundless_20261219_131312.mp4
+12-19 13:13:42.193 I/TestRunner( 4623): finished: d2_videoExportManyCutsMemory(com.soundless.app.E2eTest)
+12-19 13:13:42.196 I/TestRunner( 4623): started: e1_mixerPresets(com.soundless.app.E2eTest)
+12-19 13:13:43.248 I/TestRunner( 4623): finished: e1_mixerPresets(com.soundless.app.E2eTest)
+12-19 13:13:43.249 I/TestRunner( 4623): started: e2_mixerIsAudible(com.soundless.app.E2eTest)
+12-19 13:13:43.758 I/TestRunner( 4623): finished: e2_mixerIsAudible(com.soundless.app.E2eTest)
+12-19 13:13:43.759 I/TestRunner( 4623): started: e3_mixerWithCleanerExport(com.soundless.app.E2eTest)
+12-19 13:13:44.926 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/.pending-1798290824-arquivo_soundless_20261219_131343.wav. Uid: 10192
+12-19 13:13:44.930 D/MediaProvider( 1650): Moving /storage/emulated/0/Music/Soundless/.pending-1798290824-arquivo_soundless_20261219_131343.wav to /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131343.wav
+12-19 13:13:44.941 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131343.wav. Uid: 10192
+12-19 13:13:46.183 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/.pending-1798290826-arquivo_soundless_20261219_131344.wav. Uid: 10192
+12-19 13:13:46.187 D/MediaProvider( 1650): Moving /storage/emulated/0/Music/Soundless/.pending-1798290826-arquivo_soundless_20261219_131344.wav to /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131344.wav
+12-19 13:13:46.198 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131344.wav. Uid: 10192
+12-19 13:13:47.426 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/.pending-1798290827-arquivo_soundless_20261219_131346.wav. Uid: 10192
+12-19 13:13:47.430 D/MediaProvider( 1650): Moving /storage/emulated/0/Music/Soundless/.pending-1798290827-arquivo_soundless_20261219_131346.wav to /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131346.wav
+12-19 13:13:47.441 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131346.wav. Uid: 10192
+12-19 13:13:48.666 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/.pending-1798290828-arquivo_soundless_20261219_131347.wav. Uid: 10192
+12-19 13:13:48.669 D/MediaProvider( 1650): Moving /storage/emulated/0/Music/Soundless/.pending-1798290828-arquivo_soundless_20261219_131347.wav to /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131347.wav
+12-19 13:13:48.678 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131347.wav. Uid: 10192
+12-19 13:13:49.897 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/.pending-1798290829-arquivo_soundless_20261219_131348.wav. Uid: 10192
+12-19 13:13:49.901 D/MediaProvider( 1650): Moving /storage/emulated/0/Music/Soundless/.pending-1798290829-arquivo_soundless_20261219_131348.wav to /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131348.wav
+12-19 13:13:49.912 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131348.wav. Uid: 10192
+12-19 13:13:49.916 I/TestRunner( 4623): finished: e3_mixerWithCleanerExport(com.soundless.app.E2eTest)
+12-19 13:13:49.917 I/TestRunner( 4623): started: e4_recorderCleans(com.soundless.app.E2eTest)
+12-19 13:13:52.192 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/.pending-1798290832-arquivo_soundless_20261219_131351.wav. Uid: 10192
+12-19 13:13:52.196 D/MediaProvider( 1650): Moving /storage/emulated/0/Music/Soundless/.pending-1798290832-arquivo_soundless_20261219_131351.wav to /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131351.wav
+12-19 13:13:52.213 I/MediaProvider( 1650): Open with lower FS for /storage/emulated/0/Music/Soundless/arquivo_soundless_20261219_131351.wav. Uid: 10192
+12-19 13:13:52.219 I/TestRunner( 4623): finished: e4_recorderCleans(com.soundless.app.E2eTest)
+12-19 13:13:52.221 I/TestRunner( 4623): started: f1_subtitleEffectsRender(com.soundless.app.E2eTest)
+12-19 13:14:00.626 I/TestRunner( 4623): finished: f1_subtitleEffectsRender(com.soundless.app.E2eTest)
+12-19 13:14:00.627 I/TestRunner( 4623): started: f2_subtitleSfx(com.soundless.app.E2eTest)
+12-19 13:14:01.633 I/TestRunner( 4623): finished: f2_subtitleSfx(com.soundless.app.E2eTest)
+12-19 13:14:01.634 I/TestRunner( 4623): started: f3_projectRecovery(com.soundless.app.E2eTest)
+12-19 13:14:01.673 I/TestRunner( 4623): finished: f3_projectRecovery(com.soundless.app.E2eTest)
+12-19 13:14:01.674 I/TestRunner( 4623): started: f4_contextCuts(com.soundless.app.E2eTest)
+12-19 13:14:02.510 I/TestRunner( 4623): finished: f4_contextCuts(com.soundless.app.E2eTest)
+12-19 13:14:02.511 I/TestRunner( 4623): started: f5_personMask(com.soundless.app.E2eTest)
+12-19 13:14:04.155 I/TestRunner( 4623): finished: f5_personMask(com.soundless.app.E2eTest)
+12-19 13:14:04.156 I/TestRunner( 4623): started: f6_aestheticThemes(com.soundless.app.E2eTest)
+12-19 13:14:04.388 I/TestRunner( 4623): finished: f6_aestheticThemes(com.soundless.app.E2eTest)
+12-19 13:14:04.389 I/TestRunner( 4623): started: f6l_letteringThemes(com.soundless.app.E2eTest)
+12-19 13:14:05.660 I/TestRunner( 4623): finished: f6l_letteringThemes(com.soundless.app.E2eTest)
+12-19 13:14:05.661 I/TestRunner( 4623): started: f7_titleEffects(com.soundless.app.E2eTest)
+12-19 13:14:06.187 I/TestRunner( 4623): finished: f7_titleEffects(com.soundless.app.E2eTest)
+12-19 13:14:06.188 I/TestRunner( 4623): started: f8_modelMirror(com.soundless.app.E2eTest)
+12-19 13:14:09.936 I/TestRunner( 4623): finished: f8_modelMirror(com.soundless.app.E2eTest)
+12-19 13:14:09.937 I/TestRunner( 4623): started: f8m_manualCameraFx(com.soundless.app.E2eTest)
+12-19 13:14:09.961 I/TestRunner( 4623): finished: f8m_manualCameraFx(com.soundless.app.E2eTest)
+12-19 13:14:09.962 I/TestRunner( 4623): started: f8u_musicWindow(com.soundless.app.E2eTest)
+12-19 13:14:10.036 I/TestRunner( 4623): finished: f8u_musicWindow(com.soundless.app.E2eTest)
+12-19 13:14:10.037 I/TestRunner( 4623): started: f8z_zoomInOut(com.soundless.app.E2eTest)
+12-19 13:14:10.039 I/TestRunner( 4623): finished: f8z_zoomInOut(com.soundless.app.E2eTest)
+12-19 13:14:10.040 I/TestRunner( 4623): started: f9_wall3d(com.soundless.app.E2eTest)
+12-19 13:14:10.174 I/TestRunner( 4623): finished: f9_wall3d(com.soundless.app.E2eTest)
+12-19 13:14:10.175 I/TestRunner( 4623): started: f9m_malocaTheme(com.soundless.app.E2eTest)
+12-19 13:14:10.245 I/TestRunner( 4623): finished: f9m_malocaTheme(com.soundless.app.E2eTest)
+12-19 13:14:10.246 I/TestRunner( 4623): started: f9s_wall3dSelectionBox(com.soundless.app.E2eTest)
+12-19 13:14:10.344 I/TestRunner( 4623): finished: f9s_wall3dSelectionBox(com.soundless.app.E2eTest)
+12-19 13:14:10.346 I/TestRunner( 4623): started: f9t_wordTogether(com.soundless.app.E2eTest)
+12-19 13:14:10.356 I/TestRunner( 4623): finished: f9t_wordTogether(com.soundless.app.E2eTest)
+12-19 13:14:10.357 I/TestRunner( 4623): started: f9u_targetScopes(com.soundless.app.E2eTest)
+12-19 13:14:10.481 I/TestRunner( 4623): finished: f9u_targetScopes(com.soundless.app.E2eTest)
+12-19 13:14:10.482 I/TestRunner( 4623): started: f9v_wall3dBigFits(com.soundless.app.E2eTest)
+12-19 13:14:10.538 I/TestRunner( 4623): finished: f9v_wall3dBigFits(com.soundless.app.E2eTest)
+12-19 13:14:10.541 I/TestRunner( 4623): started: f9w_hookTimingAndLogo(com.soundless.app.E2eTest)
+12-19 13:14:10.684 I/TestRunner( 4623): finished: f9w_hookTimingAndLogo(com.soundless.app.E2eTest)
+12-19 13:14:10.686 I/TestRunner( 4623): started: f9z_wallShadowAndRetention(com.soundless.app.E2eTest)
+12-19 13:14:10.884 I/TestRunner( 4623): finished: f9z_wallShadowAndRetention(com.soundless.app.E2eTest)
+12-19 13:14:10.885 I/TestRunner( 4623): started: g1_uiScreens(com.soundless.app.E2eTest)
+12-19 13:16:15.588 I/TestRunner( 4623): finished: g1_uiScreens(com.soundless.app.E2eTest)
+12-19 13:16:16.011 I/TestRunner( 4623): run finished: 32 tests, 0 failed, 0 ignored
+12-19 13:16:16.169 I/AndroidRuntime( 4601): VM exiting with result code 0.

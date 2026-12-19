@@ -1,0 +1,24 @@
+12-19 13:13:42.196  4623  4644 I TestRunner: started: e1_mixerPresets(com.soundless.app.E2eTest)
+12-19 13:13:42.291  4623  4644 I E2E     : mixer natural: pico=0.599 cauda=0.0000
+12-19 13:13:42.413  4623  4644 I E2E     : mixer condenser: pico=0.891 cauda=0.0000
+12-19 13:13:42.534  4623  4644 I E2E     : mixer radio: pico=0.891 cauda=0.0000
+12-19 13:13:42.652  4623  4644 I E2E     : mixer podcast: pico=0.891 cauda=0.0000
+12-19 13:13:42.763  4623  4644 I E2E     : mixer warm: pico=0.891 cauda=0.0000
+12-19 13:13:42.788  4623  5791 D BufferPoolAccessor2.0: bufferpool2 0x77412f28e818 : 0(0 size) total buffers - 0(0 size) used buffers - 33/38 (recycle/alloc) - 5/35 (fetch/transfer)
+12-19 13:13:42.788  4623  5791 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+12-19 13:13:42.875  4623  4644 I E2E     : mixer bright: pico=0.735 cauda=0.0000
+12-19 13:13:42.926   848   848 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-19 13:13:43.124  2451  3758 I DialerOmtpVvmCarrierConfigHelper: com.android.voicemail.impl.OmtpVvmCarrierConfigHelper.handleEvent:527 OmtpEvent:CONFIG_STATUS_SMS_TIME_OUT PhoneAccountHandle: [ComponentName: com.android.phone/com.android.services.telephony.TelephonyConnectionService subId: 1] [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.135  2451  2451 I DialerRetryPolicy: com.android.voicemail.impl.scheduling.RetryPolicy.onCompleted:118 discarding deferred status [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.136  2451  2451 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.prepareStop:371 no more tasks, stopping service if no task are added in 5000 millis [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.140  2451  2451 I DialerLogcatLoggingBindings: com.android.dialer.logging.logcat.LogcatLoggingBindings.logImpression:41 Impression: VVM_AUTO_RETRY_ACTIVATION
+12-19 13:13:43.141  2451  2451 I DialerTaskReceiver: com.android.voicemail.impl.scheduling.TaskReceiver.onReceive:68 task received [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.142  2451  2451 I DialerTaskReceiver: com.android.voicemail.impl.scheduling.TaskReceiver.onReceive:73 TaskExecutor already running [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.142  2451  2451 I DialerTasks: com.android.voicemail.impl.scheduling.Tasks.createTask:59 Task.createTask create task:com.android.voicemail.impl.ActivationTask [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.142  2451  2451 I DialerRetryPolicy: com.android.voicemail.impl.scheduling.RetryPolicy.onCreate:81 retry #3 for com.android.voicemail.impl.ActivationTask@5ce5a02 queued, executing in 5000 [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.146  2451  2451 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.addTask:299 com.android.voicemail.impl.ActivationTask@5ce5a02 added [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.146  2451  2451 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.runNextTask:345 minimal wait time:4996 [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.146  2451  2451 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.sleep:355 sleep for 4996 millis [CONTEXT enable_persistent_logger=true ]
+12-19 13:13:43.148  4623  4644 I E2E     : mixer room: pico=0.891 cauda=0.0521
+12-19 13:13:43.248  4623  4644 I E2E     : mixer phone: pico=0.891 cauda=0.0000
+12-19 13:13:43.248  4623  4644 I TestRunner: finished: e1_mixerPresets(com.soundless.app.E2eTest)

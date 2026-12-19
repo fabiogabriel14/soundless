@@ -1,0 +1,14 @@
+12-19 13:14:10.482  4623  4644 I TestRunner: started: f9v_wall3dBigFits(com.soundless.app.E2eTest)
+12-19 13:14:10.502  4623  4644 I E2E     : parede 3D grande (-25.0°): RectF(220.728, 635.0232, 672.7424, 847.58093)
+12-19 13:14:10.504   469  6770 D CCodecBuffers: [c2.android.avc.decoder#688:2D-BB-Output] updating image-data
+12-19 13:14:10.504   469  6770 D CCodecBuffers: [c2.android.avc.decoder#688:2D-BB-Output] updating stride = 1152, width: 1080, height: 1920
+12-19 13:14:10.504   469  6770 D CCodecBuffers: [c2.android.avc.decoder#688:2D-BB-Output] updating vstride = 2400
+12-19 13:14:10.517  4623  4644 I E2E     : parede 3D grande (0.0°): RectF(185.93901, 659.46893, 678.06104, 839.76514)
+12-19 13:14:10.520   469  6769 D CCodecBufferChannel: [c2.android.avc.decoder#688] MediaCodec discarded an unknown buffer
+12-19 13:14:10.520   469  6769 D CCodecBufferChannel: [c2.android.avc.decoder#688] MediaCodec discarded an unknown buffer
+12-19 13:14:10.527   469  4025 D MediaCodec: flushMediametrics
+12-19 13:14:10.528   476   476 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-19 13:14:10.528   469  6778 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-19 13:14:10.530  4623  4644 I E2E     : parede 3D grande (25.0°): RectF(191.25763, 635.02313, 643.27203, 847.5808)
+12-19 13:14:10.536  4623  4644 I E2E     : parede 3D com câmera andando: centro desenhado 0.41
+12-19 13:14:10.538  4623  4644 I TestRunner: finished: f9v_wall3dBigFits(com.soundless.app.E2eTest)

@@ -1,0 +1,9 @@
+12-19 13:14:09.937  4623  4644 I TestRunner: started: f8m_manualCameraFx(com.soundless.app.E2eTest)
+12-19 13:14:09.944  4623  4644 I E2E     : trava t=1500 rosto=(0.29000002, 0.3) → tela x=0.5 y=0.3 escala=3.0
+12-19 13:14:09.944  4623  4644 I E2E     :   tamanho na tela 0.345
+12-19 13:14:09.945  4623  4644 I E2E     : trava t=5000 rosto=(0.5, 0.3) → tela x=0.5 y=0.3 escala=2.4006896
+12-19 13:14:09.945  4623  4644 I E2E     :   tamanho na tela 0.36010346
+12-19 13:14:09.945  4623  4644 I E2E     : trava t=8500 rosto=(0.71000004, 0.3) → tela x=0.5 y=0.3 escala=1.9484241
+12-19 13:14:09.945  4623  4644 I E2E     :   tamanho na tela 0.36045846
+12-19 13:14:09.947  4623  4644 I E2E     : diretor: Zoom@540+2640 120%, Zoom@4300+5000 112%, ZoomOut@9300+1490 112%
+12-19 13:14:09.961  4623  4644 I TestRunner: finished: f8m_manualCameraFx(com.soundless.app.E2eTest)

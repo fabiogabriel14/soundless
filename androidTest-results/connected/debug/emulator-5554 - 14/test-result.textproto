@@ -1,0 +1,1680 @@
+# 2026-12-19T13:16:16.882626126Z:
+test_suite_meta_data {
+  scheduled_test_case_count: 32
+}
+test_status: PASSED
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "a1_detectLanguage"
+    start_time {
+      seconds: 1797685850
+      nanos: 807000000
+    }
+    end_time {
+      seconds: 1797685850
+      nanos: 891000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-a1_detectLanguage.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "a2_translateSwitchAndBack"
+    start_time {
+      seconds: 1797685850
+      nanos: 918000000
+    }
+    end_time {
+      seconds: 1797685877
+      nanos: 747000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-a2_translateSwitchAndBack.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "b1_parakeetTranscribes"
+    start_time {
+      seconds: 1797685877
+      nanos: 751000000
+    }
+    end_time {
+      seconds: 1797685942
+      nanos: 868000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-b1_parakeetTranscribes.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "c1_separationAndStudio"
+    start_time {
+      seconds: 1797685942
+      nanos: 871000000
+    }
+    end_time {
+      seconds: 1797685971
+      nanos: 917000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-c1_separationAndStudio.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "c2_musicModeTranscribesVocals"
+    start_time {
+      seconds: 1797685971
+      nanos: 921000000
+    }
+    end_time {
+      seconds: 1797685977
+      nanos: 420000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-c2_musicModeTranscribesVocals.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "d1_lyricVideoExport"
+    start_time {
+      seconds: 1797685977
+      nanos: 422000000
+    }
+    end_time {
+      seconds: 1797685985
+      nanos: 927000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-d1_lyricVideoExport.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "d2_videoExportManyCutsMemory"
+    start_time {
+      seconds: 1797685985
+      nanos: 930000000
+    }
+    end_time {
+      seconds: 1797686022
+      nanos: 479000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-d2_videoExportManyCutsMemory.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "e1_mixerPresets"
+    start_time {
+      seconds: 1797686022
+      nanos: 481000000
+    }
+    end_time {
+      seconds: 1797686023
+      nanos: 535000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-e1_mixerPresets.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "e2_mixerIsAudible"
+    start_time {
+      seconds: 1797686023
+      nanos: 537000000
+    }
+    end_time {
+      seconds: 1797686024
+      nanos: 39000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-e2_mixerIsAudible.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "e3_mixerWithCleanerExport"
+    start_time {
+      seconds: 1797686024
+      nanos: 41000000
+    }
+    end_time {
+      seconds: 1797686030
+      nanos: 186000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-e3_mixerWithCleanerExport.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "e4_recorderCleans"
+    start_time {
+      seconds: 1797686030
+      nanos: 189000000
+    }
+    end_time {
+      seconds: 1797686032
+      nanos: 497000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-e4_recorderCleans.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f1_subtitleEffectsRender"
+    start_time {
+      seconds: 1797686032
+      nanos: 499000000
+    }
+    end_time {
+      seconds: 1797686040
+      nanos: 901000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f1_subtitleEffectsRender.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f2_subtitleSfx"
+    start_time {
+      seconds: 1797686040
+      nanos: 903000000
+    }
+    end_time {
+      seconds: 1797686041
+      nanos: 907000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f2_subtitleSfx.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f3_projectRecovery"
+    start_time {
+      seconds: 1797686041
+      nanos: 908000000
+    }
+    end_time {
+      seconds: 1797686041
+      nanos: 934000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f3_projectRecovery.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f4_contextCuts"
+    start_time {
+      seconds: 1797686041
+      nanos: 936000000
+    }
+    end_time {
+      seconds: 1797686042
+      nanos: 789000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f4_contextCuts.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f5_personMask"
+    start_time {
+      seconds: 1797686042
+      nanos: 791000000
+    }
+    end_time {
+      seconds: 1797686044
+      nanos: 423000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f5_personMask.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f6_aestheticThemes"
+    start_time {
+      seconds: 1797686044
+      nanos: 427000000
+    }
+    end_time {
+      seconds: 1797686044
+      nanos: 654000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f6_aestheticThemes.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f6l_letteringThemes"
+    start_time {
+      seconds: 1797686044
+      nanos: 655000000
+    }
+    end_time {
+      seconds: 1797686045
+      nanos: 935000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f6l_letteringThemes.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f7_titleEffects"
+    start_time {
+      seconds: 1797686045
+      nanos: 938000000
+    }
+    end_time {
+      seconds: 1797686046
+      nanos: 465000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f7_titleEffects.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f8_modelMirror"
+    start_time {
+      seconds: 1797686046
+      nanos: 467000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 207000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f8_modelMirror.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f8m_manualCameraFx"
+    start_time {
+      seconds: 1797686050
+      nanos: 209000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 235000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f8m_manualCameraFx.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f8u_musicWindow"
+    start_time {
+      seconds: 1797686050
+      nanos: 236000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 312000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f8u_musicWindow.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f8z_zoomInOut"
+    start_time {
+      seconds: 1797686050
+      nanos: 314000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 314000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f8z_zoomInOut.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f9_wall3d"
+    start_time {
+      seconds: 1797686050
+      nanos: 317000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 443000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f9_wall3d.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f9m_malocaTheme"
+    start_time {
+      seconds: 1797686050
+      nanos: 445000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 520000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f9m_malocaTheme.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f9s_wall3dSelectionBox"
+    start_time {
+      seconds: 1797686050
+      nanos: 522000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 623000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f9s_wall3dSelectionBox.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f9t_wordTogether"
+    start_time {
+      seconds: 1797686050
+      nanos: 625000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 625000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f9t_wordTogether.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f9u_targetScopes"
+    start_time {
+      seconds: 1797686050
+      nanos: 626000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 752000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f9u_targetScopes.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f9v_wall3dBigFits"
+    start_time {
+      seconds: 1797686050
+      nanos: 754000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 805000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f9v_wall3dBigFits.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f9w_hookTimingAndLogo"
+    start_time {
+      seconds: 1797686050
+      nanos: 807000000
+    }
+    end_time {
+      seconds: 1797686050
+      nanos: 960000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f9w_hookTimingAndLogo.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "f9z_wallShadowAndRetention"
+    start_time {
+      seconds: 1797686050
+      nanos: 962000000
+    }
+    end_time {
+      seconds: 1797686051
+      nanos: 163000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-f9z_wallShadowAndRetention.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+test_result {
+  test_case {
+    test_class: "E2eTest"
+    test_package: "com.soundless.app"
+    test_method: "g1_uiScreens"
+    start_time {
+      seconds: 1797686051
+      nanos: 165000000
+    }
+    end_time {
+      seconds: 1797686175
+      nanos: 870000000
+    }
+  }
+  test_status: PASSED
+  output_artifact {
+    label {
+      label: "logcat"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/logcat-com.soundless.app.E2eTest-g1_uiScreens.txt"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/device-info.pb"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.meminfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/meminfo"
+    }
+  }
+  output_artifact {
+    label {
+      label: "device-info.cpuinfo"
+      namespace: "android"
+    }
+    source_path {
+      path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/cpuinfo"
+    }
+  }
+}
+output_artifact {
+  label {
+    label: "test-results.log"
+    namespace: "com.google.testing.platform.runtime.android.driver.AndroidInstrumentationDriver"
+  }
+  source_path {
+    path: "/home/runner/work/soundless/soundless/app/build/outputs/androidTest-results/connected/debug/emulator-5554 - 14/testlog/test-results.log"
+  }
+  type: TEST_DATA
+  mime_type: "text/plain"
+}

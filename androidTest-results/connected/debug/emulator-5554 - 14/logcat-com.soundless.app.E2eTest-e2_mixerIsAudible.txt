@@ -1,0 +1,9 @@
+12-19 13:13:43.249  4623  4644 I TestRunner: started: e2_mixerIsAudible(com.soundless.app.E2eTest)
+12-19 13:13:43.330  4623  4644 I E2E     : mixer condenser: diferença do original = 1.7 dB
+12-19 13:13:43.395  4623  4644 I E2E     : mixer radio: diferença do original = 0.2 dB
+12-19 13:13:43.454  4623  4644 I E2E     : mixer podcast: diferença do original = 0.5 dB
+12-19 13:13:43.506  4623  4644 I E2E     : mixer warm: diferença do original = -3.0 dB
+12-19 13:13:43.567  4623  4644 I E2E     : mixer bright: diferença do original = 3.9 dB
+12-19 13:13:43.714  4623  4644 I E2E     : mixer room: diferença do original = 3.1 dB
+12-19 13:13:43.758  4623  4644 I E2E     : mixer phone: diferença do original = 2.4 dB
+12-19 13:13:43.758  4623  4644 I TestRunner: finished: e2_mixerIsAudible(com.soundless.app.E2eTest)

@@ -1,0 +1,2 @@
+12-19 13:14:10.175  4623  4644 I TestRunner: started: f9m_malocaTheme(com.soundless.app.E2eTest)
+12-19 13:14:10.245  4623  4644 I TestRunner: finished: f9m_malocaTheme(com.soundless.app.E2eTest)

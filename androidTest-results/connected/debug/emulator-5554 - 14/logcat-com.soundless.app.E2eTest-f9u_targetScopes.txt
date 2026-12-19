@@ -1,0 +1,136 @@
+12-19 13:14:10.357  4623  4644 I TestRunner: started: f9u_targetScopes(com.soundless.app.E2eTest)
+12-19 13:14:10.397   469  6770 D CCodec  : allocate(c2.android.avc.decoder)
+12-19 13:14:10.398   469  6770 I CCodec  : setting up 'default' as default (vendor) store
+12-19 13:14:10.403   469  6770 I CCodec  : Created component [c2.android.avc.decoder]
+12-19 13:14:10.403   469  6770 D CCodecConfig: read media type: video/avc
+12-19 13:14:10.404   469  6770 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.max-count.values
+12-19 13:14:10.404   469  6770 D ReflectedParamUpdater: extent() != 1 for single value type: output.subscribed-indices.values
+12-19 13:14:10.405   469  6770 D ReflectedParamUpdater: extent() != 1 for single value type: input.buffers.allocator-ids.values
+12-19 13:14:10.405   469  6770 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.allocator-ids.values
+12-19 13:14:10.405   469  6770 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.allocator-ids.values
+12-19 13:14:10.405   469  6770 D ReflectedParamUpdater: extent() != 1 for single value type: output.buffers.pool-ids.values
+12-19 13:14:10.406   469  6770 D ReflectedParamUpdater: extent() != 1 for single value type: algo.buffers.pool-ids.values
+12-19 13:14:10.406   469  6770 D ReflectedParamUpdater: ignored struct field coded.color-format.locations
+12-19 13:14:10.406   469  6770 D CCodecConfig: ignoring local param raw.size (0xd2001800) as it is already supported
+12-19 13:14:10.406   469  6770 D CCodecConfig: ignoring local param default.color (0x5200180b) as it is already supported
+12-19 13:14:10.407   469  6770 D ReflectedParamUpdater: ignored struct field raw.hdr-static-info.mastering
+12-19 13:14:10.407   469  6770 I CCodecConfig: query failed after returning 12 values (BAD_INDEX)
+12-19 13:14:10.407   469  6770 D CCodecConfig: c2 config diff is Dict {
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 coded.pl.level = 20496
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 coded.pl.profile = 20481
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 coded.vui.color.matrix = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 coded.vui.color.primaries = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 coded.vui.color.range = 2
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 coded.vui.color.transfer = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 default.color.matrix = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 default.color.primaries = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 default.color.range = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 default.color.transfer = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 input.buffers.max-size.value = 2097152
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 input.delay.value = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   string input.media-type.value = "video/avc"
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 output.delay.value = 8
+12-19 13:14:10.407   469  6770 D CCodecConfig:   string output.media-type.value = "video/raw"
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.color.matrix = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.color.primaries = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.color.range = 2
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.color.transfer = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.max-size.height = 240
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.max-size.width = 320
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.pixel-format.value = 35
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::i32 raw.rotation.flip = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::i32 raw.rotation.value = 0
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.sar.height = 1
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.sar.width = 1
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.size.height = 240
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2::u32 raw.size.width = 320
+12-19 13:14:10.407   469  6770 D CCodecConfig:   c2:
+12-19 13:14:10.408   469  6770 W ColorUtils: expected specified color aspects (2:0:0:0)
+12-19 13:14:10.408   469  6769 D MediaCodec: flushMediametrics
+12-19 13:14:10.408   469  6770 D CCodec  : [c2.android.avc.decoder] buffers are bound to CCodec for this session
+12-19 13:14:10.408   469  6770 D CCodecConfig: no c2 equivalents for thumbnail-time
+12-19 13:14:10.408   469  6770 D CCodecConfig: no c2 equivalents for durationUs
+12-19 13:14:10.408   469  6770 D CCodecConfig: no c2 equivalents for frame-count
+12-19 13:14:10.408   469  6770 D CCodecConfig: no c2 equivalents for track-id
+12-19 13:14:10.408   469  6770 D CCodecConfig: no c2 equivalents for language
+12-19 13:14:10.408   469  6770 D CCodecConfig: no c2 equivalents for display-width
+12-19 13:14:10.408   469  6770 D CCodecConfig: no c2 equivalents for display-height
+12-19 13:14:10.408   469  6770 D CCodecConfig: no c2 equivalents for color-standard
+12-19 13:14:10.409   469  6770 D CCodecConfig: no c2 equivalents for csd-1
+12-19 13:14:10.409   469  6770 D CCodecConfig: no c2 equivalents for color-format
+12-19 13:14:10.409   469  6770 D CCodecConfig: no c2 equivalents for android._num-input-buffers
+12-19 13:14:10.409   469  6770 D CCodecConfig: no c2 equivalents for android._num-output-buffers
+12-19 13:14:10.409   469  6770 D CCodecConfig: no c2 equivalents for flags
+12-19 13:14:10.409   469  6770 D CCodecConfig: c2 config diff is   c2::u32 coded.pl.level = 20492
+12-19 13:14:10.409   469  6770 D CCodecConfig:   c2::u32 default.color.matrix = 1
+12-19 13:14:10.409   469  6770 D CCodecConfig:   c2::u32 default.color.primaries = 1
+12-19 13:14:10.409   469  6770 D CCodecConfig:   c2::u32 default.color.range = 2
+12-19 13:14:10.409   469  6770 D CCodecConfig:   c2::u32 default.color.transfer = 3
+12-19 13:14:10.409   469  6770 D CCodecConfig:   c2::u32 raw.size.height = 1920
+12-19 13:14:10.409   469  6770 D CCodecConfig:   c2::u32 raw.size.width = 1080
+12-19 13:14:10.409   469  6770 W ColorUtils: expected specified color aspects (2:0:0:0)
+12-19 13:14:10.411   469  6770 W Codec2Client: query -- param skipped: index = 1107298332.
+12-19 13:14:10.411   469  6770 D CCodec  : client requested max input size 48492, which is smaller than what component recommended (2097152); overriding with component recommendation.
+12-19 13:14:10.411   469  6770 W CCodec  : This behavior is subject to change. It is recommended that app developers double check whether the requested max input size is in reasonable range.
+12-19 13:14:10.411   469  6770 D CCodec  : encoding statistics level = 0
+12-19 13:14:10.411   469  6770 D CCodec  : setup formats input: AMessage(what = 0x00000000) = {
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t height = 1920
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t level = 4096
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t max-input-size = 2097152
+12-19 13:14:10.411   469  6770 D CCodec  :   string mime = "video/avc"
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t profile = 65536
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t width = 1080
+12-19 13:14:10.411   469  6770 D CCodec  :   Rect crop(0, 0, 1079, 1919)
+12-19 13:14:10.411   469  6770 D CCodec  : }
+12-19 13:14:10.411   469  6770 D CCodec  : setup formats output: AMessage(what = 0x00000000) = {
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t android._color-format = 2135033992
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t android._video-scaling = 1
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t rotation-degrees = 0
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t color-standard = 0
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t color-range = 2
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t color-transfer = 0
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t sar-height = 1
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t sar-width = 1
+12-19 13:14:10.411   469  6770 D CCodec  :   Rect crop(0, 0, 1079, 1919)
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t width = 1080
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t height = 1920
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t max-height = 240
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t max-width = 320
+12-19 13:14:10.411   469  6770 D CCodec  :   string mime = "video/raw"
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t android._dataspace = 268435456
+12-19 13:14:10.411   469  6770 D CCodec  :   int32_t color-format = 2135033992
+12-19 13:14:10.411   469  6770 D CCodec  : }
+12-19 13:14:10.411   469  6770 I CCodecConfig: query failed after returning 12 values (BAD_INDEX)
+12-19 13:14:10.411   469  6770 D CCodecConfig: c2 config diff is   c2::u32 raw.color.matrix = 1
+12-19 13:14:10.411   469  6770 D CCodecConfig:   c2::u32 raw.color.primaries = 1
+12-19 13:14:10.411   469  6770 D CCodecConfig:   c2::u32 raw.color.transfer = 3
+12-19 13:14:10.411   469  6770 D CCodecConfig:   c2::u32 raw.max-size.height = 1920
+12-19 13:14:10.411   469  6770 D CCodecConfig:   c2::u32 raw.max-size.width = 1080
+12-19 13:14:10.418   469  6770 W Codec2Client: query -- param skipped: index = 1342179345.
+12-19 13:14:10.418   469  6770 W Codec2Client: query -- param skipped: index = 2415921170.
+12-19 13:14:10.418   469  6770 W Codec2Client: query -- param skipped: index = 1610614798.
+12-19 13:14:10.418   469  6770 D C2Store : Using DMABUF Heaps
+12-19 13:14:10.420   469  6770 D CCodecBufferChannel: [c2.android.avc.decoder#688] Created input block pool with allocatorID 16 => poolID 17 - OK (0)
+12-19 13:14:10.420   469  6770 D CCodecBufferChannel: [c2.android.avc.decoder#688] Configured output block pool ids 1 => OK
+12-19 13:14:10.421   469  6770 I DMABUFHEAPS: Using DMA-BUF heap named: system
+12-19 13:14:10.422   469  6769 W ResourceManagerService: Ignoring request to add new resource entry with value <= 0
+12-19 13:14:10.422   466   492 D MediaBufferGroup: creating MemoryDealer
+12-19 13:14:10.422  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f182b08 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/12 (fetch/transfer)
+12-19 13:14:10.422  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f182b08 cached: 0/0M, 0/0% in use; allocs: 11, 55% recycled; transfers: 12, 58% unfetched
+12-19 13:14:10.422  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f19c8f8 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/12 (fetch/transfer)
+12-19 13:14:10.422  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f19c8f8 cached: 0/0M, 0/0% in use; allocs: 11, 55% recycled; transfers: 12, 58% unfetched
+12-19 13:14:10.422  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f1c4298 : 0(0 size) total buffers - 0(0 size) used buffers - 6/11 (recycle/alloc) - 5/12 (fetch/transfer)
+12-19 13:14:10.422  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f1c4298 cached: 0/0M, 0/0% in use; allocs: 11, 55% recycled; transfers: 12, 58% unfetched
+12-19 13:14:10.422  4623  5792 D BufferPoolAccessor2.0: bufferpool2 0x77412f29cf58 : 0(0 size) total buffers - 0(0 size) used buffers - 9/14 (recycle/alloc) - 5/18 (fetch/transfer)
+12-19 13:14:10.422  4623  5792 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x77412f29cf58 cached: 0/0M, 0/0% in use; allocs: 14, 64% recycled; transfers: 18, 72% unfetched
+12-19 13:14:10.424   476  6776 D SimpleC2Component: Using output block pool with poolID 1 => got 1 - 0
+12-19 13:14:10.428   469  6775 D CCodecBufferChannel: [c2.android.avc.decoder#688] Ignoring stale input buffer done callback: last flush index = 0, frameIndex = 0
+12-19 13:14:10.428   469  6770 D CCodecConfig: c2 config diff is   c2::u32 output.delay.value = 3
+12-19 13:14:10.428   469  6770 D Codec2-OutputBufferQueue: set max dequeue count 15 from update
+12-19 13:14:10.462   469  6770 D CCodecConfig: c2 config diff is   c2::u32 raw.crop.height = 1920
+12-19 13:14:10.462   469  6770 D CCodecConfig:   c2::u32 raw.crop.left = 0
+12-19 13:14:10.462   469  6770 D CCodecConfig:   c2::u32 raw.crop.top = 0
+12-19 13:14:10.462   469  6770 D CCodecConfig:   c2::u32 raw.crop.width = 1080
+12-19 13:14:10.465   135   135 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-19 13:14:10.465   469  6770 I Gralloc4: mapper 4.x is not supported
+12-19 13:14:10.481  4623  4644 I TestRunner: finished: f9u_targetScopes(com.soundless.app.E2eTest)

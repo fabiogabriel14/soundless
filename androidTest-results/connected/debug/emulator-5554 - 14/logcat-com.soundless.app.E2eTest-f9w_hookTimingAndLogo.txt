@@ -1,0 +1,4 @@
+12-19 13:14:10.541  4623  4644 I TestRunner: started: f9w_hookTimingAndLogo(com.soundless.app.E2eTest)
+12-19 13:14:10.580  4623  4644 I E2E     : título: antes 0 · meio 3954 · depois 0
+12-19 13:14:10.684  4623  4644 I E2E     : título salvo: HookTitle(text=Meu canal, styleId=faixa, durationMs=2000, positionY=0.4, behind=false, startMs=1000, inAnim=Pop, outAnim=Shrink, image=/data/user/0/com.soundless.app.debug/cache/e2e_logo.png, imageScale=0.5)
+12-19 13:14:10.684  4623  4644 I TestRunner: finished: f9w_hookTimingAndLogo(com.soundless.app.E2eTest)

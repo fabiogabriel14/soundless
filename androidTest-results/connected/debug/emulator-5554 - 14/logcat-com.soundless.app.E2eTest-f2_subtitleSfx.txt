@@ -1,0 +1,6 @@
+12-19 13:14:00.627  4623  4644 I TestRunner: started: f2_subtitleSfx(com.soundless.app.E2eTest)
+12-19 13:14:00.905  4623  4644 I E2E     : sons em: [0, 960, 1960, 2960]
+12-19 13:14:00.948  4623  4644 I E2E     : sons (destaques): 4 de 20 legendas
+12-19 13:14:00.948  4623  4644 I E2E     : com corte: [0, 960, 1960]
+12-19 13:14:00.949  4623  4644 I E2E     : à mão: [Ev(ms=200, kind=Riser, durMs=2000, db=-8.0, src=null), Ev(ms=1600, kind=Glitch, durMs=300, db=-12.0, src=null)]
+12-19 13:14:01.633  4623  4644 I TestRunner: finished: f2_subtitleSfx(com.soundless.app.E2eTest)

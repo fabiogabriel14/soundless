@@ -1,0 +1,29 @@
+12-19 13:14:06.188  4623  4644 I TestRunner: started: f8_modelMirror(com.soundless.app.E2eTest)
+12-19 13:14:06.197   336  6763 I resolv  : GetAddrInfoHandler::run: {101 101 101 983141 10192 0}
+12-19 13:14:06.197   336  6765 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-19 13:14:06.198   336  6764 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-19 13:14:06.198   336  6764 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x782d5fadb1f0
+12-19 13:14:06.198   336  6764 I resolv  : doQuery: rcode=0, ancount=0, return value=112
+12-19 13:14:06.211   336  6765 I resolv  : res_nsend: used send_dg 44 terrno: 0
+12-19 13:14:06.211   336  6765 I resolv  : doQuery: rcode=0, ancount=1, return value=44
+12-19 13:14:06.213  4623  4644 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-19 13:14:06.957   848   848 D StatusBarIconController: ignoring old pipeline callback because the new wifi icon is enabled
+12-19 13:14:07.687  4623  4644 I E2E     : cópia: 10596848 bytes
+12-19 13:14:07.720   848   848 D StatusBarIconController: ignoring old pipeline callbacks, because the new mobile icons are enabled
+12-19 13:14:07.857  4623  4644 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
+12-19 13:14:08.064   336   354 I netd    : tetherGetStats() -> {[]} <0.81ms>
+12-19 13:14:08.068   336   354 I netd    : bandwidthSetGlobalAlert(2097152) <0.12ms>
+12-19 13:14:08.070   336   354 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.48ms>
+12-19 13:14:08.070   336   354 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.65ms>
+12-19 13:14:08.074   523   847 D NetworkStatsObservers: Unregistering RequestInfo from pid/uid:523/1000(android) for DataUsageRequest [ requestId=13, networkTemplate=NetworkTemplate: matchRule=MOBILE, matchSubscriberIds=[310260...], matchWifiNetworkKeys=[], metered=YES, defaultNetwork=NO, thresholdInBytes=3422171 ] accessLevel:3
+12-19 13:14:08.074   523   766 D NetworkStatsObservers: Registering observer for RequestInfo from pid/uid:523/1000(android) for DataUsageRequest [ requestId=14, networkTemplate=NetworkTemplate: matchRule=MOBILE, matchSubscriberIds=[310260...], matchWifiNetworkKeys=[], metered=YES, defaultNetwork=NO, thresholdInBytes=3418936 ] accessLevel:3
+12-19 13:14:08.099   336   354 I netd    : tetherGetStats() -> {[]} <0.29ms>
+12-19 13:14:08.588  4623  5791 D BufferPoolAccessor2.0: evictor expired: 8, evicted: 0
+12-19 13:14:09.400  4623  4644 I E2E     : origem (plano B): 10596848 bytes
+12-19 13:14:09.589  4623  5791 D BufferPoolAccessor2.0: bufferpool2 0x77412f33c608 : 0(0 size) total buffers - 0(0 size) used buffers - 116/121 (recycle/alloc) - 5/117 (fetch/transfer)
+12-19 13:14:09.589  4623  5791 D BufferPoolAccessor2.0: evictor expired: 1, evicted: 1
+12-19 13:14:09.727   336   354 I netd    : tetherGetStats() -> {[]} <0.30ms>
+12-19 13:14:09.730   336   354 I netd    : bandwidthSetGlobalAlert(2097152) <0.09ms>
+12-19 13:14:09.732   336   354 I netd    : bandwidthRemoveInterfaceQuota(eth0) <0.37ms>
+12-19 13:14:09.732   336   354 I netd    : bandwidthSetInterfaceQuota(eth0, 9223372036854775807) <0.37ms>
+12-19 13:14:09.936  4623  4644 I TestRunner: finished: f8_modelMirror(com.soundless.app.E2eTest)
