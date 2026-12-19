@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -211,7 +212,7 @@ fun EditorScreen(
     }
     // ---------- edição no modelo profissional: faixas + barra de categorias ----------
     var panel by rememberSaveable { mutableStateOf<EditorPanel?>(null) }
-    LaunchedEffect(panel) { tab = panel?.tab ?: -1; android.util.Log.i("E2E", "painel: $panel") }
+    LaunchedEffect(panel) { tab = panel?.tab ?: -1 }
     var selTrack by remember { mutableStateOf<Track?>(null) }
     var capSel by remember { mutableStateOf<Int?>(null) }
     // ferramenta em que o menu Legendas abre (palavra tocada: "Text"; som: "Sounds")
@@ -222,6 +223,10 @@ fun EditorScreen(
     var sndDraft by remember { mutableStateOf<Pair<Int, com.soundless.app.core.SubSound>?>(null) }
     val sounds = su.doc?.sounds.orEmpty()
     val cues = remember(su.doc) { su.doc?.cues().orEmpty() }
+    // os gestos guardam as funções por mais tempo que uma composição: leem sempre o valor atual
+    val cuesNow by rememberUpdatedState(cues)
+    val soundsNow by rememberUpdatedState(sounds)
+    val fxListNow by rememberUpdatedState(u.cuts.fx)
     val trackSel: TrackSel? = when (selTrack) {
         Track.Camera -> vm.fxSel.intValue.takeIf { it in u.cuts.fx.indices }?.let { TrackSel(Track.Camera, it) }
         Track.Sounds -> subs.soundSel.intValue.takeIf { it in sounds.indices }?.let { TrackSel(Track.Sounds, it) }
@@ -230,12 +235,11 @@ fun EditorScreen(
         else -> null
     }
     fun select(ts: TrackSel?) {
-        android.util.Log.i("E2E", "select $ts cues=${cues.size}", Throwable())
         selTrack = ts?.track
         vm.fxSel.intValue = if (ts?.track == Track.Camera) ts.index else -1
         subs.soundSel.intValue = if (ts?.track == Track.Sounds) ts.index else -1
         capSel = if (ts?.track == Track.Captions) ts.index else null
-        if (ts?.track == Track.Captions) cues.getOrNull(ts.index)?.let {
+        if (ts?.track == Track.Captions) cuesNow.getOrNull(ts.index)?.let {
             // legenda tocada: direto para a edição da palavra (sem passo intermediário)
             subs.focusWordEdit.value = true
             subs.select(it.wordIdx.first())
@@ -252,12 +256,12 @@ fun EditorScreen(
     val onDrag = { ts: TrackSel, part: Int, dms: Long, begin: Boolean ->
         when (ts.track) {
             Track.Camera -> {
-                if (begin) fxStart.value = u.cuts.fx.getOrNull(ts.index)
+                if (begin) fxStart.value = fxListNow.getOrNull(ts.index)
                 // a tela não anda durante o arraste: a ponta fica embaixo do dedo
                 fxStart.value?.let { st -> fxDragged(st, part, dms) }?.let { nx -> fxDraft = ts.index to nx }
             }
             Track.Sounds -> {
-                if (begin) sndStart.value = sounds.getOrNull(ts.index)
+                if (begin) sndStart.value = soundsNow.getOrNull(ts.index)
                 sndStart.value?.let { st -> com.soundless.app.ui.subtitles.soundDragged(st, part, dms) }?.let { nx -> sndDraft = ts.index to nx }
             }
             else -> Unit
