@@ -961,6 +961,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         return (cur + n).sortedBy { it.atMs }.indexOf(n)
     }
 
+    /** Cópia do efeito logo depois dele (fica selecionada). */
+    fun duplicateFx(index: Int) {
+        val cur = _ui.value.cuts.fx
+        val f = cur.getOrNull(index) ?: return
+        val n = f.copy(atMs = f.endMs + 150)
+        setFx(cur + n)
+        fxSel.intValue = (cur + n).sortedBy { it.atMs }.indexOf(n)
+    }
+
     fun removeFx(index: Int) {
         val cur = _ui.value.cuts.fx
         if (index in cur.indices) setFx(cur.filterIndexed { k, _ -> k != index })

@@ -335,6 +335,12 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
      * Coloca um som: na palavra escolhida (se houver) ou no cursor. Sons de passagem terminam
      * na palavra, para o "whoosh" chegar junto com ela; impactos e toques começam nela.
      */
+    /** Cópia de um som (duplicar). */
+    fun addSoundCopy(s: com.soundless.app.core.SubSound) {
+        val d = _ui.value.doc ?: return
+        setSounds(d.sounds + s, s)
+    }
+
     fun addSound(kind: com.soundless.app.core.SubSfx, positionMs: Long) {
         val d = _ui.value.doc ?: return
         val anchor = _ui.value.selected?.let { d.words.getOrNull(it)?.startMs } ?: positionMs

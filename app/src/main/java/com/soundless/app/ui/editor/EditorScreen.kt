@@ -13,6 +13,9 @@ import com.soundless.app.ui.theme.glass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.wrapContentSize
@@ -203,209 +206,295 @@ fun EditorScreen(
                 }
             }
     }
-    val timelinePart: @Composable (Boolean) -> Unit = { compact ->
-            if (!keyboard) {
-                Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
-                val cutting = tab == 1
-                var handleOpen by remember { mutableStateOf<Boolean?>(null) }
-                val tlView = remember(media.uri) { com.soundless.app.ui.components.TimelineView() }
-                val fxLane = cutting && media.hasVideo
-                // em Legendas, com algum som colocado: faixa de sons embaixo da onda
-                val sounds = su.doc?.sounds.orEmpty()
-                val soundLane = tab == 2 && sounds.isNotEmpty()
-                handleOpen?.let { isStart -> TrimFineBar(vm, u, media.durationMs, isStart) { handleOpen = null } }
-                // Cortes e Legendas: cartões das palavras no lugar da onda (dá para ver o que é dito
-                // em cada ponto e posicionar efeitos e sons em cima da fala)
-                val subDoc = su.doc
-                val wordCards = remember(subDoc?.words) { subDoc?.words?.map { Triple(it.startMs, it.endMs, it.text.trim()) } }
-                    ?.takeIf { (tab == 1 || tab == 2) && it.isNotEmpty() }
-                // efeitos (Cortes) e sons (Legendas) viram cartões em cima da onda
-                val editTrack = wordCards != null || fxLane || soundLane
-                val clips = when {
-                    fxLane -> u.cuts.fx.map { f ->
-                        com.soundless.app.ui.components.TlClip(
-                            f.atMs, f.endMs, fxColor(f.move), fxShort(f),
-                            inEnd = when (f.move) {
-                                com.soundless.app.core.CamMove.Zoom -> f.atMs + f.inEff
-                                // aproximar devagar: sobe o bloco inteiro até o começo da saída
-                                com.soundless.app.core.CamMove.SlowZoom -> f.endMs - f.outEff
-                                else -> null
-                            },
-                            outStart = when (f.move) {
-                                com.soundless.app.core.CamMove.ZoomOut -> f.atMs
-                                else -> if (!f.move.impact) f.endMs - f.outEff else null
-                            },
-                            envelope = !f.move.impact,
-                            knobs = f.move != com.soundless.app.core.CamMove.ZoomOut && f.steps.isEmpty(),
-                            curve = if (f.steps.isEmpty()) null else {
-                                val peak = (f.steps.maxOf { it.scale } - 1f).coerceAtLeast(0.001f)
-                                FloatArray(64) { i -> (f.zoomAt(f.durMs * i / 63f) - 1f) / peak }
-                            },
-                        )
-                    }
-                    tab == 2 -> sounds.map { snd ->
-                        val l = com.soundless.app.core.SoundLib.find(snd.src)
-                        com.soundless.app.ui.components.TlClip(
-                            snd.atMs, snd.endMs, com.soundless.app.ui.subtitles.soundColor(snd), snd.label,
-                            markMs = l?.let { snd.atMs + it.syncMs },
-                            endEdge = snd.src != null || snd.kind.stretch,
-                        )
-                    }
-                    else -> emptyList()
-                }
-                val fxStart = remember { mutableStateOf<com.soundless.app.core.CamFx?>(null) }
-                val dragFx = { k: Int, part: Int, dms: Long, begin: Boolean ->
-                    if (begin) fxStart.value = u.cuts.fx.getOrNull(k)
-                    fxStart.value?.let { st -> fxDragged(st, part, dms) }?.let { nx ->
-                        vm.changeFx(k) { nx }
-                        vm.seekTo(when (part) { 2 -> nx.endMs; 4 -> nx.atMs + nx.inEff; 5 -> nx.endMs - nx.outEff; else -> nx.atMs })
-                    }
-                    Unit
-                }
-                val sndStart = remember { mutableStateOf<com.soundless.app.core.SubSound?>(null) }
-                val dragSound = { k: Int, part: Int, dms: Long, begin: Boolean ->
-                    if (begin) sndStart.value = sounds.getOrNull(k)
-                    sndStart.value?.let { st -> com.soundless.app.ui.subtitles.soundDragged(st, part, dms) }?.let { nx ->
-                        subs.changeSound(k) { nx }
-                        vm.seekTo(if (part == 2) nx.endMs else nx.atMs)
-                    }
-                    Unit
-                }
-                val track: @Composable () -> Unit = {
-                    Timeline(
-                        u.peaks, media.durationMs, position, u.trim.startMs, u.trim.end(media.durationMs),
-                        // tocado em branco; no "Antes" da limpeza, no azul do original
-                        if (tab == 0 && u.monitor == Monitor.Original) modeColor else Palette.Text,
-                        vm::seekTo, vm::setTrim,
-                        // mesma altura em todas as abas: a prévia e a alça não pulam ao trocar de aba
-                        // (em Cortes a onda fica mais baixa e a faixa de efeitos ocupa o resto)
-                        // com as palavras: régua + onda + cartões (mais alta, para ler e mirar)
-                        Modifier.fillMaxWidth().height(if (!media.hasVideo) (if (compact) 56.dp else 96.dp) else if (editTrack) (if (compact) 70.dp else 100.dp) else if (compact) 34.dp else 52.dp),
-                        cuts = u.cuts.marks,
-                        onToggleCut = if (cutting) vm::toggleCut else null,
-                        playing = playing,
-                        showZoomButtons = false,
-                        view = tlView,
-                        music = if (tab == 3 && u.music.enabled) u.music.let { m ->
-                            val total = u.cuts.finalMs.takeIf { it > 0 } ?: (u.trim.end(media.durationMs) - u.trim.startMs)
-                            val end = m.endIn(total)
-                            val fi = minOf(m.inMs + m.fadeInMs, end); val fo = maxOf(end - m.fadeOutMs, fi)
-                            com.soundless.app.ui.components.MusicSpan(vm.sourceTime(m.inMs), vm.sourceTime(fi), vm.sourceTime(fo), vm.sourceTime(end))
-                        } else null,
-                        onHandleTap = { isStart -> handleOpen = isStart },
-                        words = wordCards,
-                        clips = clips,
-                        clipSelected = if (fxLane) vm.fxSel.intValue else if (tab == 2) subs.soundSel.intValue else -1,
-                        onClipSelect = when {
-                            fxLane -> { k -> vm.fxSel.intValue = k }
-                            tab == 2 -> { k -> subs.soundSel.intValue = k }
-                            else -> null
-                        },
-                        onClipDrag = when {
-                            fxLane -> { k, part, dms, begin -> dragFx(k, part, dms, begin) }
-                            tab == 2 -> { k, part, dms, begin -> dragSound(k, part, dms, begin) }
-                            else -> null
-                        },
-                    )
-                }
-                // controles numa linha acima: a onda fica com a largura toda
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = vm::togglePlay),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(16.dp))
-                    }
-                    Text(
-                        "${fmtTime(position)} / ${fmtTime(media.durationMs)}",
-                        style = Type.Small.copy(color = Palette.TextDim, fontSize = 11.sp), maxLines = 1,
-                        modifier = Modifier.padding(start = 10.dp).weight(1f),
-                    )
-                    IconBtn(Ph.Repeat, "Repetir", vm::toggleLoop, active = u.loop, size = 34.dp)
-                }
-                Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) { Column { track() } }
-            }
+    // ---------- edição no modelo profissional: faixas + barra de categorias ----------
+    var panel by rememberSaveable { mutableStateOf<EditorPanel?>(null) }
+    LaunchedEffect(panel) { tab = panel?.tab ?: -1 }
+    var selTrack by remember { mutableStateOf<Track?>(null) }
+    var capSel by remember { mutableStateOf<Int?>(null) }
+    val sounds = su.doc?.sounds.orEmpty()
+    val cues = remember(su.doc) { su.doc?.cues().orEmpty() }
+    val trackSel: TrackSel? = when (selTrack) {
+        Track.Camera -> vm.fxSel.intValue.takeIf { it in u.cuts.fx.indices }?.let { TrackSel(Track.Camera, it) }
+        Track.Sounds -> subs.soundSel.intValue.takeIf { it in sounds.indices }?.let { TrackSel(Track.Sounds, it) }
+        Track.Captions -> capSel?.takeIf { it in cues.indices }?.let { TrackSel(Track.Captions, it) }
+        Track.Music -> if (u.music.enabled) TrackSel(Track.Music, 0) else null
+        else -> null
     }
-    val toolsPart: @Composable (Modifier, Boolean) -> Unit = { sheetMod, showHandle ->
-        Column(
-            sheetMod.glass(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
-        ) {
-            if (!keyboard && showHandle) StageHandle(
-                onDrag = { dy -> stageFrac = (stageFrac + dy / screenH).coerceIn(0.16f, 0.55f) },
-                onToggle = { stageFrac = if (stageFrac < 0.38f) 0.48f else 0.3f },
+    fun select(ts: TrackSel?) {
+        selTrack = ts?.track
+        vm.fxSel.intValue = if (ts?.track == Track.Camera) ts.index else -1
+        subs.soundSel.intValue = if (ts?.track == Track.Sounds) ts.index else -1
+        capSel = if (ts?.track == Track.Captions) ts.index else null
+        if (ts?.track == Track.Captions) cues.getOrNull(ts.index)?.let { subs.select(it.wordIdx.first()) }
+        if (ts != null) vm.player.pause()
+    }
+    val fxStart = remember { mutableStateOf<com.soundless.app.core.CamFx?>(null) }
+    val sndStart = remember { mutableStateOf<com.soundless.app.core.SubSound?>(null) }
+    val onDrag = { ts: TrackSel, part: Int, dms: Long, begin: Boolean ->
+        when (ts.track) {
+            Track.Camera -> {
+                if (begin) fxStart.value = u.cuts.fx.getOrNull(ts.index)
+                fxStart.value?.let { st -> fxDragged(st, part, dms) }?.let { nx ->
+                    vm.changeFx(ts.index) { nx }
+                    vm.seekTo(if (part == 2) nx.endMs else nx.atMs)
+                }
+            }
+            Track.Sounds -> {
+                if (begin) sndStart.value = sounds.getOrNull(ts.index)
+                sndStart.value?.let { st -> com.soundless.app.ui.subtitles.soundDragged(st, part, dms) }?.let { nx ->
+                    subs.changeSound(ts.index) { nx }
+                    vm.seekTo(if (part == 2) nx.endMs else nx.atMs)
+                }
+            }
+            else -> Unit
+        }
+        Unit
+    }
+    val filmstrip = rememberFilmstrip(media.uri, media.durationMs, media.hasVideo)
+    val musicBlock = if (u.music.enabled) {
+        val total = u.cuts.finalMs.takeIf { it > 0 } ?: (u.trim.end(media.durationMs) - u.trim.startMs)
+        TrackBlock(vm.sourceTime(u.music.inMs), vm.sourceTime(u.music.endIn(total)), u.music.name.ifBlank { "Música" }, Color(0xFF9AD0F5), endEdge = false)
+    } else null
+    val tracks: @Composable (Modifier) -> Unit = { mod ->
+        MultiTrack(
+            durationMs = media.durationMs, positionMs = position,
+            onSeek = vm::seekTo, onScrub = { on -> if (on) vm.player.pause() },
+            trimStart = u.trim.startMs, trimEnd = u.trim.end(media.durationMs), onTrim = vm::setTrim,
+            peaks = u.peaks, gaps = removed, thumbs = filmstrip, hasVideo = media.hasVideo,
+            fx = if (media.hasVideo) u.cuts.fx else emptyList(),
+            captions = cues.map { c ->
+                val d = su.doc!!
+                TrackBlock(c.startMs, c.endMs, c.wordIdx.joinToString(" ") { d.words[it].text.trim() }, Palette.Lilac, endEdge = false)
+            },
+            sounds = sounds.map { snd ->
+                val l = com.soundless.app.core.SoundLib.find(snd.src)
+                TrackBlock(snd.atMs, snd.endMs, snd.label, com.soundless.app.ui.subtitles.soundColor(snd), l?.let { snd.atMs + it.syncMs }, snd.src != null || snd.kind.stretch)
+            },
+            music = musicBlock,
+            selected = trackSel, onSelect = ::select, onDrag = onDrag,
+            onAdd = { t ->
+                when (t) {
+                    Track.Camera -> panel = EditorPanel.Camera
+                    Track.Captions -> panel = EditorPanel.Captions
+                    Track.Sounds -> panel = EditorPanel.Sounds
+                    Track.Music -> panel = EditorPanel.Music
+                    else -> Unit
+                }
+            },
+            modifier = mod,
+        )
+    }
+    val transport: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${fmtTime(position)} / ${fmtTime(media.durationMs)}",
+                style = Type.Small.copy(color = Palette.TextDim, fontSize = 11.sp), maxLines = 1, modifier = Modifier.weight(1f),
             )
-            if (!keyboard) TabBar(tab, su.doc?.isEmpty == false, u.cuts.keep != null || u.edit.movesVideo, u.music.enabled) { tab = it }
-
-            // troca de aba: o painel novo entra deslizando do lado da aba tocada, o antigo sai do outro
-            androidx.compose.animation.AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f))
-                    (androidx.compose.animation.slideInHorizontally(spec) { w -> dir * w / 6 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, delayMillis = 60)))
-                        .togetherWith(androidx.compose.animation.slideOutHorizontally(spec) { w -> -dir * w / 6 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)))
-                        .using(androidx.compose.animation.SizeTransform(clip = true))
-                },
-                modifier = Modifier.weight(1f),
-                label = "tools",
-            ) { t ->
-                Box(Modifier.fillMaxSize()) {
-                    when (t) {
-                        0 -> AudioTools(vm, u, playing, Modifier.fillMaxSize())
-                        1 -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { tab = 2 }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position)
-                        2 -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks)
-                        else -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Palette.Text).clickable(onClick = vm::togglePlay),
+                contentAlignment = Alignment.Center,
+            ) { Icon(if (playing) Ph.PauseFill else Ph.PlayFill, if (playing) "Pausar" else "Tocar", tint = Palette.Bg, modifier = Modifier.size(18.dp)) }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(Ph.ArrowUUpLeft, "Desfazer", vm::undo, enabled = u.canUndo, size = 36.dp)
+                IconBtn(Ph.ArrowUUpRight, "Refazer", vm::redo, enabled = u.canRedo, size = 36.dp)
+                IconBtn(Ph.Repeat, "Repetir", vm::toggleLoop, active = u.loop, size = 36.dp)
+            }
+        }
+    }
+    val bottomBar: @Composable () -> Unit = {
+        val ts = trackSel
+        if (ts == null) {
+            MainToolbar(media.hasVideo, onOpen = { panel = it })
+        } else {
+            ContextToolbar(
+                ts, onBack = { select(null) },
+                onAction = { a ->
+                    when (a) {
+                        ClipAction.Adjust -> panel = when (ts.track) {
+                            Track.Camera -> EditorPanel.Camera; Track.Sounds -> EditorPanel.Sounds
+                            Track.Captions -> EditorPanel.Captions; Track.Music -> EditorPanel.Music; else -> null
+                        }
+                        ClipAction.Speed -> panel = EditorPanel.Speed
+                        ClipAction.Duplicate -> when (ts.track) {
+                            Track.Camera -> vm.duplicateFx(ts.index)
+                            Track.Sounds -> sounds.getOrNull(ts.index)?.let { s -> subs.addSoundCopy(s.copy(atMs = s.endMs + 100)) }
+                            else -> Unit
+                        }
+                        ClipAction.Delete -> {
+                            when (ts.track) {
+                                Track.Camera -> vm.removeFx(ts.index)
+                                Track.Sounds -> subs.removeSound(ts.index)
+                                Track.Music -> vm.removeMusic()
+                                else -> Unit
+                            }
+                            select(null)
+                        }
+                        ClipAction.Preview -> u.cuts.fx.getOrNull(ts.index)?.let(vm::playFx)
                     }
+                },
+            )
+        }
+    }
+    val panelPart: @Composable (EditorPanel, Modifier) -> Unit = { p, mod ->
+        Column(mod.glass(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))) {
+            if (!keyboard) Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(p.icon, null, tint = Palette.Signal, modifier = Modifier.size(16.dp))
+                Text(p.title, style = Type.Title, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                IconBtn(Ph.Check, "Pronto", { panel = null }, size = 40.dp)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (p) {
+                    EditorPanel.Audio -> AudioTools(vm, u, playing, Modifier.fillMaxSize())
+                    EditorPanel.Cuts -> CutTools(vm, u, onSeek = { ms -> vm.seekTo(ms); if (!vm.player.isPlaying) vm.togglePlay() }, onNeedSubtitles = { panel = EditorPanel.Captions }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, only = setOf("Text", "Auto"))
+                    EditorPanel.Camera -> CutTools(vm, u, onSeek = vm::seekTo, onNeedSubtitles = { panel = EditorPanel.Captions }, modifier = Modifier.fillMaxSize(), words = su.doc?.words, positionMs = position, only = setOf("Effects"))
+                    EditorPanel.Format -> CutTools(vm, u, onSeek = vm::seekTo, onNeedSubtitles = {}, modifier = Modifier.fillMaxSize(), only = setOf("Frame"))
+                    EditorPanel.Captions -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks, exclude = setOf("Sounds"))
+                    EditorPanel.Sounds -> SubtitleTools(subs, media, subHost, position, Modifier.fillMaxSize(), compact = keyboard, peaks = u.peaks, only = "Sounds")
+                    EditorPanel.Music -> MusicTools(vm, u, onPick = { pickMusic.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxSize())
+                    EditorPanel.Speed -> trackSel?.takeIf { it.track == Track.Camera }?.let { ts ->
+                        u.cuts.fx.getOrNull(ts.index)?.let { f -> SpeedPanel(f) { nx -> vm.changeFx(ts.index) { nx } } }
+                    } ?: Text("Selecione um efeito na faixa Câmera.", style = Type.Small, modifier = Modifier.padding(18.dp))
                 }
             }
         }
     }
+    // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no painel de Áudio)
+    LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
 
-    // Deitado (largura de sobra): vídeo fixo de um lado, ferramentas do outro.
+    // Deitado (largura de sobra): vídeo de um lado, faixas e ferramentas do outro.
     val conf = LocalConfiguration.current
     val landscape = conf.screenWidthDp > conf.screenHeightDp && conf.screenWidthDp >= 560
-    // vídeo em pé numa tela deitada: a linha do tempo vai para o lado das ferramentas
-    val tallVideo = (u.edit.frame.aspect ?: (if (media.displayWidth > 0 && media.displayHeight > 0) media.displayWidth.toFloat() / media.displayHeight else 16f / 9f)) < 0.9f
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     if (!landscape) fullscreen = false
     Box(Modifier.fillMaxSize()) {
-    // fundo ambiente: um quadro do próprio vídeo, minúsculo e ampliado (desfoque de graça)
     AmbientBackdrop(media)
     Column(Modifier.fillMaxSize()) {
-        // desfazer/refazer do topo são do áudio: só aparecem na aba Áudio (dá espaço ao nome do arquivo)
-        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = tab == 0)
-
+        EditorTopBar(media, u.canUndo, u.canRedo, onBack, vm::undo, vm::redo, onOpenQueue, onExport, showUndo = false)
         if (fullscreen && media.hasVideo) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {
                 stagePart((screenH - 72).dp)
                 IconBtn(Ph.X, "Sair da tela cheia", { fullscreen = false }, Modifier.align(Alignment.TopEnd), size = 40.dp)
             }
         } else if (!landscape) {
-            // ---------- área fixa ----------
+            val open = panel
             Column(Modifier.padding(horizontal = 12.dp)) {
-                stagePart(maxStage)
-                timelinePart(false)
+                stagePart((screenH * if (keyboard) 0.22f else if (open != null) 0.30f else 0.40f).dp)
             }
-            // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
-            LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
-            toolsPart(Modifier.weight(1f).padding(top = 4.dp), true)
+            if (!keyboard) transport()
+            if (open == null) {
+                tracks(Modifier.weight(1f).fillMaxWidth())
+                bottomBar()
+            } else {
+                // com um painel aberto, as faixas continuam à vista (menores) acima dele
+                if (!keyboard) tracks(Modifier.height(132.dp).fillMaxWidth())
+                panelPart(open, Modifier.weight(1f).padding(top = 4.dp))
+            }
         } else {
-            // Deitado: vídeo e linha do tempo (compacta) num lado, ferramentas com a altura toda no
-            // outro. Assim o painel de edição nunca vira uma faixa estreita.
-            // fora da limpeza, sempre ouve o resultado (Antes/Depois só existe no menu de ruído)
-            LaunchedEffect(tab) { if (tab != 0 && u.monitor != Monitor.Processed) vm.setMonitor(Monitor.Processed) }
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                Column(Modifier.weight(if (tallVideo) 0.4f else 0.55f).fillMaxHeight().padding(horizontal = 12.dp)) {
+                Column(Modifier.weight(0.45f).fillMaxHeight().padding(horizontal = 12.dp)) {
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         stagePart(maxHeight)
                         if (media.hasVideo) IconBtn(Ph.FrameCorners, "Tela cheia", { fullscreen = true }, Modifier.align(Alignment.TopEnd).padding(6.dp), size = 36.dp)
                     }
-                    timelinePart(true)
+                    transport()
                 }
-                toolsPart(Modifier.weight(if (tallVideo) 0.6f else 0.45f).fillMaxHeight().padding(end = 8.dp), false)
+                Column(Modifier.weight(0.55f).fillMaxHeight().padding(end = 8.dp)) {
+                    val open = panel
+                    if (open == null) { tracks(Modifier.weight(1f).fillMaxWidth()); bottomBar() }
+                    else { tracks(Modifier.height(120.dp).fillMaxWidth()); panelPart(open, Modifier.weight(1f)) }
+                }
             }
         }
     }
+    }
+}
+
+/** As categorias da barra de baixo (cada uma abre o seu painel). */
+enum class EditorPanel(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val tab: Int, val videoOnly: Boolean = false) {
+    Audio("Áudio", Ph.Waveform, 0),
+    Cuts("Cortes", Ph.Scissors, 1),
+    Camera("Câmera", Ph.Sparkle, 1, videoOnly = true),
+    Captions("Legendas", Ph.Subtitles, 2),
+    Sounds("Sons", Ph.SpeakerSimpleHigh, 2),
+    Music("Música", Ph.MusicNotes, 3),
+    Format("Formato", Ph.FrameCorners, 1, videoOnly = true),
+    /** Velocidade de um efeito selecionado (não aparece na barra). */
+    Speed("Velocidade", Ph.Gauge, 1),
+}
+
+/** Barra de categorias (como a do CapCut): ícone + nome, rolagem para o lado. */
+@Composable
+private fun MainToolbar(hasVideo: Boolean, onOpen: (EditorPanel) -> Unit) {
+    val items = EditorPanel.entries.filter { it != EditorPanel.Speed && (hasVideo || !it.videoOnly) }
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xF20E0E10)).horizontalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 6.dp).navigationBarsPadding(),
+    ) {
+        items.forEach { p -> ToolbarItem(p.icon, p.title) { onOpen(p) } }
+    }
+}
+
+enum class ClipAction { Adjust, Speed, Duplicate, Preview, Delete }
+
+/** Com um bloco selecionado, a barra mostra as ações dele. */
+@Composable
+private fun ContextToolbar(ts: TrackSel, onBack: () -> Unit, onAction: (ClipAction) -> Unit) {
+    val actions = when (ts.track) {
+        Track.Camera -> listOf(ClipAction.Adjust, ClipAction.Speed, ClipAction.Preview, ClipAction.Duplicate, ClipAction.Delete)
+        Track.Sounds -> listOf(ClipAction.Adjust, ClipAction.Duplicate, ClipAction.Delete)
+        Track.Music -> listOf(ClipAction.Adjust, ClipAction.Delete)
+        else -> listOf(ClipAction.Adjust)
+    }
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xF20E0E10)).padding(horizontal = 6.dp, vertical = 6.dp).navigationBarsPadding(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.padding(end = 4.dp).size(44.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Raised).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+            Icon(Ph.CaretLeft, "Voltar", tint = Palette.Text, modifier = Modifier.size(18.dp))
+        }
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+            actions.forEach { a ->
+                val (icon, name) = when (a) {
+                    ClipAction.Adjust -> Ph.SlidersHorizontal to (if (ts.track == Track.Captions) "Editar" else "Ajustar")
+                    ClipAction.Speed -> Ph.Gauge to "Velocidade"
+                    ClipAction.Preview -> Ph.Play to "Ver"
+                    ClipAction.Duplicate -> Ph.Copy to "Duplicar"
+                    ClipAction.Delete -> Ph.Trash to "Apagar"
+                }
+                ToolbarItem(icon, name) { onAction(a) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.width(66.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, tint = Palette.Text, modifier = Modifier.size(22.dp))
+        Text(label, style = Type.Small.copy(fontSize = 11.sp, color = Palette.TextDim), maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Velocidade de um efeito: mais rápido = mais curto (todas as etapas juntas). */
+@Composable
+private fun SpeedPanel(f: com.soundless.app.core.CamFx, onChange: (com.soundless.app.core.CamFx) -> Unit) {
+    val base = remember(f.atMs) { f.durMs }
+    val speed = base.toFloat() / f.durMs.coerceAtLeast(1)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Text("${f.move.label} · ${fmtSec(f.durMs.toLong())}", style = Type.Label)
+        com.soundless.app.ui.components.ParamFader(
+            "Velocidade", speed, 0.25f..3f, 1f, { String.format(java.util.Locale.US, "%.2fx", it).replace('.', ',') },
+            { v -> onChange(f.withTotal((base / v).toLong())) }, step = 0.05f,
+        )
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0.5f, 1f, 1.5f, 2f).forEach { v ->
+                com.soundless.app.ui.components.Chip("${v.toString().removeSuffix(".0").replace('.', ',')}x", kotlin.math.abs(speed - v) < 0.03f, { onChange(f.withTotal((base / v).toLong())) })
+            }
+        }
+        Text("Mais rápido deixa o efeito mais curto; as etapas acompanham.", style = Type.Small, modifier = Modifier.padding(top = 10.dp))
     }
 }
 

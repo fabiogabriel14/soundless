@@ -81,14 +81,17 @@ fun CutTools(
     modifier: Modifier = Modifier,
     words: List<com.soundless.app.core.SubWord>? = null,
     positionMs: Long = 0,
+    /** Só estas ferramentas (pelo nome: Text, Auto, Effects, Frame); com uma só, sem a barra. */
+    only: Set<String>? = null,
 ) {
     val media = u.media ?: return
     val e = u.edit
-    val tools = CutTool.entries.filter { media.hasVideo || !it.videoOnly }
-    var tool by rememberSaveable { mutableStateOf(CutTool.Auto) }
-    if (tool !in tools) tool = CutTool.Auto
+    val tools = CutTool.entries.filter { (media.hasVideo || !it.videoOnly) && (only == null || it.name in only) }
+    if (tools.isEmpty()) return
+    var tool by rememberSaveable(only) { mutableStateOf(tools.first()) }
+    if (tool !in tools) tool = tools.first()
     Column(modifier) {
-        ToolBar(
+        if (tools.size > 1) ToolBar(
             tools.map {
                 ToolItem(
                     it.label, it.icon,
@@ -434,7 +437,7 @@ private fun FxAddCard(m: com.soundless.app.core.CamMove, detail: String, modifie
     }
 }
 
-private fun fmtSec(ms: Long) = String.format(Locale.US, "%.1f s", ms / 1000f).replace('.', ',')
+internal fun fmtSec(ms: Long) = String.format(Locale.US, "%.1f s", ms / 1000f).replace('.', ',')
 
 /**
  * Ajuste do efeito selecionado. Cada mudança toca o trecho no próprio vídeo, para ver na hora

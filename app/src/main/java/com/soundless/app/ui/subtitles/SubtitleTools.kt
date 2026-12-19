@@ -134,6 +134,10 @@ fun SubtitleTools(
     compact: Boolean = false,
     /** Onda do áudio (para a linha do tempo das legendas). */
     peaks: FloatArray? = null,
+    /** Abre direto nesta ferramenta, sozinha (pelo nome, ex.: "Sounds"): sem a barra de ferramentas. */
+    only: String? = null,
+    /** Ferramentas que ficam de fora (têm o seu próprio botão no editor). */
+    exclude: Set<String> = emptySet(),
 ) {
     val u by vm.ui.collectAsState()
     val doc = u.doc
@@ -148,14 +152,16 @@ fun SubtitleTools(
             }
             return@Column
         }
-        var tool by rememberSaveable { mutableStateOf(if (u.dynamicApplied) SubTool.Dynamic else SubTool.Text) }
+        val fixed = only?.let { n -> SubTool.entries.firstOrNull { it.name == n } }
+        var tool by rememberSaveable(only) { mutableStateOf(fixed ?: if (u.dynamicApplied) SubTool.Dynamic else SubTool.Text) }
         LaunchedEffect(tool) { vm.setEditingHook(tool == SubTool.Hook) }
         val selected = u.selected?.takeIf { it in doc.words.indices }
 
-        if (!compact) {
+        if (!compact && fixed == null) {
             TargetBar(vm, doc, selected, u.canUndo, u.canRedo, host, u.moveScope, positionMs)
             // só áudio: "Fundo" vem primeiro (vídeo com letra)
-            val tools = if (media.hasVideo) SubTool.entries.filter { it != SubTool.Lyric } else listOf(SubTool.Lyric) + SubTool.entries.filter { it != SubTool.Lyric }
+            val tools = (if (media.hasVideo) SubTool.entries.filter { it != SubTool.Lyric } else listOf(SubTool.Lyric) + SubTool.entries.filter { it != SubTool.Lyric })
+                .filter { it.name !in exclude }
             ToolBar(
                 tools.map { ToolItem(it.label, it.icon) }, tools.indexOf(tool).coerceAtLeast(0),
                 onSelect = { tool = tools[it] },
@@ -167,8 +173,8 @@ fun SubtitleTools(
         if (tool == SubTool.Text && selected != null && selected in doc.words.indices) TextWordBar(vm, doc, selected)
         // prévia fixa só quando o vídeo não mostra nenhuma legenda neste ponto (senão o próprio
         // vídeo já é a prévia, e a faixa só ocuparia espaço)
-        val showingNow = remember(doc, positionMs / 200) { doc.cues().any { positionMs >= it.startMs && positionMs < it.endMs } }
-        if (!compact && !showingNow && tool in setOf(SubTool.Effects, SubTool.Style, SubTool.Color, SubTool.Font)) {
+        // prévia do efeito sempre visível com essas ferramentas (antes sumia e voltava conforme o vídeo tocava)
+        if (!compact && tool in setOf(SubTool.Effects, SubTool.Style, SubTool.Color, SubTool.Font)) {
             val sample = remember(doc, selected) { previewSample(doc, selected) }
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { EffectPreview(vm, sample) }
         }
