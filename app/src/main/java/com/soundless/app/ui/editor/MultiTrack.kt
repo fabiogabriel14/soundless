@@ -4,6 +4,8 @@ import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -202,7 +204,7 @@ fun MultiTrack(
                 }
                 if (part == 0) return@awaitEachGesture
                 val x0 = down.position.x
-                val drag = androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation(down.id) { ch, _ -> ch.consume() }
+                val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { ch, _ -> ch.consume() }
                     ?: return@awaitEachGesture
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 fun apply(x: Float, first: Boolean) {
@@ -213,7 +215,7 @@ fun MultiTrack(
                     }
                 }
                 apply(drag.position.x, true)
-                androidx.compose.foundation.gestures.horizontalDrag(drag.id) { ch -> ch.consume(); apply(ch.position.x, false) }
+                horizontalDrag(drag.id) { ch -> ch.consume(); apply(ch.position.x, false) }
             }
         }
 
