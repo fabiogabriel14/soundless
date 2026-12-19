@@ -1550,7 +1550,7 @@ class E2eTest {
                 // tocar num cartão de legenda na faixa: abre o menu Legendas na palavra, pronto para corrigir
                 dev.click(dev.displayWidth * 16 / 100, dev.displayHeight * 523 / 640); Thread.sleep(1500)
                 shot("02g_legenda_tocada")
-                val opened = dev.findObject(androidx.test.uiautomator.By.desc("Pronto")) != null
+                val opened = dev.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText")) != null
                 log("menu legenda aberto? $opened campo: " + (dev.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText")) != null))
                 assertTrue("tocar na legenda não abriu o menu", opened)
                 dev.pressBack(); Thread.sleep(600); dev.pressBack(); Thread.sleep(600)
