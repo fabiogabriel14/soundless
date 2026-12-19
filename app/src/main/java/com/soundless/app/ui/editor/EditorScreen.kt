@@ -211,7 +211,7 @@ fun EditorScreen(
     }
     // ---------- edição no modelo profissional: faixas + barra de categorias ----------
     var panel by rememberSaveable { mutableStateOf<EditorPanel?>(null) }
-    LaunchedEffect(panel) { tab = panel?.tab ?: -1 }
+    LaunchedEffect(panel) { tab = panel?.tab ?: -1; android.util.Log.i("E2E", "painel: $panel") }
     var selTrack by remember { mutableStateOf<Track?>(null) }
     var capSel by remember { mutableStateOf<Int?>(null) }
     // ferramenta em que o menu Legendas abre (palavra tocada: "Text"; som: "Sounds")
@@ -230,6 +230,7 @@ fun EditorScreen(
         else -> null
     }
     fun select(ts: TrackSel?) {
+        android.util.Log.i("E2E", "select $ts cues=${cues.size}", Throwable())
         selTrack = ts?.track
         vm.fxSel.intValue = if (ts?.track == Track.Camera) ts.index else -1
         subs.soundSel.intValue = if (ts?.track == Track.Sounds) ts.index else -1
