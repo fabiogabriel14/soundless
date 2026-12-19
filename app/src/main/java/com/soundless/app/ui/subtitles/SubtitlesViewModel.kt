@@ -407,6 +407,8 @@ class SubtitlesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var uri: Uri? = null
+    /** Pedido para o campo da palavra abrir já com o cursor e o teclado (vale uma vez). */
+    val focusWordEdit = androidx.compose.runtime.mutableStateOf(false)
     private var job: Job? = null
     /** Última fonte de áudio escolhida: o "Tentar de novo" usa a mesma, sem perguntar outra vez. */
     private var lastSource: SubSource? = null

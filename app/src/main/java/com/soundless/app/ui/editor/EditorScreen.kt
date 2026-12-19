@@ -236,12 +236,16 @@ fun EditorScreen(
         capSel = if (ts?.track == Track.Captions) ts.index else null
         if (ts?.track == Track.Captions) cues.getOrNull(ts.index)?.let {
             // legenda tocada: direto para a edição da palavra (sem passo intermediário)
+            subs.focusWordEdit.value = true
             subs.select(it.wordIdx.first())
             capStart = "Text"
             panel = EditorPanel.Captions
         }
         if (ts != null) vm.player.pause()
     }
+    // legenda: a edição é o próprio menu; fechou o menu, a legenda deixa de estar selecionada
+    // (nunca fica aquela barra "Editar" sozinha embaixo)
+    LaunchedEffect(panel) { if (panel == null && selTrack == Track.Captions) { selTrack = null; capSel = null } }
     val fxStart = remember { mutableStateOf<com.soundless.app.core.CamFx?>(null) }
     val sndStart = remember { mutableStateOf<com.soundless.app.core.SubSound?>(null) }
     val onDrag = { ts: TrackSel, part: Int, dms: Long, begin: Boolean ->
@@ -315,7 +319,7 @@ fun EditorScreen(
         }
     }
     val bottomBar: @Composable () -> Unit = {
-        val ts = trackSel
+        val ts = trackSel?.takeIf { it.track != Track.Captions }
         if (ts == null) {
             MainToolbar(media.hasVideo, onOpen = { panel = it })
         } else {

@@ -41,6 +41,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -479,8 +480,20 @@ private fun TemplateCard(vm: SubtitlesViewModel, doc: SubtitleDoc, p: com.soundl
 private fun TextWordBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int) {
     val focus = LocalFocusManager.current
     val w = doc.words[selected]
-    var text by remember(selected) { mutableStateOf(w.text) }
+    // texto já selecionado: é só digitar a correção
+    var tv by remember(selected) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(w.text, androidx.compose.ui.text.TextRange(0, w.text.length))) }
+    val text = tv.text
     LaunchedEffect(text) { if (text != w.text) vm.wordText(selected, text) }
+    // legenda tocada na faixa: o campo já vem com o cursor e o teclado aberto
+    val req = remember { androidx.compose.ui.focus.FocusRequester() }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(selected) {
+        if (vm.focusWordEdit.value) {
+            vm.focusWordEdit.value = false
+            kotlinx.coroutines.delay(320) // o menu termina de subir
+            runCatching { req.requestFocus(); kb?.show() }
+        }
+    }
     val cue = remember(doc, selected) { doc.cues().firstOrNull { selected in it.wordIdx } }
     val first = cue == null || cue.wordIdx.first() == selected
     val prevBreak = selected > 0 && doc.words[selected - 1].lineBreak
@@ -489,14 +502,14 @@ private fun TextWordBar(vm: SubtitlesViewModel, doc: SubtitleDoc, selected: Int)
             .card(RoundedCornerShape(12.dp)).border(1.dp, Palette.Signal.copy(alpha = 0.4f), RoundedCornerShape(12.dp)).padding(10.dp),
     ) {
         BasicTextField(
-            value = text,
-            onValueChange = { text = it.take(40) },
+            value = tv,
+            onValueChange = { tv = if (it.text.length > 40) it.copy(text = it.text.take(40)) else it },
             singleLine = true,
             textStyle = Type.Title.copy(color = Palette.Text),
             cursorBrush = SolidColor(Palette.Signal),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Palette.Bg).padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().focusRequester(req).clip(RoundedCornerShape(8.dp)).background(Palette.Bg).padding(horizontal = 10.dp, vertical = 8.dp),
         )
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!first) Chip("Separar daqui", false, { vm.splitBefore(selected) }, icon = Ph.Scissors)
