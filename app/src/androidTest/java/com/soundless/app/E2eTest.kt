@@ -1487,7 +1487,14 @@ class E2eTest {
         }
         fun tap(text: String): Boolean {
             dismiss()
-            val o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 4000) ?: return false.also { log("não achei: $text") }
+            // um painel aberto cobre a barra de categorias: fecha ("Pronto") e procura de novo
+            var o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 2500)
+            if (o == null) {
+                dev.findObject(androidx.test.uiautomator.By.desc("Pronto"))?.click()
+                Thread.sleep(600)
+                o = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 3000)
+            }
+            if (o == null) { log("não achei: $text"); return false }
             o.click(); return true
         }
         // a barra de ferramentas rola na horizontal: rola o contêiner rolável dela
@@ -1532,10 +1539,10 @@ class E2eTest {
                 if (found?.let { it.click(); true } == true) {
                     Thread.sleep(1500); shot("02c_zoom_colocado")
                     if (runCatching { dev.findObject(androidx.test.uiautomator.By.textContains("Forte 135")).click(); true }.getOrDefault(false)) { Thread.sleep(1200); shot("02d_zoom_forte") }
-                    tap("Fechar")
                 }
-                dev.swipe(dev.displayWidth / 2, dev.displayHeight * 9 / 10, dev.displayWidth / 2, dev.displayHeight * 6 / 10, 30)
-                shot("02e_efeito_baixo")
+                // fecha o painel: o efeito aparece como bloco na faixa Câmera
+                dev.findObject(androidx.test.uiautomator.By.desc("Pronto"))?.click(); Thread.sleep(900)
+                shot("02e_faixas_com_efeito")
             }
         }
         if (tap("Música")) shot("03_musica")

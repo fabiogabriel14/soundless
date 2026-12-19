@@ -281,7 +281,7 @@ fun EditorScreen(
                     else -> Unit
                 }
             },
-            modifier = mod,
+            modifier = mod.background(Color(0xF00E0E10)),
         )
     }
     val transport: @Composable () -> Unit = {
