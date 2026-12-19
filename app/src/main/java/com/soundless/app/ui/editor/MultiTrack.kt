@@ -9,6 +9,11 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,16 +76,20 @@ enum class Track { Video, Audio, Camera, Captions, Sounds, Music }
 private object Part { const val START = 1; const val END = 2; const val BODY = 3 }
 
 /**
- * Linha do tempo de várias faixas, no modelo dos editores profissionais (CapCut):
- * a agulha fica fixa no meio e o vídeo corre por baixo; cada coisa tem a sua faixa
- * (vídeo, áudio, câmera, legendas, sons, música), uma embaixo da outra, com rolagem
- * vertical. Pinça muda o zoom; arrastar rola o tempo; tocar num bloco seleciona; no
- * bloco selecionado, arrastar o meio muda o lugar e as pontas mudam começo e fim.
+ * Linha do tempo de várias faixas, no modelo dos editores profissionais: cada coisa na sua
+ * faixa (vídeo, áudio, câmera em camadas, legendas, sons, música), uma embaixo da outra, com
+ * rolagem vertical e os ícones fixos à esquerda. O tempo começa logo ao lado dos ícones.
+ *
+ * Gestos: arrastar em qualquer lugar rola o tempo (o conteúdo segue o dedo 1:1); pegar a
+ * agulha arrasta a agulha; tocar leva a agulha até ali; pinça muda o zoom. Num bloco
+ * selecionado, o meio muda o lugar e as pontas mudam começo e fim, sem a tela andar (a ponta
+ * fica embaixo do dedo). Tocando, a tela acompanha a agulha.
  */
 @Composable
 fun MultiTrack(
     durationMs: Long,
     positionMs: Long,
+    playing: Boolean,
     onSeek: (Long) -> Unit,
     onScrub: (Boolean) -> Unit,
     trimStart: Long,
@@ -98,15 +107,35 @@ fun MultiTrack(
     onSelect: (TrackSel?) -> Unit,
     /** Arraste de um bloco selecionado: parte (1 começo, 2 fim, 3 corpo), ms desde o começo, primeiro passo. */
     onDrag: (TrackSel, Int, Long, Boolean) -> Unit,
-    /** Toque numa faixa vazia: adicionar. */
+    /** Toque no convite de uma faixa vazia: adicionar. */
     onAdd: (Track) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dur = durationMs.coerceAtLeast(1)
-    // zoom: milissegundos por pixel (começa mostrando ~12 s na largura)
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val iconW = 40.dp
+    val iconPx = with(dens) { iconW.toPx() }
+    val grabPx = with(dens) { 22.dp.toPx() }
+    val lanePx = with(dens) { 38.dp.toPx() }
+    var widthPx by remember { mutableFloatStateOf(0f) }        // largura da área do tempo
     var msPerPx by remember(durationMs) { mutableFloatStateOf(0f) }
+    var viewStart by remember(durationMs) { mutableFloatStateOf(0f) }
     var scrubPos by remember { mutableStateOf<Long?>(null) }
+    if (msPerPx <= 0f && widthPx > 1f) msPerPx = (min(dur, 12_000L) / widthPx).coerceAtLeast(1f)
+    val mpp = msPerPx.coerceAtLeast(0.5f)
     val pos = scrubPos ?: positionMs
+    fun maxStart() = (dur - widthPx * msPerPx.coerceAtLeast(0.5f)).coerceAtLeast(0f)
+    fun clampView() { viewStart = viewStart.coerceIn(0f, maxStart()) }
+
+    // tocando: a tela acompanha a agulha (fica perto de 40% da largura)
+    androidx.compose.runtime.LaunchedEffect(positionMs, playing, widthPx) {
+        if (widthPx <= 0f || scrubPos != null) return@LaunchedEffect
+        val x = (positionMs - viewStart) / mpp
+        if (playing && x > widthPx * 0.6f || x < 0f || x > widthPx) {
+            viewStart = (positionMs - widthPx * mpp * (if (playing) 0.4f else 0.5f)); clampView()
+        }
+    }
+
     val posNow by rememberUpdatedState(pos)
     val sel by rememberUpdatedState(selected)
     val trimS by rememberUpdatedState(trimStart)
@@ -119,18 +148,12 @@ fun MultiTrack(
     val onScrubNow by rememberUpdatedState(onScrub)
     val haptics = LocalHapticFeedback.current
     val label = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true } }
-    val dens = androidx.compose.ui.platform.LocalDensity.current
-    val grabPx = with(dens) { 20.dp.toPx() }
-    val lanePx = with(dens) { 38.dp.toPx() }
 
-    var widthPx by remember { mutableFloatStateOf(1f) }
-    if (msPerPx <= 0f && widthPx > 1f) msPerPx = (min(dur, 12_000L) / widthPx).coerceAtLeast(1f)
-    val mpp = msPerPx.coerceAtLeast(0.5f)
-    fun xOf(ms: Long, w: Float) = w / 2f + (ms - pos) / mpp
-    fun msAt(x: Float, w: Float) = (pos + (x - w / 2f) * mpp).toLong()
-    // para os gestos: sempre os valores atuais (o gesto vive mais que uma composição)
-    fun gx(ms: Long, w: Float) = w / 2f + (ms - posNow) / msPerPx.coerceAtLeast(0.5f)
-    fun gms(x: Float, w: Float) = (posNow + (x - w / 2f) * msPerPx.coerceAtLeast(0.5f)).toLong()
+    // desenho (valores desta composição)
+    fun xOf(ms: Long) = (ms - viewStart) / mpp
+    // gestos (sempre os valores atuais)
+    fun gx(ms: Long) = (ms - viewStart) / msPerPx.coerceAtLeast(0.5f)
+    fun gms(x: Float) = (viewStart + x * msPerPx.coerceAtLeast(0.5f)).toLong().coerceIn(0, dur)
 
     // camadas da câmera: efeitos que se sobrepõem vão para camadas de baixo
     val lanes = remember(fx) {
@@ -145,71 +168,58 @@ fun MultiTrack(
     val fxNow by rememberUpdatedState(fx)
     val lanesNow by rememberUpdatedState(lanes)
 
-    /** Rolagem do tempo (arrastar) e toque, comuns a todas as faixas. */
-    fun Modifier.trackInput(
+    /**
+     * Toque e arraste num bloco de uma faixa. Só "pega" o gesto quando o dedo cai num bloco
+     * (ou numa ponta do vídeo); senão o gesto passa para a rolagem do tempo.
+     */
+    fun Modifier.blockInput(
         track: Track,
-        rowH: () -> Float,
-        hitBlock: (Offset, Float) -> Int?,
-        partOf: (Int, Offset, Float) -> Int,
-        empty: () -> Boolean,
+        hitBlock: (Offset) -> Int?,
+        partOf: (Int, Offset) -> Int,
+        hint: () -> Pair<Boolean, Float>,
     ): Modifier = this
         .pointerInput(track) {
             detectTapGestures { o ->
-                val k = hitBlock(o, size.width.toFloat())
+                val k = hitBlock(o)
+                val (empty, hintEnd) = hint()
                 when {
-                    k != null -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onSelectNow(TrackSel(track, k)) }
-                    empty() -> onAddNow(track)
-                    else -> onSelectNow(null)
+                    k != null -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onSelectNow(TrackSel(track, k)); onSeekNow(gms(o.x)) }
+                    empty && o.x < hintEnd -> onAddNow(track)
+                    else -> { onSelectNow(null); onSeekNow(gms(o.x)) }
                 }
             }
         }
         .pointerInput(track) {
-            var mode = 0
-            var x0 = 0f
-            var startPos = 0L
-            var first = true
-            var target: TrackSel? = null
-            detectHorizontalDragGestures(
-                onDragStart = { o ->
-                    val w = size.width.toFloat()
-                    val s = sel
-                    mode = 0
-                    if (s != null && s.track == track) {
-                        val p = partOf(s.index, o, w)
-                        if (p != 0) { mode = p; target = s }
-                    }
-                    if (mode == 0 && track == Track.Video) {
-                        // pontas do vídeo (cortar começo e fim)
-                        val xs = gx(trimS, w); val xe = gx(trimE, w)
-                        val grab = 22.dp.toPx()
-                        if (abs(o.x - xs) < grab && abs(o.x - xs) <= abs(o.x - xe)) mode = 11
-                        else if (abs(o.x - xe) < grab) mode = 12
-                    }
-                    x0 = o.x; startPos = posNow; first = true
-                    if (mode != 0) haptics.performHapticFeedback(HapticFeedbackType.LongPress) else { onScrubNow(true); scrubPos = posNow }
-                },
-                onDragEnd = { if (mode == 0) { scrubPos?.let(onSeekNow); scrubPos = null; onScrubNow(false) }; mode = 0 },
-                onDragCancel = { if (mode == 0) { scrubPos = null; onScrubNow(false) }; mode = 0 },
-            ) { change, _ ->
-                change.consume()
-                val w = size.width.toFloat()
-                val dx = change.position.x - x0
-                when (mode) {
-                    0 -> { // rolar o tempo: o vídeo corre por baixo da agulha
-                        val p = (startPos - dx * msPerPx.coerceAtLeast(0.5f)).toLong().coerceIn(0, dur)
-                        scrubPos = p; onSeekNow(p)
-                    }
-                    11 -> onTrimNow(gms(change.position.x, w).coerceIn(0, trimE - 300), trimE)
-                    12 -> onTrimNow(trimS, gms(change.position.x, w).coerceIn(trimS + 300, dur))
-                    else -> target?.let { t -> onDragNow(t, mode, (dx * msPerPx.coerceAtLeast(0.5f)).toLong(), first); first = false }
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val s = sel
+                var part = 0
+                if (s != null && s.track == track) part = partOf(s.index, down.position)
+                if (part == 0 && (track == Track.Video || track == Track.Audio && !hasVideo)) {
+                    val xs = gx(trimS); val xe = gx(trimE)
+                    if (abs(down.position.x - xs) < grabPx && abs(down.position.x - xs) <= abs(down.position.x - xe)) part = 11
+                    else if (abs(down.position.x - xe) < grabPx) part = 12
                 }
+                if (part == 0) return@awaitEachGesture
+                val x0 = down.position.x
+                val drag = androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation(down.id) { ch, _ -> ch.consume() }
+                    ?: return@awaitEachGesture
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                fun apply(x: Float, first: Boolean) {
+                    when (part) {
+                        11 -> onTrimNow(gms(x).coerceIn(0, trimE - 300), trimE)
+                        12 -> onTrimNow(trimS, gms(x).coerceIn(trimS + 300, dur))
+                        else -> s?.let { onDragNow(it, part, ((x - x0) * msPerPx.coerceAtLeast(0.5f)).toLong(), first) }
+                    }
+                }
+                apply(drag.position.x, true)
+                androidx.compose.foundation.gestures.horizontalDrag(drag.id) { ch -> ch.consume(); apply(ch.position.x, false) }
             }
         }
 
-    Box(
+    Column(
         modifier
-            .pointerInput(Unit) { widthPx = size.width.toFloat() }
-            // pinça em qualquer faixa: zoom do tempo
+            // pinça em qualquer faixa: zoom do tempo, em volta dos dedos
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -217,124 +227,134 @@ fun MultiTrack(
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
                         if (ev.changes.count { it.pressed } >= 2) {
                             val z = ev.calculateZoom()
-                            if (z != 1f) msPerPx = (msPerPx / z).coerceIn(2f, (dur / (size.width * 0.5f)).coerceAtLeast(4f))
+                            val cx = (ev.calculateCentroid(useCurrent = true).x - iconPx).coerceIn(0f, widthPx)
+                            if (z != 1f && widthPx > 0f) {
+                                val at = viewStart + cx * msPerPx
+                                msPerPx = (msPerPx / z).coerceIn(2f, (dur / widthPx).coerceAtLeast(4f))
+                                viewStart = at - cx * msPerPx; clampView()
+                            }
                             ev.changes.forEach { it.consume() }
                         }
                     } while (ev.changes.any { it.pressed })
                 }
-            },
+            }
+            // arrastar em qualquer lugar (o que os blocos não pegaram): rola o tempo; na agulha, arrasta a agulha
+            .pointerInput(Unit) {
+                var scrub = false
+                detectHorizontalDragGestures(
+                    onDragStart = { o ->
+                        scrub = abs(o.x - iconPx - gx(posNow)) < grabPx
+                        if (scrub) { onScrubNow(true); scrubPos = posNow; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+                    },
+                    onDragEnd = { if (scrub) { scrubPos = null; onScrubNow(false) }; scrub = false },
+                    onDragCancel = { if (scrub) { scrubPos = null; onScrubNow(false) }; scrub = false },
+                ) { ch, dx ->
+                    ch.consume()
+                    if (scrub) { val p = gms(ch.position.x - iconPx); scrubPos = p; onSeekNow(p) }
+                    else { viewStart -= dx * msPerPx.coerceAtLeast(0.5f); clampView() }
+                }
+            }
+            .pointerInput(Unit) { detectTapGestures { o -> onSelectNow(null); onSeekNow(gms(o.x - iconPx)) } },
     ) {
-        Column(Modifier.fillMaxSize()) {
-            // régua
-            Canvas(Modifier.fillMaxWidth().height(22.dp).trackInput(Track.Audio, { 0f }, { _, _ -> null }, { _, _, _ -> 0 }, { false })) {
+        // régua
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().height(22.dp)) {
+            Box(Modifier.width(iconW))
+            Canvas(Modifier.weight(1f).height(22.dp).onSizeChanged { widthPx = it.width.toFloat() }) {
                 val w = size.width
                 label.textSize = 10.dp.toPx(); label.color = Palette.TextFaint.toArgb(); label.isFakeBoldText = false
-                val vis = w * mpp
                 val step = listOf(500L, 1000L, 2000L, 5000L, 10_000L, 30_000L, 60_000L).firstOrNull { it / mpp > 64.dp.toPx() } ?: 120_000L
-                var t = ((pos - vis / 2).toLong() / step).coerceAtLeast(0) * step
-                while (t <= pos + vis / 2 && t <= dur) {
-                    val x = xOf(t, w)
-                    drawCircle(Palette.TextFaint, 1.5.dp.toPx(), Offset(x, 15.dp.toPx()))
+                var t = (viewStart.toLong() / step).coerceAtLeast(0) * step
+                while (t <= viewStart + w * mpp && t <= dur) {
+                    val x = xOf(t)
+                    drawCircle(Palette.TextFaint, 1.5.dp.toPx(), Offset(x, 16.dp.toPx()))
                     drawContext.canvas.nativeCanvas.drawText(fmtTime(t), x + 4.dp.toPx(), 12.dp.toPx(), label)
                     t += step
                 }
+                // cabeça da agulha
+                val px = xOf(pos)
+                if (px in -8f..w + 8f) {
+                    drawRoundRect(Color.White, Offset(px - 5.dp.toPx(), 2.dp.toPx()), Size(10.dp.toPx(), 18.dp.toPx()), CornerRadius(3.dp.toPx()))
+                    drawLine(Palette.Bg, Offset(px, 6.dp.toPx()), Offset(px, 16.dp.toPx()), 1.5.dp.toPx())
+                }
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                // ---------- vídeo (quadros) + áudio (onda) ----------
-                if (hasVideo) TrackRow(Ph.FilmStrip, 52.dp) {
-                    Canvas(Modifier.fillMaxSize().trackInput(Track.Video, { 0f }, { _, _ -> null }, { _, _, _ -> 0 }, { false })) {
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                // ---------- vídeo (quadros) ----------
+                if (hasVideo) TrackRow(Ph.FilmStrip, 52.dp, iconW) {
+                    Canvas(Modifier.fillMaxSize().blockInput(Track.Video, { null }, { _, _ -> 0 }, { false to 0f })) {
                         val w = size.width; val h = size.height
-                        val a = xOf(0, w); val b = xOf(dur, w)
+                        val a = xOf(0); val b = xOf(dur)
                         val r = CornerRadius(6.dp.toPx())
-                        clipRect(a, 0f, b, h) {
+                        clipRect(max(a, 0f), 0f, min(b, w), h) {
                             drawRoundRect(Palette.Raised, Offset(a, 0f), Size(b - a, h), r)
-                            // quadros: um ladrilho a cada largura de quadro, o mais próximo no tempo
                             if (thumbs.isNotEmpty()) {
                                 val img = thumbs.first().second
                                 val tw = (h * img.width / img.height.coerceAtLeast(1)).coerceIn(24.dp.toPx(), 90.dp.toPx())
-                                // ladrilhos presos ao tempo (não "escorregam" ao rolar)
                                 var xx = a + (max(0f, -a) / tw).toInt() * tw
                                 while (xx < min(b, w)) {
-                                    val t = msAt(xx + tw / 2, w)
+                                    val t = (viewStart + (xx + tw / 2) * mpp).toLong()
                                     val near = thumbs.minByOrNull { abs(it.first - t) }!!.second
                                     drawImage(near, srcOffset = IntOffset.Zero, srcSize = IntSize(near.width, near.height),
                                         dstOffset = IntOffset(xx.toInt(), 0), dstSize = IntSize(tw.toInt() + 1, h.toInt()))
                                     xx += tw
                                 }
                             }
-                            drawGaps(gaps, w, h) { xOf(it, w) }
-                            // fora do corte de começo/fim: escurecido
-                            val xs = xOf(trimStart, w); val xe = xOf(trimEnd, w)
+                            drawGaps(gaps, w, h) { xOf(it) }
+                            val xs = xOf(trimStart); val xe = xOf(trimEnd)
                             if (xs > a) drawRect(Color(0xAA000000), Offset(a, 0f), Size(xs - a, h))
                             if (xe < b) drawRect(Color(0xAA000000), Offset(xe, 0f), Size(b - xe, h))
                         }
-                        // pontas do vídeo: alças brancas (arrastar = cortar começo e fim)
-                        val xs = xOf(trimStart, w); val xe = xOf(trimEnd, w)
-                        drawRoundRect(Color.White, Offset(xs, 0f), Size(xe - xs, h), r, style = Stroke(2.dp.toPx()))
-                        for ((hx, left) in listOf(xs to true, xe to false)) {
-                            val gx = if (left) hx else hx - 10.dp.toPx()
-                            drawRoundRect(Color.White, Offset(gx, 0f), Size(10.dp.toPx(), h), CornerRadius(4.dp.toPx()))
-                            drawLine(Palette.Bg, Offset(gx + 5.dp.toPx(), h * 0.35f), Offset(gx + 5.dp.toPx(), h * 0.65f), 2.dp.toPx())
-                        }
+                        trimFrame(xOf(trimStart), xOf(trimEnd), h)
                     }
                 }
-                TrackRow(Ph.Waveform, if (hasVideo) 34.dp else 52.dp) {
-                    Canvas(Modifier.fillMaxSize().trackInput(if (hasVideo) Track.Audio else Track.Video, { 0f }, { _, _ -> null }, { _, _, _ -> 0 }, { false })) {
+                // ---------- áudio (onda) ----------
+                TrackRow(Ph.Waveform, if (hasVideo) 34.dp else 52.dp, iconW) {
+                    Canvas(Modifier.fillMaxSize().blockInput(Track.Audio, { null }, { _, _ -> 0 }, { false to 0f })) {
                         val w = size.width; val h = size.height
-                        val a = xOf(0, w); val b = xOf(dur, w)
+                        val a = xOf(0); val b = xOf(dur)
                         drawRoundRect(Color(0xFF1E2A2A), Offset(a, 0f), Size(b - a, h), CornerRadius(6.dp.toPx()))
                         val p = peaks
                         if (p != null && p.isNotEmpty()) {
                             val step = 3.dp.toPx()
                             var x = max(a, 0f)
                             while (x < min(b, w)) {
-                                val t = msAt(x, w)
-                                val v = p[((t.toFloat() / dur) * (p.size - 1)).toInt().coerceIn(0, p.size - 1)]
+                                val t = viewStart + x * mpp
+                                val v = p[((t / dur) * (p.size - 1)).toInt().coerceIn(0, p.size - 1)]
                                 val bh = (v.coerceIn(0f, 1f) * h * 0.85f).coerceAtLeast(1.5f)
                                 drawLine(Color(0xFF6EE7C8), Offset(x, h / 2 - bh / 2), Offset(x, h / 2 + bh / 2), 1.8.dp.toPx())
                                 x += step
                             }
                         }
-                        drawGaps(gaps, w, h) { xOf(it, w) }
-                        if (!hasVideo) {
-                            // só áudio: as pontas (cortar começo e fim) ficam aqui
-                            val xs = xOf(trimStart, w); val xe = xOf(trimEnd, w)
-                            drawRoundRect(Color.White, Offset(xs, 0f), Size(xe - xs, h), CornerRadius(6.dp.toPx()), style = Stroke(2.dp.toPx()))
-                            for ((hx, left) in listOf(xs to true, xe to false)) {
-                                val gx0 = if (left) hx else hx - 10.dp.toPx()
-                                drawRoundRect(Color.White, Offset(gx0, 0f), Size(10.dp.toPx(), h), CornerRadius(4.dp.toPx()))
-                            }
-                        }
+                        drawGaps(gaps, w, h) { xOf(it) }
+                        if (!hasVideo) trimFrame(xOf(trimStart), xOf(trimEnd), h)
                     }
                 }
 
                 // ---------- câmera: uma camada por efeito sobreposto ----------
-                if (hasVideo) TrackRow(Ph.Sparkle, (38 * laneCount + 4).dp) {
-                    val laneH = 38.dp
+                if (hasVideo) TrackRow(Ph.Sparkle, (38 * laneCount + 4).dp, iconW) {
                     Canvas(
-                        Modifier.fillMaxSize().trackInput(
-                            Track.Camera, { 0f },
-                            { o, w -> val f = fxNow; val ln = lanesNow; f.indices.lastOrNull { k -> val l = ln.getOrElse(k) { 0 }; o.y >= l * lanePx && o.y < (l + 1) * lanePx && o.x >= gx(f[k].atMs, w) - 6f && o.x <= max(gx(f[k].endMs, w), gx(f[k].atMs, w) + 24f) + 6f } },
-                            { k, o, w -> val f = fxNow; if (k !in f.indices) 0 else partAt(o, gx(f[k].atMs, w), gx(f[k].endMs, w), lanesNow.getOrElse(k) { 0 } * lanePx, lanePx, true, grabPx) },
-                            { fxNow.isEmpty() },
+                        Modifier.fillMaxSize().blockInput(
+                            Track.Camera,
+                            { o -> val f = fxNow; val ln = lanesNow; f.indices.lastOrNull { k -> val l = ln.getOrElse(k) { 0 }; o.y >= l * lanePx && o.y < (l + 1) * lanePx && o.x >= gx(f[k].atMs) - 6f && o.x <= max(gx(f[k].endMs), gx(f[k].atMs) + 24f) + 6f } },
+                            { k, o -> val f = fxNow; if (k !in f.indices) 0 else partAt(o, gx(f[k].atMs), gx(f[k].endMs), lanesNow.getOrElse(k) { 0 } * lanePx, lanePx, true, grabPx) },
+                            { fxNow.isEmpty() to hintWidth(label, "+ Efeito de câmera", dens.density) },
                         ),
                     ) {
                         val w = size.width
-                        if (fx.isEmpty()) { addHint("+ Efeito de câmera", w, laneH.toPx(), label); return@Canvas }
+                        if (fx.isEmpty()) { addHint("+ Efeito de câmera", lanePx, label); return@Canvas }
                         fx.forEachIndexed { k, f ->
-                            val top = lanes[k] * laneH.toPx() + 3.dp.toPx()
-                            val bh = laneH.toPx() - 6.dp.toPx()
-                            val a = xOf(f.atMs, w); val b = max(xOf(f.endMs, w), a + 8.dp.toPx())
+                            val top = lanes[k] * lanePx + 3.dp.toPx()
+                            val bh = lanePx - 6.dp.toPx()
+                            val a = xOf(f.atMs); val b = max(xOf(f.endMs), a + 8.dp.toPx())
                             if (b < 0 || a > w) return@forEachIndexed
                             val on = selected?.track == Track.Camera && selected.index == k
                             val col = fxColor(f.move)
                             drawRoundRect(col.copy(alpha = 0.28f), Offset(a, top), Size(b - a, bh), CornerRadius(6.dp.toPx()))
-                            // desenho do movimento (quanto aproxima ao longo do bloco)
                             val path = Path()
                             val n = 40
                             for (i in 0..n) {
-                                val t = f.durMs * i / n.toFloat()
-                                val lv = fxLevel(f, t)
+                                val lv = fxLevel(f, f.durMs * i / n.toFloat())
                                 val px = a + (b - a) * i / n
                                 val py = top + bh - bh * 0.85f * lv
                                 if (i == 0) { path.moveTo(px, top + bh); path.lineTo(px, py) } else path.lineTo(px, py)
@@ -342,33 +362,34 @@ fun MultiTrack(
                             path.lineTo(b, top + bh); path.close()
                             drawPath(path, col.copy(alpha = 0.45f))
                             label.textSize = 11.dp.toPx(); label.color = Palette.Text.toArgb(); label.isFakeBoldText = true
-                            drawBlockLabel(fxShort(f).let { "${f.move.label} $it" }, a, b, top, bh, label)
+                            drawBlockLabel("${f.move.label} ${fxShort(f)}", a, b, top, bh, label)
                             if (on) selectedFrame(a, b, top, bh, true)
                         }
                     }
                 }
 
                 // ---------- legendas, sons, música ----------
-                val blocksRow: @Composable (ImageVector, Track, List<TrackBlock>, String, Dp) -> Unit = { icon, track, list, hint, rowH ->
+                val blocksRow: @Composable (ImageVector, Track, List<TrackBlock>, String) -> Unit = { icon, track, list, hint ->
                     val listNow by rememberUpdatedState(list)
-                    TrackRow(icon, rowH) {
+                    val rowPx = with(dens) { 34.dp.toPx() }
+                    TrackRow(icon, 34.dp, iconW) {
                         Canvas(
-                            Modifier.fillMaxSize().trackInput(
-                                track, { 0f },
-                                { o, w -> val l = listNow; l.indices.lastOrNull { k -> o.x >= gx(l[k].startMs, w) - 4f && o.x <= max(gx(l[k].endMs, w), gx(l[k].startMs, w) + 20f) + 4f } },
-                                { k, o, w -> val l = listNow; if (k !in l.indices) 0 else partAt(o, gx(l[k].startMs, w), gx(l[k].endMs, w), 0f, with(dens) { rowH.toPx() }, l[k].endEdge, grabPx) },
-                                { listNow.isEmpty() },
+                            Modifier.fillMaxSize().blockInput(
+                                track,
+                                { o -> val l = listNow; l.indices.lastOrNull { k -> o.x >= gx(l[k].startMs) - 4f && o.x <= max(gx(l[k].endMs), gx(l[k].startMs) + 20f) + 4f } },
+                                { k, o -> val l = listNow; if (k !in l.indices) 0 else partAt(o, gx(l[k].startMs), gx(l[k].endMs), 0f, rowPx, l[k].endEdge, grabPx) },
+                                { listNow.isEmpty() to hintWidth(label, hint, dens.density) },
                             ),
                         ) {
                             val w = size.width; val h = size.height
-                            if (list.isEmpty()) { addHint(hint, w, h, label); return@Canvas }
+                            if (list.isEmpty()) { addHint(hint, h, label); return@Canvas }
                             list.forEachIndexed { k, bl ->
-                                val a = xOf(bl.startMs, w); val b = max(xOf(bl.endMs, w), a + 6.dp.toPx())
+                                val a = xOf(bl.startMs); val b = max(xOf(bl.endMs), a + 6.dp.toPx())
                                 if (b < 0 || a > w) return@forEachIndexed
                                 val top = 3.dp.toPx(); val bh = h - 6.dp.toPx()
                                 drawRoundRect(bl.color.copy(alpha = 0.32f), Offset(a, top), Size(b - a, bh), CornerRadius(5.dp.toPx()))
                                 drawRoundRect(bl.color.copy(alpha = 0.7f), Offset(a, top), Size(b - a, bh), CornerRadius(5.dp.toPx()), style = Stroke(1.dp.toPx()))
-                                bl.markMs?.let { m -> val mx = xOf(m, w); if (mx in a..b) drawLine(bl.color, Offset(mx, top), Offset(mx, top + bh * 0.4f), 2.dp.toPx()) }
+                                bl.markMs?.let { m -> val mx = xOf(m); if (mx in a..b) drawLine(bl.color, Offset(mx, top), Offset(mx, top + bh * 0.4f), 2.dp.toPx()) }
                                 label.textSize = 11.dp.toPx(); label.color = Palette.Text.toArgb(); label.isFakeBoldText = false
                                 drawBlockLabel(bl.label, a, b, top, bh, label)
                                 if (selected?.track == track && selected.index == k) selectedFrame(a, b, top, bh, bl.endEdge)
@@ -376,31 +397,50 @@ fun MultiTrack(
                         }
                     }
                 }
-                blocksRow(Ph.Subtitles, Track.Captions, captions, "+ Gerar legendas", 34.dp)
-                blocksRow(Ph.SpeakerSimpleHigh, Track.Sounds, sounds, "+ Efeito sonoro", 34.dp)
-                blocksRow(Ph.MusicNotes, Track.Music, listOfNotNull(music), "+ Música de fundo", 34.dp)
-                Box(Modifier.height(16.dp))
+                blocksRow(Ph.Subtitles, Track.Captions, captions, "+ Gerar legendas")
+                blocksRow(Ph.SpeakerSimpleHigh, Track.Sounds, sounds, "+ Efeito sonoro")
+                blocksRow(Ph.MusicNotes, Track.Music, listOfNotNull(music), "+ Música de fundo")
+                Box(Modifier.height(80.dp))
+            }
+            // agulha (pode ser puxada) sobre todas as faixas
+            Canvas(Modifier.fillMaxSize().padding(start = iconW)) {
+                val x = xOf(pos)
+                if (x in -2f..size.width + 2f) {
+                    drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                }
             }
         }
-        // agulha fixa no meio
-        Canvas(Modifier.fillMaxSize()) {
-            val x = size.width / 2
-            drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
-            drawCircle(Color.White, 4.dp.toPx(), Offset(x, 4.dp.toPx()))
+    }
+    // cabeça da agulha na régua (fica por cima de tudo, fácil de pegar)
+}
+
+/** Uma faixa: ícone fixo numa coluna à esquerda, o tempo começa logo ao lado. */
+@Composable
+private fun TrackRow(icon: ImageVector, height: Dp, iconW: Dp, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().height(height).padding(vertical = 2.dp)) {
+        Box(Modifier.width(iconW).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1A1D)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Palette.TextDim, modifier = Modifier.size(15.dp))
+            }
         }
+        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) { content() }
     }
 }
 
-/** Uma faixa: ícone fixo à esquerda (por cima do conteúdo) e o conteúdo com a largura toda. */
-@Composable
-private fun TrackRow(icon: ImageVector, height: Dp, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(height).padding(vertical = 2.dp)) {
-        content()
-        Box(
-            Modifier.padding(start = 6.dp).size(26.dp).align(Alignment.CenterStart).clip(RoundedCornerShape(8.dp)).background(Color(0xCC111113)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = Palette.TextDim, modifier = Modifier.size(14.dp)) }
+/** Moldura branca do trecho usado, com alças nas pontas (arrastar = cortar começo e fim). */
+private fun DrawScope.trimFrame(xs: Float, xe: Float, h: Float) {
+    val r = CornerRadius(6.dp.toPx())
+    drawRoundRect(Color.White, Offset(xs, 0f), Size(xe - xs, h), r, style = Stroke(2.dp.toPx()))
+    for ((hx, left) in listOf(xs to true, xe to false)) {
+        val gx = if (left) hx else hx - 10.dp.toPx()
+        drawRoundRect(Color.White, Offset(gx, 0f), Size(10.dp.toPx(), h), CornerRadius(4.dp.toPx()))
+        drawLine(Palette.Bg, Offset(gx + 5.dp.toPx(), h * 0.35f), Offset(gx + 5.dp.toPx(), h * 0.65f), 2.dp.toPx())
     }
+}
+
+private fun hintWidth(p: Paint, text: String, density: Float): Float {
+    p.textSize = 11f * density
+    return 8f * density + p.measureText(text) + 20f * density
 }
 
 /** Parte do bloco no toque: pontas (largas, fáceis de pegar) ou o corpo. */
@@ -425,11 +465,11 @@ private fun DrawScope.drawGaps(gaps: List<LongRange>, w: Float, h: Float, x: (Lo
     }
 }
 
-/** Faixa vazia: convite para adicionar, logo à direita da agulha. */
-private fun DrawScope.addHint(text: String, w: Float, h: Float, p: Paint) {
+/** Faixa vazia: convite para adicionar, no começo da faixa. */
+private fun DrawScope.addHint(text: String, h: Float, p: Paint) {
     p.textSize = 11.dp.toPx(); p.color = Palette.TextFaint.toArgb(); p.isFakeBoldText = false
     val tw = p.measureText(text)
-    val x = w / 2 + 10.dp.toPx()
+    val x = 8.dp.toPx()
     drawRoundRect(Color(0xFF242428), Offset(x, 4.dp.toPx()), Size(tw + 20.dp.toPx(), h - 8.dp.toPx()), CornerRadius(6.dp.toPx()))
     drawContext.canvas.nativeCanvas.drawText(text, x + 10.dp.toPx(), h / 2 + 4.dp.toPx(), p)
 }

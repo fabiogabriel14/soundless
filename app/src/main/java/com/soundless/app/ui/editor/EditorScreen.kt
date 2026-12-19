@@ -13,6 +13,8 @@ import com.soundless.app.ui.theme.glass
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -234,17 +236,12 @@ fun EditorScreen(
         when (ts.track) {
             Track.Camera -> {
                 if (begin) fxStart.value = u.cuts.fx.getOrNull(ts.index)
-                fxStart.value?.let { st -> fxDragged(st, part, dms) }?.let { nx ->
-                    vm.changeFx(ts.index) { nx }
-                    vm.seekTo(if (part == 2) nx.endMs else nx.atMs)
-                }
+                // a tela não anda durante o arraste: a ponta fica embaixo do dedo
+                fxStart.value?.let { st -> fxDragged(st, part, dms) }?.let { nx -> vm.changeFx(ts.index) { nx } }
             }
             Track.Sounds -> {
                 if (begin) sndStart.value = sounds.getOrNull(ts.index)
-                sndStart.value?.let { st -> com.soundless.app.ui.subtitles.soundDragged(st, part, dms) }?.let { nx ->
-                    subs.changeSound(ts.index) { nx }
-                    vm.seekTo(if (part == 2) nx.endMs else nx.atMs)
-                }
+                sndStart.value?.let { st -> com.soundless.app.ui.subtitles.soundDragged(st, part, dms) }?.let { nx -> subs.changeSound(ts.index) { nx } }
             }
             else -> Unit
         }
@@ -257,7 +254,7 @@ fun EditorScreen(
     } else null
     val tracks: @Composable (Modifier) -> Unit = { mod ->
         MultiTrack(
-            durationMs = media.durationMs, positionMs = position,
+            durationMs = media.durationMs, positionMs = position, playing = playing,
             onSeek = vm::seekTo, onScrub = { on -> if (on) vm.player.pause() },
             trimStart = u.trim.startMs, trimEnd = u.trim.end(media.durationMs), onTrim = vm::setTrim,
             peaks = u.peaks, gaps = removed, thumbs = filmstrip, hasVideo = media.hasVideo,
@@ -336,8 +333,30 @@ fun EditorScreen(
         }
     }
     val panelPart: @Composable (EditorPanel, Modifier) -> Unit = { p, mod ->
-        Column(mod.glass(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))) {
-            if (!keyboard) Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // folha que sobe por cima das faixas: barrinha para puxar e fechar, fundo de vidro
+        val drag = remember { androidx.compose.animation.core.Animatable(0f) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val dens = androidx.compose.ui.platform.LocalDensity.current
+        Column(
+            mod.offset { androidx.compose.ui.unit.IntOffset(0, drag.value.toInt()) }
+                .shadow(24.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .glass(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), tint = Color(0xF2141417)),
+        ) {
+            if (!keyboard) Box(
+                Modifier.fillMaxWidth().height(22.dp)
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                scope.launch {
+                                    if (drag.value > with(dens) { 90.dp.toPx() }) { panel = null; drag.snapTo(0f) }
+                                    else drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
+                                }
+                            },
+                        ) { ch, dy -> ch.consume(); scope.launch { drag.snapTo((drag.value + dy).coerceAtLeast(0f)) } }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.width(40.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x59FFFFFF))) }
+            if (!keyboard) Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(p.icon, null, tint = Palette.Signal, modifier = Modifier.size(16.dp))
                 Text(p.title, style = Type.Title, modifier = Modifier.weight(1f).padding(start = 8.dp))
                 IconBtn(Ph.Check, "Pronto", { panel = null }, size = 40.dp)
@@ -377,17 +396,19 @@ fun EditorScreen(
             }
         } else if (!landscape) {
             val open = panel
-            Column(Modifier.padding(horizontal = 12.dp)) {
-                stagePart((screenH * if (keyboard) 0.22f else if (open != null) 0.30f else 0.40f).dp)
-            }
+            // com um painel aberto a prévia encolhe um pouco (suave) para o painel ter espaço
+            val stageH by androidx.compose.animation.core.animateFloatAsState(
+                if (keyboard) 0.22f else if (open != null) 0.32f else 0.40f,
+                androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f), label = "stage",
+            )
+            Column(Modifier.padding(horizontal = 12.dp)) { stagePart((screenH * stageH).dp) }
             if (!keyboard) transport()
-            if (open == null) {
-                tracks(Modifier.weight(1f).fillMaxWidth())
-                bottomBar()
-            } else {
-                // com um painel aberto, as faixas continuam à vista (menores) acima dele
-                if (!keyboard) tracks(Modifier.height(132.dp).fillMaxWidth())
-                panelPart(open, Modifier.weight(1f).padding(top = 4.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize()) {
+                    tracks(Modifier.weight(1f).fillMaxWidth())
+                    bottomBar()
+                }
+                PanelSheet(open) { p -> panelPart(p, Modifier.fillMaxSize()) }
             }
         } else {
             Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -399,14 +420,33 @@ fun EditorScreen(
                     transport()
                 }
                 Column(Modifier.weight(0.55f).fillMaxHeight().padding(end = 8.dp)) {
-                    val open = panel
-                    if (open == null) { tracks(Modifier.weight(1f).fillMaxWidth()); bottomBar() }
-                    else { tracks(Modifier.height(120.dp).fillMaxWidth()); panelPart(open, Modifier.weight(1f)) }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        Column(Modifier.fillMaxSize()) { tracks(Modifier.weight(1f).fillMaxWidth()); bottomBar() }
+                        PanelSheet(panel) { p -> panelPart(p, Modifier.fillMaxSize()) }
+                    }
                 }
             }
         }
     }
     }
+}
+
+/**
+ * Painel que sobe de baixo, por cima das faixas, com mola suave; ao fechar desce e some.
+ * Mantém o último painel desenhado durante a saída.
+ */
+@Composable
+private fun PanelSheet(open: EditorPanel?, content: @Composable (EditorPanel) -> Unit) {
+    var last by remember { mutableStateOf(open) }
+    if (open != null) last = open
+    androidx.compose.animation.AnimatedVisibility(
+        visible = open != null,
+        enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f)) { it } +
+            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)),
+        exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { it } +
+            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+        modifier = Modifier.fillMaxSize(),
+    ) { last?.let { content(it) } }
 }
 
 /** As categorias da barra de baixo (cada uma abre o seu painel). */
