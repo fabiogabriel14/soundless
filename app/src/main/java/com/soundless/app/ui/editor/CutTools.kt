@@ -114,8 +114,8 @@ fun CutTools(
             return@Column
         }
         Column(Modifier.weight(1f).verticalScroll(remember(tool) { androidx.compose.foundation.ScrollState(0) }).padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Summary(vm, u)
-            if (u.cuts.marks.isNotEmpty()) {
+            if (tool == CutTool.Auto) Summary(vm, u)
+            if (tool == CutTool.Auto && u.cuts.marks.isNotEmpty()) {
                 Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Ph.Info, null, tint = Palette.TextFaint, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(8.dp))
