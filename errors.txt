@@ -1,0 +1,11 @@
+101:e: file:///home/runner/work/soundless/soundless/app/src/main/java/com/soundless/app/ui/editor/MultiTrack.kt:205:65 Unresolved reference 'awaitHorizontalTouchSlopOrCancellation'.
+102:e: file:///home/runner/work/soundless/soundless/app/src/main/java/com/soundless/app/ui/editor/MultiTrack.kt:205:115 Cannot infer type for this parameter. Please specify it explicitly.
+103:e: file:///home/runner/work/soundless/soundless/app/src/main/java/com/soundless/app/ui/editor/MultiTrack.kt:205:119 Cannot infer type for this parameter. Please specify it explicitly.
+104:e: file:///home/runner/work/soundless/soundless/app/src/main/java/com/soundless/app/ui/editor/MultiTrack.kt:205:127 Unresolved reference 'consume'.
+105:e: file:///home/runner/work/soundless/soundless/app/src/main/java/com/soundless/app/ui/editor/MultiTrack.kt:216:54 Unresolved reference 'horizontalDrag'.
+106:e: file:///home/runner/work/soundless/soundless/app/src/main/java/com/soundless/app/ui/editor/MultiTrack.kt:216:80 Cannot infer type for this parameter. Please specify it explicitly.
+107:e: file:///home/runner/work/soundless/soundless/app/src/main/java/com/soundless/app/ui/editor/MultiTrack.kt:216:89 Unresolved reference 'consume'.
+108:e: file:///home/runner/work/soundless/soundless/app/src/main/java/com/soundless/app/ui/editor/MultiTrack.kt:216:109 Unresolved reference 'position'.
+110:> Task :app:compileReleaseKotlin FAILED
+115:* What went wrong:
+315:BUILD FAILED in 2m 34s
